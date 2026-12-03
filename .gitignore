@@ -69,3 +69,10 @@ Thumbs.db
 .vscode/
 *.swp
 *~
+
+# --- NeuraScan app data (patient scans, models) ---
+data/cases/
+data/demo_case/
+data/fake_brats/
+models/
+runs/
