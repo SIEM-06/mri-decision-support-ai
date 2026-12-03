@@ -59,6 +59,7 @@ def train(
     seed: int = 42,
     resume: bool = False,
     max_cases: int | None = None,
+    max_hours: float | None = None,
 ) -> dict:
     """Run training and return the history dict (also saved as history.json).
 
@@ -133,6 +134,7 @@ def train(
         logger.info("Resumed from epoch %d (best val Dice %.4f)", start_epoch, best_dice)
 
     # ---- training loop --------------------------------------------------
+    run_start = time.time()
     for epoch in range(start_epoch, epochs):
         t0 = time.time()
         # Cosine schedule: the learning rate decays smoothly from lr to ~0,
@@ -177,6 +179,18 @@ def train(
             history["epoch_seconds"][-1],
         )
 
+        # Stop by ourselves if the next epoch would not fit in the time budget.
+        # A session killed at its hard limit (e.g. on Kaggle) can lose its
+        # output files; a clean stop keeps last_model.pt for --resume.
+        if max_hours is not None and epoch + 1 < epochs:
+            elapsed = time.time() - run_start
+            if elapsed + history["epoch_seconds"][-1] > max_hours * 3600:
+                logger.info(
+                    "Time budget of %.2f h reached after epoch %d. Run again with --resume to continue.",
+                    max_hours, epoch + 1,
+                )
+                break
+
     return history
 
 
@@ -195,6 +209,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--resume", action="store_true", help="Continue from out-dir/last_model.pt")
     parser.add_argument("--max-cases", type=int, default=None, help="Use only the first N cases (quick trials)")
+    parser.add_argument("--max-hours", type=float, default=None,
+                        help="Stop cleanly before this many hours (set below the session limit, e.g. 8)")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -203,7 +219,7 @@ def main() -> None:
         batch_size=args.batch_size, lr=args.lr, init_filters=args.init_filters,
         num_workers=args.num_workers, val_fraction=args.val_fraction,
         test_fraction=args.test_fraction, seed=args.seed, resume=args.resume,
-        max_cases=args.max_cases,
+        max_cases=args.max_cases, max_hours=args.max_hours,
     )
 
 

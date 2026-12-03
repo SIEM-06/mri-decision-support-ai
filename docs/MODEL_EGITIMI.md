@@ -137,34 +137,23 @@ Sahte veri tıbbi veri değildir; içinde küre şeklinde uydurma "tümörler" v
 
 ### Kaggle'da gerçek eğitim
 
-1. BraTS2020 veri setini içeren bir Kaggle notebook'u aç, hızlandırıcı olarak GPU seç.
-2. Bir hücrede:
+Hazır defter: `notebooks/kaggle_egitim.ipynb`. Hesap açmaktan dosyaları indirmeye kadar her adım [`KAGGLE_REHBERI.md`](KAGGLE_REHBERI.md) içinde anlatılıyor.
+
+Defterin yaptığı işin özü şu iki komuttur:
 
 ```bash
-!git clone -b feature/brats-3d-segresnet https://github.com/SIEM-06/mri-decision-support-ai.git
-%cd mri-decision-support-ai
-!pip install -q monai nibabel
+python -m src.brats.train --data-dir <BraTS eğitim klasörü> --out-dir /kaggle/working/segresnet \
+    --epochs 100 --resume --max-hours 8
 ```
 
-3. Eğitimi başlat. `--data-dir` hasta klasörlerinin bulunduğu klasör olmalı; kendi notebook'undaki yola göre değiştir:
-
-```bash
-!python -m src.brats.train \
-    --data-dir /kaggle/input/brats20-dataset-training-validation/BraTS2020_TrainingData \
-    --out-dir /kaggle/working/segresnet --epochs 100
-```
-
-4. Oturum süresi biterse çıktı klasörünü (özellikle `last_model.pt` ve `split.json`) sakla, yeni oturumda aynı `--out-dir` ile ve `--resume` ekleyerek devam et. `split.json` aynı kaldığı için test hastaları değişmez.
-
-İlk denemede `--max-cases 40 --epochs 5` ile kısa bir tur atıp bir epoch'un ne kadar sürdüğünü görmek iyi olur; toplam süreyi ona göre planlarsın.
+`--max-hours 8` eğitimi oturum sınırına çarpmadan düzgünce durdurur; `--resume` bir sonraki oturumda kaldığı epoch'tan sürdürür. `split.json` aynı kaldığı için test hastaları değişmez.
 
 **Kendi kartın (RX 9060 XT) için not:** PyTorch'ta AMD kartlarla 3D eğitim pratikte Linux + ROCm ister. Windows'taki DirectML yolu 2D çıkarım için yeterliydi ama 3D eğitimde güvenilir değil. Bu yüzden eğitim için Kaggle öneriyorum.
 
 ### Test hastalarında değerlendirme
 
 ```bash
-!python -m src.brats.evaluate \
-    --data-dir /kaggle/input/brats20-dataset-training-validation/BraTS2020_TrainingData \
+python -m src.brats.evaluate --data-dir <BraTS eğitim klasörü> \
     --checkpoint /kaggle/working/segresnet/best_model.pt \
     --split /kaggle/working/segresnet/split.json \
     --out-dir /kaggle/working/segresnet/eval

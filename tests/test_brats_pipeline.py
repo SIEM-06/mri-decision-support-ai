@@ -95,3 +95,10 @@ def test_predict_rejects_wrong_number_of_scans(trained, fake_brats_dir, tmp_path
     case = find_cases(fake_brats_dir)[0]
     with pytest.raises(ValueError, match="flair, t1, t1ce, t2"):
         predict_case(out / "best_model.pt", case["image"][:3], tmp_path / "pred.nii.gz")
+
+
+def test_training_stops_cleanly_when_time_budget_is_used_up(fake_brats_dir, tmp_path):
+    # Kaggle kills sessions at a hard limit; training must stop by itself before that.
+    history = train(fake_brats_dir, tmp_path, epochs=5, max_hours=1e-9, **TINY)
+    assert len(history["train_loss"]) == 1          # finished the running epoch, then stopped
+    assert (tmp_path / "last_model.pt").is_file()   # and left a checkpoint to resume from
