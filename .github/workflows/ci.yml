@@ -17,5 +17,5 @@ jobs:
       - name: Install dependencies (CPU-only torch)
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install numpy opencv-python-headless fpdf2 pytest
+          pip install numpy opencv-python-headless fpdf2 pytest monai nibabel
       - run: pytest -v

@@ -28,13 +28,28 @@ MRI slice (PNG/JPG) ─▶ preprocess ─▶ U-Net (local) ─▶ probability ma
 - **PDF report** (fpdf2) showing the original slice next to the heatmap, case ID, notes and a medical disclaimer
 - **Streamlit dashboard** to upload an image, inspect the results and download a PNG or PDF
 
+## Training our own 3D model (new)
+
+`src/brats/` adds a full pipeline for training a **3D SegResNet (MONAI)** on **BraTS**: all four MRI sequences in, three tumour regions (TC / WT / ET) out, with a fixed patient-level train / val / test split and a Dice report on held-out patients.
+
+```bash
+python -m src.brats.train    --data-dir <BraTS folder> --out-dir runs/segresnet
+python -m src.brats.evaluate --data-dir <BraTS folder> --checkpoint runs/segresnet/best_model.pt \
+                             --split runs/segresnet/split.json --out-dir runs/segresnet/eval
+python -m src.brats.predict  --checkpoint runs/segresnet/best_model.pt \
+                             --flair f.nii --t1 t1.nii --t1ce t1ce.nii --t2 t2.nii --out pred.nii.gz
+```
+
+No trained weights are included yet. The Streamlit app still uses the 2D pre-trained U-Net until a model has been trained and evaluated. Full walkthrough (Turkish): [`docs/MODEL_EGITIMI.md`](docs/MODEL_EGITIMI.md).
+
 ## Project structure
 
 ```
 ├── src/
 │   ├── inference.py         # device selection + U-Net wrapper (BrainSegmenter)
 │   ├── image_utils.py       # loading, preprocessing, heatmap overlay
-│   └── report_generator.py  # confidence score, severity, PDF report
+│   ├── report_generator.py  # confidence score, severity, PDF report
+│   └── brats/               # 3D SegResNet training, evaluation, prediction (BraTS)
 ├── ui/app.py                # Streamlit dashboard
 ├── test_poc.py              # end-to-end pipeline script (sample → heatmap)
 ├── tests/                   # unit tests (pytest)
@@ -75,14 +90,15 @@ pytest
 
 - [x] Phase 1: slice → pre-trained U-Net → heatmap (local pipeline)
 - [x] Phase 2: Streamlit UI + PDF report export
-- [ ] NIfTI (`.nii` / `.nii.gz`) volume loading and slice selection with `nibabel`
-- [ ] Multi-slice / 3D volume analysis
-- [ ] Model evaluation on a public labelled dataset (Dice / IoU)
+- [x] 3D SegResNet training + held-out evaluation pipeline on BraTS (NIfTI volumes, Dice)
+- [ ] Train on full BraTS2020 and publish held-out Dice
+- [ ] Wire the trained 3D model into the UI (volume upload, slice browsing, volumes in cm3)
+- [ ] DICOM import + preprocessing (registration, skull stripping) for non-BraTS scans
 - [ ] LLM-assisted plain-language report explanation
 
 ## Tech stack
 
-Python · PyTorch · OpenCV · NumPy · Streamlit · fpdf2 · pytest · GitHub Actions
+Python · PyTorch · MONAI · nibabel · OpenCV · NumPy · Streamlit · fpdf2 · pytest · GitHub Actions
 
 ---
 
