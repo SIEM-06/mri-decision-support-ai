@@ -12,6 +12,12 @@ A **local-only** decision-support prototype for brain MRI. A 3D SegResNet segmen
 
 ---
 
+## Why this project
+
+My older sister has brain cancer. Watching what she goes through is why I started building this: I want to help make tools that let radiologists measure and follow brain tumours faster and more consistently.
+
+This software does not diagnose or treat anyone, including her. It is a student research project, built in the open so others can learn from it, check it, and improve it.
+
 ## Radiologist workstation
 
 ![Workstation showing a fake sample case segmented by the demo model](docs/img/arayuz.png)
@@ -86,6 +92,8 @@ Python · PyTorch · MONAI · nibabel · FastAPI · NiiVue · fpdf2 · pytest ·
 ## 🇹🇷 Türkçe özet
 
 Beyin MR görüntülerini **tamamen yerelde** analiz eden bir karar destek prototipi. Kendi eğittiğimiz 3D SegResNet, dört sekanstan glioma bölgelerini çizer; tarayıcıda açılan çalışma ekranı bunu hacim, çap ve düz cümleyle özetleyip radyoloğa sunar. Hasta verisi hiçbir dış servise gönderilmez.
+
+**Neden bu proje:** Ablam beyin kanseri. Onun yaşadıklarını görmek bu projeye başlamamın sebebi: radyologların beyin tümörlerini daha hızlı ve tutarlı ölçüp takip etmesine yardımcı olacak araçlar geliştirmek istiyorum. Bu yazılım kimseye tanı koymaz, kimseyi tedavi etmez; herkesin öğrenebilmesi, denetleyebilmesi ve geliştirebilmesi için açık yürütülen bir öğrenci araştırma projesidir.
 
 Rehberler: [arayüz](docs/ARAYUZ.md) · [model eğitimi](docs/MODEL_EGITIMI.md) · [Kaggle adım adım](docs/KAGGLE_REHBERI.md)
 
