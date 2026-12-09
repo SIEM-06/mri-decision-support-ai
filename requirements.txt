@@ -4,6 +4,7 @@
 # --- Deep Learning ---
 torch
 torchvision
+monai              # 3D SegResNet, medical transforms, sliding-window inference
 
 # --- Medical / Image I/O ---
 nibabel            # NIfTI (.nii / .nii.gz) MRI volume loading
@@ -14,9 +15,11 @@ scikit-image       # Slice normalization / preprocessing
 # --- Numerics ---
 numpy
 
-# --- UI ---
-streamlit          # Local web UI for the decision support dashboard
-matplotlib         # Heatmap / visualization rendering
+# --- Local web app ---
+fastapi            # API server for the radiologist workstation
+uvicorn            # Runs the server
+python-multipart   # File uploads
+matplotlib         # Training curves in the Kaggle notebook
 
 # --- Reporting ---
 fpdf2              # Local PDF medical report generation (no external service)

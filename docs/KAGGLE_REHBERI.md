@@ -1,0 +1,182 @@
+# Kaggle'da ilk model eğitimi: adım adım
+
+Bu rehber, daha önce Kaggle'da hiç model eğitmemiş biri için yazıldı. Sonunda elinde kendi eğittiğin `best_model.pt` dosyası ve test hastalarındaki başarı raporu olacak.
+
+Kaggle arayüzü zaman zaman değişir; düğmelerin yeri ya da adı burada yazandan biraz farklı çıkabilir. Mantık aynıdır.
+
+## 0. Kaggle bu işte ne işe yarıyor?
+
+Model eğitmek için güçlü bir ekran kartı (GPU) gerekir. Kaggle, tarayıcıdan kullanabildiğin, içinde GPU olan bir bilgisayarı belirli bir süre ücretsiz verir. Senin bilgisayarında hiçbir şey çalışmaz; kod Kaggle'ın makinesinde koşar.
+
+Bilmen gereken dört kavram:
+
+| Kavram | Ne demek |
+|---|---|
+| **Notebook (defter)** | Kod hücrelerinden oluşan sayfa. Her hücreyi ayrı ayrı çalıştırırsın, çıktısı altında görünür. |
+| **Session (oturum)** | Defteri açtığında sana ayrılan geçici makine. Kapanınca içindeki her şey silinir. |
+| **Input (girdi)** | Deftere bağladığın veri setleri. `/kaggle/input/` altında, yalnızca okunabilir. |
+| **Output (çıktı)** | `/kaggle/working/` klasörü. Buraya yazdıkların, defteri "Save Version" ile kaydedersen saklanır. |
+
+Sınırlar (hesabında görünen değer esastır, değişebilir):
+
+- Haftalık GPU kotası vardır, genelde 30 saat civarı. Kalan süreyi profilinde ve defterin sağ panelinde görürsün.
+- Tek bir oturumun azami süresi vardır (kaynaklar 9 ile 12 saat arasında değer veriyor). Bu yüzden eğitimi 8 saatte kendiliğinden durduracak şekilde ayarladık.
+- GPU'yu açabilmek için hesabını telefonla doğrulaman gerekir.
+- Defter açık kaldığı sürece, kod çalışmasa bile kota harcanır. İşin bitince oturumu kapat.
+
+## 1. Hesap ve telefon doğrulama
+
+1. kaggle.com'da hesap aç (ya da giriş yap).
+2. Sağ üstteki profil resmi → **Settings**.
+3. **Phone Verification** bölümünde telefon numaranı gir, SMS ile gelen kodu yaz.
+
+Bunu yapmadan GPU ve internet ayarları defterde görünmez.
+
+## 2. Defteri oluştur
+
+Hazır defter repoda duruyor: `notebooks/kaggle_egitim.ipynb`.
+
+1. GitHub'da bu dosyayı aç ve bilgisayarına indir (Download raw file).
+2. Kaggle'da sol menüden **Create → New Notebook**.
+3. Açılan defterde üst menüden **File → Import Notebook** seç, indirdiğin `.ipynb` dosyasını yükle.
+
+Artık defterde açıklamalı hücreler görünmeli.
+
+## 3. Veriyi bağla
+
+1. Defterin sağ panelinde **Input** bölümünde **Add Input**'a bas.
+2. Arama kutusuna `BraTS2020` yaz. Sonuçlardan "BraTS2020 Dataset (Training + Validation)" gibi, içinde `BraTS2020_TrainingData` klasörü olan bir veri seti seç ve ekle.
+3. Sağ panelde veri setinin klasörlerini açıp bak: `BraTS20_Training_001`, `BraTS20_Training_002` ... diye giden hasta klasörleri ve her birinin içinde `_flair`, `_t1`, `_t1ce`, `_t2`, `_seg` dosyaları olmalı.
+
+Veri seti senin makinene inmez; Kaggle onu deftere doğrudan bağlar.
+
+Yolu elle yazmana gerek yok: defterin 3. hücresi hasta klasörlerini kendisi bulur ve kaç hasta bulduğunu yazar. 369 görmelisin.
+
+## 4. Ayarlar
+
+Sağ panelde **Session options** (ya da **Settings**) altında:
+
+- **Accelerator:** `GPU T4 x2` ya da `GPU P100`. İkisi de olur. (T4 x2 seçersen de kodumuz tek kartı kullanır.)
+- **Internet:** açık. Kodu GitHub'dan çekmek ve MONAI'yi kurmak için gerekli.
+- **Persistence:** olduğu gibi bırak.
+
+## 5. Önce etkileşimli deneme (yaklaşık 15-20 dakika)
+
+Bu aşamada hücreleri tek tek, elle çalıştırıyorsun. Bir hücreyi çalıştırmak için içine tıkla ve **Shift + Enter**'a bas. Solundaki `[ ]` işareti çalışırken `[*]`, bitince `[1]` gibi bir sayı olur.
+
+Sırayla:
+
+1. **Hücre 1 (ekran kartı):** Kart adını ve `CUDA: True` yazısını gör. `False` ise Accelerator kapalıdır.
+2. **Hücre 2 (kod ve kütüphaneler):** Repoyu indirir, MONAI'yi kurar. Bir iki dakika sürer.
+3. **Hücre 3 (veri):** `369 hasta klasörü bulundu` yazmalı.
+4. **Hücre 4 (devam):** İlk seferde "Önceki eğitim yok" der. Normal.
+5. **Hücre 5 (kısa deneme):** 40 hasta, 2 epoch. Şuna benzer satırlar çıkar:
+
+```
+14:02:11 Patients: 28 train / 6 val / 6 test (held out) | device: cuda
+14:05:40 epoch   1/2 | loss 0.9312 | val Dice TC 0.041 WT 0.213 ET 0.008 | mean 0.0873 (best 0.0873) | 207s
+```
+
+Bu satırı okumak:
+
+- `28 train / 6 val / 6 test`: hastaların nasıl ayrıldığı.
+- `device: cuda`: GPU kullanılıyor. `cpu` yazıyorsa dur, Accelerator ayarını düzelt.
+- `loss`: kayıp. Epoch'tan epoch'a düşmeli.
+- `val Dice TC / WT / ET`: doğrulama hastalarında üç bölgenin örtüşme puanı (0 ile 1 arası, yüksek iyi). 2 epoch'ta düşük olması normal.
+- Sondaki `207s`: bu epoch'un süresi. **Bu sayıyı not et.**
+
+**Süre hesabı.** Tam eğitimde hasta sayısı yaklaşık 9 kat fazla, yani bir epoch kabaca `9 × (denemedeki süre)` sürer. Örnek: denemede 200 saniye çıktıysa tam epoch yaklaşık 30 dakika, 8 saatlik oturuma yaklaşık 16 epoch sığar, 100 epoch için 6-7 oturum gerekir. Bu fazla gelirse 6. hücrede `--epochs` değerini düşür (örneğin 50); ilk model için yeterlidir. Epoch sayısını bir kez seç ve devam ederken değiştirme.
+
+Deneme hata vermeden bittiyse her şey çalışıyor demektir. Buraya kadar harcanan kota 20 dakika civarıdır.
+
+## 6. Gerçek eğitim: arka planda çalıştırma
+
+Etkileşimli oturumda sekmeyi kapatırsan ya da bir süre dokunmazsan oturum kapanır. Saatlerce sürecek iş için Kaggle'ın **arka planda çalıştırma** özelliğini kullanırız:
+
+1. 5. hücreyi (deneme) artık çalıştırmaya gerek yok. Hücrenin ilk satırının başına `#` koy ya da hücreyi sil.
+2. Sağ üstte **Save Version**'a bas.
+3. **Version type** olarak **Save & Run All (Commit)** seç.
+4. Aynı pencerede gelişmiş ayarlarda GPU'nun seçili olduğunu kontrol et.
+5. **Save**'e bas.
+
+Bu andan sonra Kaggle defteri baştan sona, senin tarayıcından bağımsız çalıştırır. Sekmeyi, bilgisayarı kapatabilirsin.
+
+**Takip etmek için:** Sol altta (ya da defter sayfasında) çalışan sürümü görürsün. Üstüne tıklayınca **Logs** sekmesinde epoch satırları akar.
+
+Eğitim 8 saat dolmadan kendiliğinden durur ve şunu yazar:
+
+```
+Time budget of 8.00 h reached after epoch 16. Run again with --resume to continue.
+```
+
+Bu hata değil; planlanan durma. Sürüm "başarılı" olarak biter ve çıktı dosyaları saklanır.
+
+## 7. Kaldığı yerden devam
+
+Her oturum sıfır bir makinedir; önceki oturumun dosyaları orada yoktur. Onları **girdi olarak** bağlaman gerekir:
+
+1. Defteri tekrar aç (**Edit**).
+2. Sağ panelde **Add Input** → sekmelerden **Notebooks**'u (ya da "Your Work") seç → kendi defterini bul ve ekle. Böylece önceki sürümün çıktısı `/kaggle/input/` altında görünür.
+3. Tekrar **Save Version → Save & Run All (Commit)**.
+
+Defterin 4. hücresi önceki `last_model.pt`, `best_model.pt`, `split.json` ve `history.json` dosyalarını bulup çalışma klasörüne kopyalar. 6. hücredeki `--resume` sayesinde eğitim kaldığı epoch'tan sürer. Logda şunu görürsün:
+
+```
+Resumed from epoch 16 (best val Dice 0.7421)
+```
+
+Bunu eğitim `epoch 100/100` satırına ulaşana kadar tekrarla. Her seferinde eklediğin girdi, defterin **en son** sürümünün çıktısı olmalı; Kaggle girdiyi güncellemeni isterse güncelle.
+
+Haftalık kotan biterse beklemen gerekir; kota haftalık yenilenir. Dosyalar kaybolmaz.
+
+## 8. Eğitim bitti: test ölçümü
+
+Bu adımı yalnızca eğitim tamamen bittiğinde yap.
+
+1. Defteri aç, 7. adımdaki gibi son sürümün çıktısını girdi olarak ekle.
+2. 6. hücrenin (eğitim) başına `#` koy ki tekrar eğitmesin.
+3. 8. hücrede `RUN_TEST = False` satırını `RUN_TEST = True` yap.
+4. Bu sefer etkileşimli çalıştırabilirsin (yaklaşık 55 hasta, birkaç dakika): hücre 1, 2, 3, 4, sonra 7 ve 8.
+
+Çıktı şuna benzer:
+
+```
+55 test patients
+  TC: mean 0.8312 | median 0.8790 | min 0.2104
+  WT: mean 0.8951 | median 0.9120 | min 0.6033
+  ET: mean 0.7644 | median 0.8201 | min 0.0000
+  Mean Dice: 0.8302
+```
+
+(Bu sayılar yalnızca biçimi göstermek için yazılmış örnektir, gerçek sonuç değildir.)
+
+Bu, modelin hiç görmediği hastalardaki başarısıdır. Sayıların nasıl okunacağı `docs/MODEL_EGITIMI.md` 8. bölümde anlatılıyor.
+
+5. Sonuçların saklanması için bir kez daha **Save Version** yap (bu sefer **Quick Save** yeterli; çıktıyı da kaydet seçeneğini işaretle).
+
+## 9. Dosyaları indir
+
+Defter sayfasında **Output** sekmesine gir:
+
+- `segresnet/best_model.pt`: eğitilmiş model. Arayüz bunu kullanacak.
+- `segresnet/eval/test_summary.json` ve `test_per_case.csv`: başarı raporu.
+- `segresnet/history.json`: eğitim eğrisi.
+- `segresnet/split.json`: hangi hasta hangi grupta. **Bunu sakla**; ileride başka bir modelle karşılaştırma yaparken aynı test hastalarını kullanmak için gerekir.
+
+`best_model.pt` dosyasını GitHub'a koyma (büyük dosya, `.gitignore` zaten engelliyor). Bilgisayarında sakla.
+
+## 10. Sık görülen sorunlar
+
+| Belirti | Sebep ve çözüm |
+|---|---|
+| `CUDA: False` ya da `device: cpu` | Accelerator kapalı. Sağ panelden GPU seç; oturum yeniden başlar, hücreleri baştan çalıştır. |
+| Accelerator / Internet seçenekleri yok | Telefon doğrulaması yapılmamış (1. adım). |
+| `git clone` ya da `pip install` hata veriyor | Internet kapalı. Sağ panelden aç. |
+| `Maske dosyası bulunamadı` | Veri seti eklenmemiş ya da yanlış veri seti (içinde `_seg` dosyası olmayan). 3. adım. |
+| `CUDA out of memory` | Kart belleği yetmedi. 6. hücreye `--roi 96 96 96` ekle. Devam eden bir eğitimde değil, yeni başlarken değiştir. |
+| Devam ettirdim ama 1. epoch'tan başladı | Önceki sürümün çıktısı girdi olarak eklenmemiş (7. adım). 4. hücrenin çıktısına bak: "Önceki eğitim bulundu" demeli. |
+| Sürüm "timeout" ile bitti, çıktı yok | `--max-hours` oturum sınırından büyük kalmış. 8'i 7'ye indir. |
+| `Skipping ...: missing modality` uyarıları | Eksik dosyalı hasta atlandı. Birkaç tane olması sorun değil. |
+| Kota bitti | Haftalık yenilenmeyi bekle. `last_model.pt` son sürümün çıktısında duruyor, kaybolmaz. |
+
+Takıldığın yerde hücrenin çıktısını (özellikle son 20-30 satırı) kopyalayıp bana at; oradan devam ederiz.

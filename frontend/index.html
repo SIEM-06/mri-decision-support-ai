@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NeuraScan</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">NeuraScan</span>
+      <span class="brand-sub">beyin MR · karar destek</span>
+    </div>
+    <div class="topbar-case">
+      <label class="sr-only" for="case-select">Vaka seç</label>
+      <select id="case-select" class="select"></select>
+      <button id="new-case" class="btn" type="button">Yeni vaka</button>
+    </div>
+    <div id="model-chip" class="chip" role="status">Model kontrol ediliyor</div>
+  </header>
+
+  <main>
+    <!-- 1. No case open: upload -->
+    <section id="view-upload" class="view view-center" hidden>
+      <form id="upload-form" class="upload" novalidate>
+        <h1>Yeni vaka</h1>
+        <p class="lead">Aynı hastanın dört sekansını yükle. Dosyalar bu bilgisayardan dışarı çıkmaz.</p>
+
+        <div id="dropzone" class="dropzone" tabindex="0" role="button"
+             aria-label="Dört NIfTI dosyasını buraya bırak ya da seçmek için tıkla">
+          <strong>Dört dosyayı birlikte buraya bırak</strong>
+          <span>ya da seçmek için tıkla. Dosya adındaki <code>flair</code>, <code>t1</code>, <code>t1ce</code>, <code>t2</code> ifadesine göre kendiliğinden eşleşir.</span>
+          <input id="multi-input" type="file" accept=".nii,.gz" multiple hidden>
+        </div>
+
+        <ul class="slots" id="slots"></ul>
+
+        <label class="field">
+          <span>Vaka adı <em>(isteğe bağlı)</em></span>
+          <input id="case-name" type="text" maxlength="80" placeholder="Hasta 0142, kontrol">
+        </label>
+
+        <p id="upload-error" class="error" role="alert" hidden></p>
+
+        <div class="actions">
+          <button class="btn btn-primary" type="submit">Analiz et</button>
+          <button id="demo-button" class="btn" type="button" hidden>Örnek vakayı aç</button>
+        </div>
+
+        <p class="fine">Girdi BraTS biçiminde hazırlanmış olmalı: birbirine hizalanmış, kafatası çıkarılmış, .nii ya da .nii.gz. Ham DICOM desteklenmiyor.</p>
+      </form>
+    </section>
+
+    <!-- 2. Analysis running -->
+    <section id="view-progress" class="view view-center" hidden>
+      <div class="status-card">
+        <div class="scanline" aria-hidden="true"></div>
+        <h1 id="progress-title">Model çalışıyor</h1>
+        <p class="lead"><span id="progress-name"></span> · <span id="progress-time" class="num">0 sn</span></p>
+        <p class="fine">Ekran kartı yoksa tam boyutlu bir çekimde birkaç dakika sürebilir. Sayfayı kapatsan da analiz sürer.</p>
+      </div>
+    </section>
+
+    <!-- 3. Analysis failed -->
+    <section id="view-failed" class="view view-center" hidden>
+      <div class="status-card">
+        <h1>Analiz tamamlanamadı</h1>
+        <p id="failed-message" class="error"></p>
+        <div class="actions"><button class="btn btn-primary" type="button" data-action="new-case">Yeni vaka yükle</button></div>
+      </div>
+    </section>
+
+    <!-- 4. Case open -->
+    <section id="view-case" class="view workspace" hidden>
+      <div class="viewer">
+        <div class="viewer-bar">
+          <div class="segmented" id="sequence-control" role="group" aria-label="Sekans">
+            <button type="button" data-sequence="flair">FLAIR</button>
+            <button type="button" data-sequence="t1">T1</button>
+            <button type="button" data-sequence="t1ce">T1ce</button>
+            <button type="button" data-sequence="t2">T2</button>
+          </div>
+          <div class="segmented" id="view-control" role="group" aria-label="Görünüm">
+            <button type="button" data-view="multi">Üçlü</button>
+            <button type="button" data-view="axial">Aksiyel</button>
+            <button type="button" data-view="coronal">Koronal</button>
+            <button type="button" data-view="sagittal">Sagital</button>
+          </div>
+          <button id="jump-button" class="btn" type="button">En büyük kesite git</button>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="gl"></canvas>
+          <div id="viewer-message" class="viewer-message" hidden></div>
+        </div>
+        <div class="viewer-foot">
+          <span id="readout-slice" class="num">Aksiyel –</span>
+          <span id="readout-mm" class="num"></span>
+          <span id="readout-label"></span>
+          <span class="hint">Tekerlek: kesit · Tıkla: konum · Sağ tık sürükle: kontrast</span>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <div id="demo-banner" class="banner banner-danger" hidden>
+          <strong>Demo model.</strong> Sahte veriyle eğitildi; bu ekrandaki hiçbir sonucun tıbbi anlamı yok.
+        </div>
+
+        <section class="block">
+          <h2>Bulgu özeti</h2>
+          <p id="summary" class="summary"></p>
+        </section>
+
+        <section class="block">
+          <h2>Ölçümler</h2>
+          <div class="volumes">
+            <div class="volume"><span class="label">Tüm tümör</span><span class="value num" id="vol-wt">–</span><span class="unit">cm³</span></div>
+            <div class="volume"><span class="label">Çekirdek</span><span class="value num" id="vol-tc">–</span><span class="unit">cm³</span></div>
+            <div class="volume"><span class="label">Kontrast tutan</span><span class="value num" id="vol-et">–</span><span class="unit">cm³</span></div>
+          </div>
+          <div id="composition" class="composition" role="img" aria-label="Tümör bileşimi"></div>
+          <dl class="facts">
+            <div><dt>Aksiyel çap</dt><dd id="fact-diameter" class="num">–</dd></div>
+            <div><dt>Taraf <em>yaklaşık</em></dt><dd id="fact-side">–</dd></div>
+            <div><dt>Orta hat <em>yaklaşık</em></dt><dd id="fact-midline">–</dd></div>
+          </dl>
+        </section>
+
+        <section class="block">
+          <h2>Katmanlar</h2>
+          <div class="layers" id="layers">
+            <label><input type="checkbox" data-label="2" checked><span class="swatch" style="--c:#EF9F27"></span>Ödem</label>
+            <label><input type="checkbox" data-label="1" checked><span class="swatch" style="--c:#378ADD"></span>Nekrotik çekirdek</label>
+            <label><input type="checkbox" data-label="4" checked><span class="swatch" style="--c:#E24B4A"></span>Kontrast tutan</label>
+          </div>
+          <label class="slider">
+            <span>Maske opaklığı</span>
+            <input id="opacity" type="range" min="0" max="100" step="5" value="55">
+            <span id="opacity-value" class="num">55%</span>
+          </label>
+        </section>
+
+        <section class="block">
+          <h2>Model</h2>
+          <p id="model-line" class="model-line"></p>
+          <p class="fine">Yalnızca glioma vakalarıyla eğitildi. Başka patolojileri tanımaz; "tümör yok" çıktısı sağlıklı demek değildir.</p>
+        </section>
+
+        <section class="block">
+          <h2>Radyolog değerlendirmesi</h2>
+          <div class="segmented wide" id="verdict-control" role="group" aria-label="Segmentasyon değerlendirmesi">
+            <button type="button" data-verdict="ok">Uygun</button>
+            <button type="button" data-verdict="partial">Kısmen</button>
+            <button type="button" data-verdict="wrong">Hatalı</button>
+          </div>
+          <label class="sr-only" for="review-note">Not</label>
+          <textarea id="review-note" rows="3" maxlength="2000" placeholder="Posterior sınır fazla geniş çizilmiş"></textarea>
+          <div class="actions">
+            <button id="save-review" class="btn" type="button">Değerlendirmeyi kaydet</button>
+            <span id="review-status" class="fine" role="status"></span>
+          </div>
+        </section>
+
+        <section class="block block-last">
+          <button id="report-button" class="btn btn-primary btn-block" type="button">PDF rapor oluştur</button>
+          <p class="fine">Tıbbi cihaz değildir. Tüm bulgular bir radyoloji uzmanı tarafından doğrulanmalıdır.</p>
+        </section>
+      </aside>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
