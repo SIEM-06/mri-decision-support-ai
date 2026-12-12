@@ -159,7 +159,7 @@ python -m src.brats.evaluate --data-dir <BraTS eğitim klasörü> \
     --out-dir /kaggle/working/segresnet/eval
 ```
 
-Çıktılar: `test_per_case.csv` (her hasta için TC/WT/ET Dice) ve `test_summary.json` (ortalama, medyan, standart sapma, en kötü vaka).
+Çıktılar: `test_per_case.csv` (her hasta için TC/WT/ET Dice ve HD95) ve `test_summary.json` (ortalama, medyan, standart sapma, en kötü vaka; ayrıca kullanılan ayarlar). HD95'in ne olduğu 8. bölümde.
 
 ### Tek hastada tahmin
 
@@ -170,9 +170,45 @@ python -m src.brats.predict --checkpoint best_model.pt \
 
 Çıktı, girdiyle aynı ızgarada bir etiket haritasıdır (0/1/2/4) ve bölge hacimlerini cm³ olarak yazdırır. ITK-SNAP ya da 3D Slicer'da MR'ın üstüne bindirip bakabilirsin.
 
+### İsteğe bağlı iki ayar: `--tta` ve `--min-component-voxels`
+
+İkisi de hem `predict` hem `evaluate` komutunda vardır ve **varsayılan olarak kapalıdır**. Yazmazsan hiçbir şey değişmez.
+
+**`--tta` (test-time augmentation, test anında çoğaltma).** Model taramayı bir kez normal, sonra üç eksende ayrı ayrı aynalanmış hâliyle üç kez daha görür. Her aynalı cevap geri çevrilip orijinalin üstüne oturtulur ve dört olasılık haritasının ortalaması alınır; 0.5'in üstü "bölgede" sayılır. Eğitimde model zaten aynalanmış beyinler gördüğü için her aynalı görüş adil bir "ikinci görüş"tür. Bedeli: 4 kat süre.
+
+**`--min-component-voxels N` (küçük parça temizleme).** Model bazen tümörden uzakta birkaç voksellik tek tük noktalar işaretler. Bu ayar her bölgede (TC, WT, ET ayrı ayrı) birbirine değen vokselleri bir "parça" sayar ve N vokselden küçük parçaları siler. Köşeden değen vokseller de aynı parça sayılır. Temizlikten önce ve sonra bölgeler iç içe hâle getirilir (ET ⊂ TC ⊂ WT), bu yüzden sonuç her zaman tutarlıdır.
+
+Dikkat: bu ayar gerçek ama çok küçük bir bölgeyi de silebilir (özellikle küçük ET). 1 mm vokselde 1 cm³ = 1000 voksel; örneğin N=100 yaklaşık 0,1 cm³'ten küçük parçaları siler (bu sayı yalnızca birim örneğidir, önerilen bir değer değildir).
+
+**Bu iki ayarı nasıl seçmeli?** Test hastalarına bakarak değil. Önce doğrulama (val) hastalarında dene:
+
+```bash
+python -m src.brats.evaluate ... --subset val --out-dir runs/segresnet/eval_val_tta --tta
+```
+
+Val sonucu belirgin iyileşiyorsa kullan, sonra test ölçümünü **bir kez** aynı ayarla yap. Kullandığın ayarlar `test_summary.json` içinde (`tta`, `min_component_voxels`) kayıtlı kalır ve model kartında görünür. Arayüzde de aynı ayarı kullanmak istersen bunu ayrıca bağlamak gerekir; şu an arayüz ikisini de kapalı kullanır.
+
+Küçük bir ayrıntı: varsayılan ayarlarla `evaluate` modelin ham çıktısını puanlar; `predict` ise kaydetmeden önce bölgeleri her zaman iç içe hâle getirir. `--min-component-voxels` verildiğinde `evaluate` de iç içe hâle getirip öyle puanlar.
+
+### Model kartı
+
+Test ölçümü bittikten sonra modelin tek sayfalık "kimlik kartını" üret:
+
+```bash
+python -m src.brats.model_card --summary runs/segresnet/eval/test_summary.json \
+    --history runs/segresnet/history.json --out docs/MODEL_KARTI.md --dataset "BraTS2020 eğitim seti"
+```
+
+Kartta veri ayrımı (train/val/test hasta sayıları; `split.json` `history.json` ile aynı klasördeyse kendiliğinden bulunur), epoch sayısı, test Dice ve HD95 değerleri, kullanım amacı ve sınırlar yer alır. Her sayı bu dosyalardan kopyalanır. Dosya eksikse ya da içinde gerekli değer yoksa komut kartı **yazmaz** ve nedenini söyler; hiçbir boşluğu tahminle doldurmaz. `--dataset` yazmazsan kartta "belirtilmedi" görünür. Kaggle defterinin son hücresi bu kartı kendisi üretir ve zip'e koyar.
+
 ## 8. Sonuçları okumak
 
 - **Ortalamaya değil, dağılıma bak.** `test_per_case.csv` içindeki en kötü vakalar ortalamadan daha öğreticidir. Bir doktor için "ortalama 0.85" değil, "hangi tip vakada çuvallıyor" önemlidir.
+- **HD95 (milimetre, düşük iyi).** Dice "ne kadar örtüşüyor" sorusunu, HD95 "sınırlar birbirinden ne kadar uzak" sorusunu cevaplar. Tahminin kenarındaki her nokta için uzman maskesinin kenarına en yakın uzaklık ölçülür (iki yönde de), bu uzaklıkların %95'lik değeri alınır. Maksimum yerine %95 kullanılması, tek bir başıboş vokselin sonucu domine etmesini engeller. Hesap vokselin gerçek boyutunu (mm) kullanır.
+- **Boş maskelerde HD95 kuralı.** Kenar yoksa uzaklık da yoktur, o yüzden bir kural gerekir:
+  - Bölge hem tahminde hem gerçekte yoksa (doğru şekilde "yok" dedi): HD95 = 0, Dice = 1.
+  - Bölge yalnızca birinde varsa (model kaçırdı ya da uydurdu): HD95 **tanımsız**. CSV'de `nan` yazılır; ortalama, medyan vb. hesaba katılmaz ve özetteki `num_undefined` sayısında ayrıca sayılır. Bu vakaların Dice değeri zaten 0'dır, yani hata gizlenmez.
+  - Bir bölgede hiç tanımlı değer yoksa özet o istatistiği `null` olarak yazar, sayı uydurmaz.
 - **ET genelde en düşük çıkar.** Küçük bir bölgedir; birkaç voksellik hata Dice'ı çok oynatır. Bazı hastalarda ET hiç yoktur; model orada bir şey uydurursa o vakanın ET Dice'ı 0 olur.
 - **Val ile test arasındaki fark** küçük olmalı. Test belirgin düşükse model val'e fazla uymuş demektir.
 - **`history.json`:** `train_loss` düşerken `val_dice_mean` artmayı bırakıp düşmeye başlarsa ezber (overfitting) başlamıştır; `best_model.pt` zaten en iyi noktayı tutar.
@@ -195,10 +231,12 @@ Bunları bilmeden kimseye gösterme:
 |---|---|
 | `src/brats/data.py` | Vakaları bulma, hasta bazlı ayrım, etiket ↔ bölge dönüşümü |
 | `src/brats/transforms.py` | Yükleme, normalizasyon, parça kesme, veri çoğaltma |
-| `src/brats/model.py` | SegResNet, checkpoint kaydetme/yükleme, kayan pencereli tahmin |
+| `src/brats/model.py` | SegResNet, checkpoint kaydetme/yükleme, kayan pencereli tahmin, TTA |
 | `src/brats/train.py` | Eğitim döngüsü |
-| `src/brats/evaluate.py` | Ayrılmış hastalarda Dice raporu |
+| `src/brats/evaluate.py` | Ayrılmış hastalarda Dice ve HD95 raporu |
 | `src/brats/predict.py` | Tek hastada tahmin, maske ve hacim çıktısı |
-| `src/brats/metrics.py` | Dice ve hacim (cm³) hesapları |
+| `src/brats/metrics.py` | Dice, HD95 ve hacim (cm³) hesapları |
+| `src/brats/postprocess.py` | İsteğe bağlı küçük parça temizleme, iç içe bölge kuralı |
+| `src/brats/model_card.py` | Gerçek sonuç dosyalarından Türkçe model kartı (`MODEL_KARTI.md`) |
 | `src/brats/synthetic.py` | Hattı denemek için sahte veri üretici |
 | `tests/test_brats_*.py` | Yukarıdakilerin testleri |
