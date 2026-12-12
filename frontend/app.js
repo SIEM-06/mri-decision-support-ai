@@ -5,6 +5,8 @@
 //   screens  - exactly one of four screens is visible (upload, progress, failed, case)
 //   viewer   - wraps NiiVue (the WebGL NIfTI viewer)
 //   panel    - fills the right-hand panel from the case's measurements
+//   compare  - follow-up comparison with another case (measurements only)
+//   keys     - keyboard shortcuts ("?" shows the list)
 //
 // The address bar holds the open case (#/vaka/<id>), so reloading the page
 // brings you back to the same case.
@@ -31,6 +33,9 @@ const state = {
   visible: { 1: true, 2: true, 4: true },
   opacity: 0.55,
   verdict: null,
+  maskOff: false,         // "M": hide the whole mask without touching the per-layer boxes
+  cases: [],              // last case list from the server (for the selector and comparison)
+  compare: null,          // the comparison on screen, as returned by /api/compare
   files: {},              // sequence -> File chosen in the upload form
   pollTimer: null,
   loadToken: 0,           // guards against a slow volume load finishing after a newer one
@@ -38,6 +43,17 @@ const state = {
 
 const number = (value, digits = 1) =>
   value.toLocaleString("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+// "2026-02-21" -> "21.02.2026". Split by hand: new Date("2026-02-21") is UTC midnight
+// and can show the previous day in some time zones.
+const dateTr = (iso) => (iso ? iso.split("-").reverse().join(".") : "");
+
+// +1,2 / −1,2 with a real minus sign, like the PDF.
+function signed(value, digits = 1) {
+  const text = number(Math.abs(value), digits);
+  if (Number(Math.abs(value).toFixed(digits)) === 0) return text;
+  return (value > 0 ? "+" : "−") + text;
+}
 
 // ---- api -----------------------------------------------------------------
 async function api(path, options = {}) {
@@ -56,7 +72,7 @@ async function api(path, options = {}) {
     } catch { /* keep the generic message */ }
     throw new Error(detail);
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();   // 204: deleted, no body
 }
 
 // ---- screens -------------------------------------------------------------
@@ -112,16 +128,23 @@ function modelLine(model) {
 }
 
 // ---- case list -----------------------------------------------------------
+// "Hasta 7 · 21.02.2026 · Kontrol". Without a study date, the upload time stands in.
+function caseLabel(item) {
+  const when = item.study_date
+    ? dateTr(item.study_date)
+    : new Date(item.created_at).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return [item.patient, when, item.name].filter(Boolean).join(" · ");
+}
+
 async function refreshCaseList() {
-  const cases = await api("/api/cases");
+  const cases = (state.cases = await api("/api/cases"));
   const select = $("case-select");
   select.replaceChildren();
   const placeholder = new Option(cases.length ? "Vaka seç" : "Kayıtlı vaka yok", "");
   select.add(placeholder);
   const statusText = { done: "", running: " · çalışıyor", queued: " · sırada", failed: " · başarısız" };
   for (const item of cases) {
-    const when = new Date(item.created_at).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    select.add(new Option(`${item.name} · ${when}${statusText[item.status] ?? ""}`, item.id));
+    select.add(new Option(`${caseLabel(item)}${statusText[item.status] ?? ""}`, item.id));
   }
   select.value = state.caseId ?? "";
 }
@@ -182,7 +205,7 @@ function openUpload() {
   state.caseId = null;
   state.current = null;
   state.files = {};
-  $("case-name").value = "";
+  for (const id of ["case-name", "upload-patient", "upload-date"]) $(id).value = "";
   showUploadError(state.model && !state.model.available
     ? "Model dosyası yok. Eğittiğin best_model.pt dosyasını models/ klasörüne koy ya da `python -m backend.make_demo` ile demo model üret, sonra sayfayı yenile."
     : "");
@@ -200,6 +223,8 @@ async function submitUpload(event) {
   const body = new FormData();
   for (const sequence of SEQUENCES) body.append(sequence, state.files[sequence]);
   body.append("name", $("case-name").value);
+  body.append("patient", $("upload-patient").value);
+  body.append("study_date", $("upload-date").value);     // "" or YYYY-MM-DD from <input type="date">
   await startCase(() => api("/api/cases", { method: "POST", body }), event.submitter);
 }
 
@@ -229,7 +254,8 @@ async function openCase(caseId) {
   }
   if (state.caseId !== caseId) return;            // the user moved on while we waited
   state.current = current;
-  refreshCaseList();
+  await refreshCaseList().catch(() => {});        // the list feeds the comparison picker
+  if (state.caseId !== caseId) return;
 
   if (current.status === "done") return showCase(current);
   if (current.status === "failed") {
@@ -261,7 +287,11 @@ async function showCase(current) {
   state.sequence = "flair";
   state.view = "multi";
   state.visible = { 1: true, 2: true, 4: true };
+  state.maskOff = false;
   for (const box of document.querySelectorAll("#layers input")) box.checked = true;
+  closeCompare();
+  $("compare-select").replaceChildren();          // a new case starts with the default pick
+  fillCompareOptions();
   syncControls();
   await viewer.load(current.id, state.sequence, { jumpTo: current.analysis.key_mm });
 }
@@ -271,6 +301,8 @@ function renderPanel(current) {
   const analysis = current.analysis;
   const volumes = analysis.volumes_cm3;
   $("demo-banner").hidden = !current.model?.is_demo;
+  renderWarnings(current.warnings ?? []);
+  renderMeta(current);
   $("summary").textContent = current.summary;
   $("vol-wt").textContent = number(volumes.WT);
   $("vol-tc").textContent = number(volumes.TC);
@@ -310,6 +342,171 @@ function renderPanel(current) {
   state.verdict = current.review?.verdict ?? null;
   $("review-note").value = current.review?.note ?? "";
   $("review-status").textContent = current.review ? `Kaydedildi · ${timeOf(current.review.saved_at)}` : "";
+}
+
+// Input quality warnings from the upload (backend/quality.py). Amber, plain text.
+function renderWarnings(warnings) {
+  const list = $("warning-list");
+  list.replaceChildren();
+  for (const warning of warnings) {
+    const item = document.createElement("li");
+    item.dataset.level = warning.level;
+    item.textContent = (warning.level === "strong" ? "Önemli: " : "") + warning.message;
+    list.append(item);
+  }
+  $("warnings").hidden = warnings.length === 0;
+}
+
+// ---- study info (patient label, study date) --------------------------------
+function renderMeta(current) {
+  $("case-patient").value = current.patient ?? "";
+  $("case-date").value = current.study_date ?? "";
+  $("meta-status").textContent = "";
+}
+
+async function saveMeta() {
+  try {
+    const saved = await api(`/api/cases/${state.caseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ patient: $("case-patient").value, study_date: $("case-date").value }),
+    });
+    state.current = saved;
+    $("meta-status").textContent = "Kaydedildi";
+    await refreshCaseList();
+    fillCompareOptions();
+    if (state.compare) runCompare();              // the dates decide order and interval
+  } catch (error) {
+    $("meta-status").textContent = error.message;
+  }
+}
+
+// ---- follow-up comparison ----------------------------------------------------
+// Which case is the earlier one. Same rule as backend/compare.py order_pair, so the
+// screen and the PDF agree: both dates known -> dates decide; else the other case is earlier.
+function orderPair(current, other) {
+  if (current.study_date && other.study_date && current.study_date < other.study_date) return [current, other];
+  return [other, current];
+}
+
+// Finished cases other than the open one: same patient first, newest study first.
+function compareCandidates(current) {
+  const byDate = (a, b) =>
+    (b.study_date ?? "").localeCompare(a.study_date ?? "") || b.created_at.localeCompare(a.created_at);
+  const others = state.cases.filter((c) => c.id !== current.id && c.status === "done").sort(byDate);
+  const samePatient = current.patient ? others.filter((c) => c.patient === current.patient) : [];
+  return { samePatient, rest: others.filter((c) => !samePatient.includes(c)) };
+}
+
+function fillCompareOptions() {
+  const current = state.current;
+  const select = $("compare-select");
+  const previous = select.value;                  // keep the user's pick when the list is rebuilt
+  select.replaceChildren();
+  const { samePatient, rest } = compareCandidates(current);
+  const groups = [[`Aynı hasta (${current.patient})`, samePatient], ["Diğer vakalar", rest]];
+  for (const [title, items] of groups) {
+    if (!items.length) continue;
+    const group = Object.assign(document.createElement("optgroup"), { label: title });
+    for (const item of items) group.append(new Option(caseLabel(item), item.id));
+    select.append(group);
+  }
+  // Preselect the most recent same-patient study that is older than this one, if any.
+  const earlier = samePatient.find((c) => c.study_date && current.study_date && c.study_date < current.study_date);
+  const first = earlier ?? samePatient[0] ?? rest[0];
+  const keep = [...samePatient, ...rest].some((c) => c.id === previous);
+  if (first) select.value = keep ? previous : first.id;
+  const empty = !first;
+  select.disabled = $("compare-button").disabled = empty;
+  $("compare-status").textContent = empty ? "Karşılaştırılacak başka tamamlanmış vaka yok." : "";
+}
+
+async function runCompare() {
+  const otherId = $("compare-select").value;
+  const other = state.cases.find((c) => c.id === otherId);
+  if (!other) return;
+  const caseId = state.caseId;
+  const [earlier, later] = orderPair(state.current, other);
+  $("compare-status").textContent = "Karşılaştırılıyor";
+  try {
+    const result = await api(`/api/compare?a=${encodeURIComponent(earlier.id)}&b=${encodeURIComponent(later.id)}`);
+    if (state.caseId !== caseId) return;            // the user opened another case meanwhile
+    state.compare = result;
+    renderCompare(result);
+    $("compare-status").textContent = "";
+  } catch (error) {
+    closeCompare();
+    $("compare-status").textContent = error.message;
+  }
+}
+
+function renderCompare(result) {
+  const { earlier, later, days } = result;
+  const side = (c) => `${c.name} (${c.study_date ? dateTr(c.study_date) : "tarih yok"})`;
+  $("compare-heading").textContent =
+    `Önceki: ${side(earlier)} → Sonraki: ${side(later)}` + (days !== null ? ` · ${days} gün` : "");
+
+  const names = { WT: "Tüm tümör", TC: "Çekirdek", ET: "Kontrast tutan" };
+  const rows = $("compare-rows");
+  rows.replaceChildren();
+  const addRow = (cells) => {
+    const tr = document.createElement("tr");
+    for (const text of cells) tr.append(Object.assign(document.createElement("td"), { textContent: text }));
+    rows.append(tr);
+  };
+  for (const region of ["WT", "TC", "ET"]) {
+    const v = result.volumes_cm3[region];
+    addRow([names[region], number(v.before), number(v.after), signed(v.change), percentText(v)]);
+  }
+  const d = result.diameters_mm;
+  if (d.change) {
+    // Diameters are given as long × short, so the change column shows the long diameter.
+    addRow(["Aksiyel çap (mm)", `${number(d.before.long, 0)}×${number(d.before.short, 0)}`,
+            `${number(d.after.long, 0)}×${number(d.after.short, 0)}`, signed(d.change.long, 0), ""]);
+  }
+  // U+2060 (word joiner) keeps "−" and "%20" on the same line when the sentence wraps.
+  $("compare-sentence").textContent = result.sentence.replace(/([+−])%/g, "$1\u2060%");
+  $("compare-note").textContent = result.note + (result.same_model ? ""
+    : " İki çalışma farklı model dosyalarıyla analiz edildi; farkın bir kısmı modelden gelebilir.");
+  $("compare-result").hidden = false;
+}
+
+// Same wording as backend/compare.py percent_text.
+function percentText(v) {
+  if (v.percent === null) return v.note === "yeni" ? "yeni" : "—";
+  const pct = Math.round(v.percent);
+  return `${pct === 0 ? "" : pct > 0 ? "+" : "−"}%${Math.abs(pct)}`;
+}
+
+function closeCompare() {
+  state.compare = null;
+  $("compare-result").hidden = true;
+  $("compare-status").textContent = "";
+}
+
+// ---- deleting a case ------------------------------------------------------------
+function askDelete() {
+  if (!state.current) return;
+  for (const open of document.querySelectorAll("dialog[open]")) open.close();   // never two dialogs at once
+  $("delete-name").textContent = caseLabel(state.current);
+  $("delete-error").hidden = true;
+  $("delete-dialog").showModal();
+}
+
+async function confirmDelete() {
+  const button = $("delete-confirm");
+  button.setAttribute("aria-busy", "true");
+  try {
+    await api(`/api/cases/${state.caseId}`, { method: "DELETE" });
+    $("delete-dialog").close();
+    openUpload();
+    await refreshCaseList();
+  } catch (error) {
+    $("delete-error").textContent = error.message;
+    $("delete-error").hidden = false;
+  } finally {
+    button.removeAttribute("aria-busy");
+  }
 }
 
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
@@ -381,6 +578,10 @@ const viewer = {
       multiplanarLayout: MULTIPLANAR_TYPE.GRID,
       multiplanarShowRender: SHOW_RENDER.NEVER,
       show3Dcrosshair: false,
+      // NiiVue's own hotkeys (V: cycle views, C/P: clip planes) would fight ours; "" never matches.
+      viewModeHotKey: "",
+      clipPlaneHotKey: "",
+      cycleClipPlaneHotKey: "",
     });
     this.nv.onLocationChange = (location) => this.readout(location);
     return (this.ready = this.nv.attachToCanvas($("gl")));
@@ -417,11 +618,12 @@ const viewer = {
     const table = { R: [0, 0, 0, 0, 0], G: [0, 0, 0, 0, 0], B: [0, 0, 0, 0, 0], A: [0, 0, 0, 0, 0], I: [0, 1, 2, 3, 4], labels: ["", "", "", "", ""] };
     for (const layer of LAYERS) {
       [table.R[layer.value], table.G[layer.value], table.B[layer.value]] = layer.rgb;
-      table.A[layer.value] = state.visible[layer.value] ? 255 : 0;
+      table.A[layer.value] = state.visible[layer.value] && !state.maskOff ? 255 : 0;
       table.labels[layer.value] = layer.name;
     }
     mask.setColormapLabel(table);
     this.nv.updateGLVolume();
+    $("mask-off-note").hidden = !state.maskOff;
   },
 
   setOpacity(value) {
@@ -462,9 +664,72 @@ const viewer = {
     const layer = LAYERS.find((l) => l.value === value);
     const label = $("readout-label");
     label.textContent = layer ? layer.name : "";
-    label.style.setProperty("--c", layer && state.visible[value] ? `rgb(${layer.rgb.join(",")})` : "transparent");
+    label.style.setProperty("--c", layer && state.visible[value] && !state.maskOff ? `rgb(${layer.rgb.join(",")})` : "transparent");
   },
 };
+
+// ---- viewer actions (shared by buttons and keyboard) ------------------------
+function setSequence(sequence) {
+  if (!sequence || sequence === state.sequence) return;
+  state.sequence = sequence;
+  syncControls();
+  viewer.load(state.caseId, sequence);
+}
+
+function setView(view) {
+  if (!view) return;
+  state.view = view;
+  syncControls();
+  viewer.setView(state.view);
+}
+
+function toggleMask() {
+  state.maskOff = !state.maskOff;
+  viewer.applyLayers();
+}
+
+function jumpToLargest() {
+  if (state.current?.analysis?.has_tumor) viewer.jump(state.current.analysis.key_mm);
+}
+
+// ---- keyboard shortcuts ------------------------------------------------------
+const VIEW_KEYS = { a: "axial", c: "coronal", s: "sagittal" };
+
+// Typing into a text box must never switch sequences. Checkboxes, sliders and buttons
+// keep shortcuts working, otherwise one click on a layer box would silently disable them.
+const NON_TEXT_INPUTS = ["checkbox", "radio", "range", "button", "submit", "reset", "file"];
+function isTyping(target) {
+  if (target.closest?.("textarea, select, [contenteditable='true']")) return true;
+  return target.tagName === "INPUT" && !NON_TEXT_INPUTS.includes(target.type);
+}
+
+function toggleHelp() {
+  const help = $("shortcut-help");
+  if (help.open) help.close();
+  else if (!document.querySelector("dialog[open]")) help.showModal();
+}
+
+function onKey(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+  if (event.key === "?") { stop(event); return toggleHelp(); }
+  // Viewer keys only when a finished case is on screen and no dialog is open.
+  if ($("view-case").hidden || document.querySelector("dialog[open]")) return;
+  const key = event.key.toLowerCase();
+  if (["1", "2", "3", "4"].includes(key)) setSequence(SEQUENCES[Number(key) - 1]);
+  else if (VIEW_KEYS[key]) setView(state.view === VIEW_KEYS[key] ? "multi" : VIEW_KEYS[key]);   // again: back to three
+  else if (key === "m") toggleMask();
+  else if (key === "g") jumpToLargest();
+  else return;
+  stop(event);
+}
+
+// NiiVue has its own keys on the canvas (M changes what right-drag does, Shift+/ shows
+// its version). We listen in the capture phase and stop keys we handled, so they never
+// reach the canvas.
+function stop(event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 // ---- wiring --------------------------------------------------------------
 function route() {
@@ -494,22 +759,12 @@ function wire() {
   document.querySelector('[data-action="new-case"]').addEventListener("click", openUpload);
   $("case-select").addEventListener("change", (e) => {
     if (e.target.value) location.hash = `#/vaka/${e.target.value}`;
+    e.target.blur();      // a focused <select> swallows shortcut keys (and type-ahead would switch case)
   });
 
-  $("sequence-control").addEventListener("click", (e) => {
-    const sequence = e.target.dataset.sequence;
-    if (!sequence || sequence === state.sequence) return;
-    state.sequence = sequence;
-    syncControls();
-    viewer.load(state.caseId, sequence);
-  });
-  $("view-control").addEventListener("click", (e) => {
-    if (!e.target.dataset.view) return;
-    state.view = e.target.dataset.view;
-    syncControls();
-    viewer.setView(state.view);
-  });
-  $("jump-button").addEventListener("click", () => viewer.jump(state.current.analysis.key_mm));
+  $("sequence-control").addEventListener("click", (e) => setSequence(e.target.dataset.sequence));
+  $("view-control").addEventListener("click", (e) => setView(e.target.dataset.view));
+  $("jump-button").addEventListener("click", jumpToLargest);
 
   $("layers").addEventListener("change", (e) => {
     state.visible[Number(e.target.dataset.label)] = e.target.checked;
@@ -533,9 +788,25 @@ function wire() {
     // Open the tab first (inside the click) so pop-up blockers allow it, then point it at the PDF.
     const tab = window.open("", "_blank");
     if (reviewIsDirty()) await saveReview();
-    const url = `/api/cases/${state.caseId}/report.pdf?t=${Date.now()}`;
+    let url = `/api/cases/${state.caseId}/report.pdf?t=${Date.now()}`;
+    if (state.compare && $("compare-in-report").checked) {
+      const other = state.compare.earlier.id === state.caseId ? state.compare.later : state.compare.earlier;
+      url += `&compare=${encodeURIComponent(other.id)}`;
+    }
     if (tab) tab.location = url; else location.href = url;
   });
+
+  $("save-meta").addEventListener("click", saveMeta);
+  for (const id of ["case-patient", "case-date"])
+    $(id).addEventListener("input", () => { $("meta-status").textContent = "Kaydedilmedi"; });
+  $("compare-button").addEventListener("click", runCompare);
+  $("compare-close").addEventListener("click", closeCompare);
+
+  for (const button of document.querySelectorAll('[data-action="delete-case"]')) button.addEventListener("click", askDelete);
+  $("delete-confirm").addEventListener("click", confirmDelete);
+
+  $("shortcut-button").addEventListener("click", toggleHelp);
+  window.addEventListener("keydown", onKey, true);    // true = capture phase, before NiiVue
 
   window.addEventListener("hashchange", route);
 }
