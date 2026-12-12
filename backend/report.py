@@ -117,6 +117,19 @@ def _comparison_section(pdf: FPDF, comparison: dict, heading, width: float) -> N
     pdf.set_text_color(45, 45, 45)
 
 
+def hd95_line(hd95: dict | None) -> str | None:
+    """"Ortalama HD95 (mm): WT 4,3 · TC 6,5 · ET yok", or None when there is nothing to show.
+
+    ``hd95`` is ``model_info``'s ``test_hd95``: None for summaries written before
+    HD95 existed, and a region's mean is None when HD95 was undefined in every
+    test case. Such a region says "yok"; no number is made up for it.
+    """
+    if not isinstance(hd95, dict) or all(hd95.get(r) is None for r in ("WT", "TC", "ET")):
+        return None
+    parts = [f"{r} {'yok' if hd95.get(r) is None else _num(hd95[r], 1)}" for r in ("WT", "TC", "ET")]
+    return "Ortalama HD95 (mm): " + " · ".join(parts)
+
+
 def _date_tr(iso: str | None) -> str:
     """"2026-03-05" -> "05.03.2026"; missing -> "tarih yok"."""
     return datetime.fromisoformat(iso).strftime("%d.%m.%Y") if iso else "tarih yok"
@@ -222,6 +235,9 @@ def build_report(case: dict, case_dir: Path, comparison: dict | None = None) -> 
         pdf.multi_cell(width, 5, f"Ayrılmış {model.get('test_cases') or '?'} test hastasında ortalama Dice: "
                        f"WT {_num(dice['WT'], 2)} · TC {_num(dice['TC'], 2)} · ET {_num(dice['ET'], 2)}",
                        new_x="LMARGIN", new_y="NEXT")
+        hd95 = hd95_line(model.get("test_hd95"))
+        if hd95:
+            pdf.multi_cell(width, 5, f"{hd95} (sınırlar arası uzaklık, düşük iyi)", new_x="LMARGIN", new_y="NEXT")
     else:
         pdf.multi_cell(width, 5, "Bu modelin test başarısı ölçülmemiştir.", new_x="LMARGIN", new_y="NEXT")
     pdf.multi_cell(width, 5, "Model yalnızca glioma vakalarıyla (BraTS) eğitilmiştir; başka patolojileri tanımaz.",

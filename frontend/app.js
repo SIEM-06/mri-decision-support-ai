@@ -88,6 +88,14 @@ function stopPolling() {
 }
 
 // ---- model status --------------------------------------------------------
+// Mean HD95 on the test patients, e.g. "WT 4,3 · TC 6,5 · ET yok", or "" when the summary has
+// none (older summaries, or HD95 undefined in every case). Same rule as backend/report.py hd95_line.
+function hd95Parts(model) {
+  const h = model?.test_hd95;
+  if (!h || ["WT", "TC", "ET"].every((r) => h[r] == null)) return "";
+  return ["WT", "TC", "ET"].map((r) => `${r} ${h[r] == null ? "yok" : number(h[r], 1)}`).join(" · ");
+}
+
 async function refreshModel() {
   const model = (state.model = await api("/api/model"));
   const chip = $("model-chip");
@@ -103,7 +111,9 @@ async function refreshModel() {
     const d = model.test_dice;
     chip.textContent = `Test Dice  WT ${number(d.WT, 2)} · TC ${number(d.TC, 2)} · ET ${number(d.ET, 2)}`;
     chip.dataset.tone = "ok";
-    chip.title = `${model.test_cases ?? "?"} ayrılmış test hastasında ortalama`;
+    const hd95 = hd95Parts(model);
+    chip.title = `${model.test_cases ?? "?"} ayrılmış test hastasında ortalama` +
+      (hd95 ? `\nHD95 (mm): ${hd95}` : "");
   } else {
     chip.textContent = "Model test edilmedi";
     chip.dataset.tone = "warn";
@@ -121,8 +131,10 @@ function modelLine(model) {
   if (model.is_demo) return line + "Sahte veriyle eğitilmiş demo modeldir.";
   if (model.test_dice) {
     const d = model.test_dice;
+    const hd95 = hd95Parts(model);
     return line + `${model.test_cases ?? "?"} ayrılmış test hastasında ortalama Dice: ` +
-      `tüm tümör ${number(d.WT, 2)}, çekirdek ${number(d.TC, 2)}, kontrast tutan ${number(d.ET, 2)}.`;
+      `tüm tümör ${number(d.WT, 2)}, çekirdek ${number(d.TC, 2)}, kontrast tutan ${number(d.ET, 2)}.` +
+      (hd95 ? ` Ortalama HD95 (mm): ${hd95}.` : "");
   }
   return line + "Bu modelin test başarısı henüz ölçülmedi.";
 }

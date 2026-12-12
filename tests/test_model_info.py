@@ -45,3 +45,16 @@ def test_broken_hd95_section_is_ignored_not_crashing(models_dir):
     (models_dir / "test_summary.json").write_text(json.dumps({"num_cases": 3, "dice": DICE, "hd95": [1, 2]}))
     info = describe_model(models_dir)
     assert info["test_dice"] is not None and info["test_hd95"] is None
+
+
+# ---- how the PDF shows HD95 next to the test Dice -------------------------------
+from backend.report import hd95_line  # noqa: E402
+
+
+def test_report_hd95_line_uses_turkish_decimals_and_says_yok_for_undefined():
+    assert hd95_line({"TC": 6.5, "WT": 4.31, "ET": None}) == "Ortalama HD95 (mm): WT 4,3 · TC 6,5 · ET yok"
+
+
+@pytest.mark.parametrize("hd95", [None, {}, {"TC": None, "WT": None, "ET": None}, [1, 2]])
+def test_report_hd95_line_is_left_out_when_there_is_nothing_to_show(hd95):
+    assert hd95_line(hd95) is None

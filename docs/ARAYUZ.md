@@ -32,7 +32,7 @@ Kaggle'dan indirdiğin dosyaları `models/` klasörüne koy:
 | Dosya | Ne işe yarar |
 |---|---|
 | `models/best_model.pt` | Eğitilmiş model. Varsa demo modelin yerine bu kullanılır. |
-| `models/test_summary.json` | Test hastalarındaki Dice sonuçları (`eval/test_summary.json`). Koyarsan sağ üstte ve raporda görünür. |
+| `models/test_summary.json` | Test hastalarındaki Dice ve HD95 sonuçları (`eval/test_summary.json`). Koyarsan sağ üstte ve raporda görünür. HD95, dosyada varsa Dice'ın yanında "HD95 (mm)" olarak çıkar (sağ üstteki etiketin üzerine gelince ve Model bölümünde). |
 
 Sayfayı yenilemen yeterli; kodda değişiklik gerekmez. Başka bir yoldaki modeli kullanmak için `NEURASCAN_MODEL` ortam değişkenini o dosyaya ayarla.
 
@@ -93,7 +93,7 @@ Bir metin kutusuna, tarih alanına ya da açılır listeye yazarken kısayollar 
 - *Ölçümler:* Üç bölgenin hacmi (cm³), tümörün bileşimini gösteren renkli çubuk, en geniş aksiyel çap ve dikine çapı (mm), taraf ve orta hat.
 - *Önceki çalışmayla karşılaştır:* Aşağıdaki "Takip karşılaştırması" bölümüne bak.
 - *Katmanlar:* Her bölgeyi ayrı ayrı aç/kapa, maskenin opaklığını ayarla. Maskeyi kapatıp altındaki görüntüye bakmak sınırı doğrulamanın en hızlı yoludur.
-- *Model:* Hangi model, kaç epoch, test Dice değerleri (ölçülmüşse) ve modelin sınırı.
+- *Model:* Hangi model, kaç epoch, test Dice değerleri ve ortalama HD95 (ölçülmüşse) ve modelin sınırı.
 - *Radyolog değerlendirmesi:* Uygun / Kısmen / Hatalı ve not. Vakayla birlikte kaydedilir, rapora girer.
 - *Çalışma bilgisi:* Hasta etiketi ve çalışma tarihi; "Bilgiyi kaydet" ile değişir.
 - *PDF rapor:* Hasta etiketi ve tarih, girdi uyarıları, özet, ölçümler, (açıksa) karşılaştırma, en büyük kesitin maskeli ve maskesiz görüntüsü, model bilgisi, değerlendirme.
