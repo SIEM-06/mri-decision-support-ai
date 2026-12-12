@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 
 import numpy as np
 import pytest
@@ -72,6 +73,22 @@ def test_evaluate_scores_only_held_out_patients(trained, fake_brats_dir, tmp_pat
     for region in ("TC", "WT", "ET"):
         assert 0.0 <= summary["dice"][region]["mean"] <= 1.0
         assert 0.0 <= float(rows[0][f"dice_{region}"]) <= 1.0
+        # HD95: every case is either a distance >= 0 or undefined (nan), and both are counted.
+        hd = [float(r[f"hd95_{region}"]) for r in rows]
+        assert all(math.isnan(v) or v >= 0 for v in hd)
+        stats = summary["hd95"][region]
+        assert stats["num_finite"] + stats["num_undefined"] == len(rows)
+        assert stats["num_undefined"] == sum(math.isnan(v) for v in hd)
+    assert summary["tta"] is False and summary["min_component_voxels"] == 0
+    assert "hd95_convention" in summary
+    assert json.loads((tmp_path / "test_summary.json").read_text()) == summary
+
+
+def test_evaluate_records_tta_and_small_blob_removal_settings(trained, fake_brats_dir, tmp_path):
+    out, _ = trained
+    summary = evaluate(fake_brats_dir, out / "best_model.pt", out / "split.json", tmp_path,
+                       num_workers=0, tta=True, min_component_voxels=20)
+    assert summary["tta"] is True and summary["min_component_voxels"] == 20
     assert json.loads((tmp_path / "test_summary.json").read_text()) == summary
 
 
@@ -88,6 +105,17 @@ def test_predict_writes_mask_on_the_same_grid_as_the_scan(trained, fake_brats_di
     assert set(result["volumes_cm3"]) == {"TC", "WT", "ET"}
     volumes = result["volumes_cm3"]
     assert 0 <= volumes["ET"] <= volumes["TC"] <= volumes["WT"]  # regions are nested
+
+
+def test_predict_with_tta_and_blob_removal_still_gives_nested_labels(trained, fake_brats_dir, tmp_path):
+    out, _ = trained
+    case = find_cases(fake_brats_dir)[0]
+    result = predict_case(out / "best_model.pt", case["image"], tmp_path / "pred.nii.gz",
+                          tta=True, min_component_voxels=50)
+    labels = np.asarray(nib.load(tmp_path / "pred.nii.gz").dataobj)
+    assert set(np.unique(labels)) <= {0, 1, 2, 4}
+    volumes = result["volumes_cm3"]
+    assert 0 <= volumes["ET"] <= volumes["TC"] <= volumes["WT"]
 
 
 def test_predict_rejects_wrong_number_of_scans(trained, fake_brats_dir, tmp_path):

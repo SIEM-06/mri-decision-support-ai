@@ -18,19 +18,30 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-from src.brats.data import MODALITIES, enforce_nesting, regions_to_brats_labels
+from src.brats.data import MODALITIES, regions_to_brats_labels
 from src.brats.metrics import region_volumes_cm3
 from src.brats.model import load_checkpoint, pick_device, predict_regions
+from src.brats.postprocess import postprocess_regions
 from src.brats.transforms import eval_transforms
 
 
-def predict_case(checkpoint: str | Path, image_paths: list[str], out_path: str | Path) -> dict:
+def predict_case(
+    checkpoint: str | Path,
+    image_paths: list[str],
+    out_path: str | Path,
+    tta: bool = False,
+    min_component_voxels: int = 0,
+) -> dict:
     """Segment one patient.
 
     Args:
         checkpoint: a ``best_model.pt`` written by training.
         image_paths: the four scans in the order flair, t1, t1ce, t2.
         out_path: where to write the predicted label map (0, 1, 2, 4).
+        tta: average the predictions of the scan and its 3 mirror images
+            (4x slower). Off by default.
+        min_component_voxels: remove blobs smaller than this from each
+            region. 0 (default) keeps everything.
 
     Returns:
         ``{"output": path, "volumes_cm3": {"TC": .., "WT": .., "ET": ..}}``
@@ -43,8 +54,9 @@ def predict_case(checkpoint: str | Path, image_paths: list[str], out_path: str |
     device = pick_device()
     model, ckpt = load_checkpoint(checkpoint, device)
     sample = eval_transforms(with_label=False)({"image": [str(p) for p in image_paths]})
-    regions = predict_regions(model, sample["image"], tuple(ckpt["config"]["roi_size"]), device).numpy()
-    regions = enforce_nesting(regions)
+    regions = predict_regions(model, sample["image"], tuple(ckpt["config"]["roi_size"]), device, tta=tta).numpy()
+    # Always nest ET in TC in WT; small-blob removal only if asked for.
+    regions = postprocess_regions(regions, min_component_voxels)
 
     # The prediction lives on the same voxel grid as the input scan, so it is
     # saved with the scan's own affine: viewers (ITK-SNAP, 3D Slicer) will
@@ -65,9 +77,16 @@ def main() -> None:
     for modality in MODALITIES:
         parser.add_argument(f"--{modality}", required=True)
     parser.add_argument("--out", required=True, help="Output NIfTI path for the predicted mask")
+    parser.add_argument("--tta", action="store_true",
+                        help="Test-time augmentation: average over mirror images (4x slower)")
+    parser.add_argument("--min-component-voxels", type=int, default=0,
+                        help="Remove blobs smaller than this many voxels from each region (0 = off)")
     args = parser.parse_args()
 
-    result = predict_case(args.checkpoint, [getattr(args, m) for m in MODALITIES], args.out)
+    result = predict_case(
+        args.checkpoint, [getattr(args, m) for m in MODALITIES], args.out,
+        tta=args.tta, min_component_voxels=args.min_component_voxels,
+    )
     print(f"Saved mask: {result['output']}")
     for region, volume in result["volumes_cm3"].items():
         print(f"  {region}: {volume:.2f} cm3")
