@@ -11,6 +11,7 @@ import numpy as np
 from fpdf import FPDF
 from PIL import Image
 
+from backend.compare import REGION_TEXT, percent_text, signed
 from src.brats.data import brats_labels_to_regions
 
 FONTS = Path(__file__).parent / "assets" / "fonts"
@@ -76,8 +77,57 @@ def _num(value: float, digits: int = 1) -> str:
     return f"{value:.{digits}f}".replace(".", ",")
 
 
-def build_report(case: dict, case_dir: Path) -> bytes:
-    """Build the PDF for a finished case and return it as bytes."""
+def _comparison_section(pdf: FPDF, comparison: dict, heading, width: float) -> None:
+    """Follow-up table: earlier vs later volume per region, change and percent."""
+    earlier, later = comparison["earlier"], comparison["later"]
+    heading("Önceki çalışmayla karşılaştırma")
+    interval = f"  ·  aralık {comparison['days']} gün" if comparison["days"] is not None else ""
+    pdf.multi_cell(width, 5, f"Önceki: {earlier['name']} ({_date_tr(earlier['study_date'])})  →  "
+                   f"Bu çalışma: {later['name']} ({_date_tr(later['study_date'])}){interval}",
+                   new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1)
+    columns = (52, 28, 28, 30, 24)
+    pdf.set_font("DejaVu", "B", 8.5)
+    for w, text in zip(columns, ("Bölge", "Önceki cm³", "Sonraki cm³", "Değişim cm³", "Yüzde")):
+        pdf.cell(w, 5.5, text)
+    pdf.ln()
+    pdf.set_font("DejaVu", "", 9.5)
+    for region in ("WT", "TC", "ET"):
+        v = comparison["volumes_cm3"][region]
+        for w, text in zip(columns, (REGION_TEXT[region].capitalize(), _num(v["before"]), _num(v["after"]),
+                                     signed(v["change"]), percent_text(v))):
+            pdf.cell(w, 5.5, text)
+        pdf.ln()
+    d = comparison["diameters_mm"]
+    if d["change"]:
+        pdf.cell(52, 5.5, "En geniş aksiyel çap")
+        pdf.cell(0, 5.5, f"{_num(d['before']['long'], 0)} × {_num(d['before']['short'], 0)} → "
+                         f"{_num(d['after']['long'], 0)} × {_num(d['after']['short'], 0)} mm "
+                         f"(uzun {signed(d['change']['long'], 0)}, kısa {signed(d['change']['short'], 0)} mm)",
+                 new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1)
+    pdf.multi_cell(width, 5, comparison["sentence"], new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("DejaVu", "", 8)
+    pdf.set_text_color(90, 90, 90)
+    note = comparison["note"]
+    if not comparison["same_model"]:
+        note += " İki çalışma farklı model dosyalarıyla analiz edildi; farkın bir kısmı modelden gelebilir."
+    pdf.multi_cell(width, 4.5, note, new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("DejaVu", "", 9.5)
+    pdf.set_text_color(45, 45, 45)
+
+
+def _date_tr(iso: str | None) -> str:
+    """"2026-03-05" -> "05.03.2026"; missing -> "tarih yok"."""
+    return datetime.fromisoformat(iso).strftime("%d.%m.%Y") if iso else "tarih yok"
+
+
+def build_report(case: dict, case_dir: Path, comparison: dict | None = None) -> bytes:
+    """Build the PDF for a finished case and return it as bytes.
+
+    ``comparison`` is the result of backend.compare.compare_cases; when given,
+    a follow-up section is added after the measurements.
+    """
     pdf = _Report(format="A4")
     pdf.add_font("DejaVu", "", str(FONTS / "DejaVuSans.ttf"))
     pdf.add_font("DejaVu", "B", str(FONTS / "DejaVuSans-Bold.ttf"))
@@ -99,6 +149,9 @@ def build_report(case: dict, case_dir: Path) -> bytes:
     pdf.set_font("DejaVu", "", 9)
     pdf.set_text_color(90, 90, 90)
     pdf.cell(0, 5, f"{case['name']}  ·  vaka no {case['id']}", new_x="LMARGIN", new_y="NEXT")
+    if case.get("patient") or case.get("study_date"):
+        pdf.cell(0, 5, f"Hasta: {case.get('patient') or '-'}  ·  çalışma tarihi: {_date_tr(case.get('study_date'))}",
+                 new_x="LMARGIN", new_y="NEXT")
     pdf.cell(0, 5, f"Rapor tarihi: {datetime.now():%d.%m.%Y %H:%M}", new_x="LMARGIN", new_y="NEXT")
 
     model = case.get("model") or {}
@@ -109,6 +162,14 @@ def build_report(case: dict, case_dir: Path) -> bytes:
         pdf.set_font("DejaVu", "B", 9)
         pdf.multi_cell(width, 5, "DEMO MODEL: Bu sonuç sahte veriyle eğitilmiş deneme modelinden gelmiştir. "
                        "Hiçbir tıbbi anlamı yoktur.", fill=True, new_x="LMARGIN", new_y="NEXT")
+
+    warnings = case.get("warnings") or []
+    if warnings:
+        heading("Girdi uyarıları")
+        pdf.set_text_color(130, 80, 0)
+        for warning in warnings:
+            prefix = "ÖNEMLİ: " if warning["level"] == "strong" else ""
+            pdf.multi_cell(width, 5, f"• {prefix}{warning['message']}", new_x="LMARGIN", new_y="NEXT")
 
     heading("Bulgu özeti")
     pdf.multi_cell(width, 5, case["summary"], new_x="LMARGIN", new_y="NEXT")
@@ -132,6 +193,9 @@ def build_report(case: dict, case_dir: Path) -> bytes:
     for label, value in rows:
         pdf.cell(60, 5.5, label)
         pdf.cell(0, 5.5, value, new_x="LMARGIN", new_y="NEXT")
+
+    if comparison:
+        _comparison_section(pdf, comparison, heading, width)
 
     heading("En büyük aksiyel kesit (FLAIR)")
     y = pdf.get_y() + 1
