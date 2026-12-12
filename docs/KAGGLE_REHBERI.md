@@ -56,7 +56,8 @@ Yolu elle yazmana gerek yok: defterin 3. hücresi hasta klasörlerini kendisi bu
 
 Sağ panelde **Session options** (ya da **Settings**) altında:
 
-- **Accelerator:** `GPU T4 x2` ya da `GPU P100`. İkisi de olur. (T4 x2 seçersen de kodumuz tek kartı kullanır.)
+- **Accelerator:** `GPU T4 x2`. (Kodumuz iki karttan yalnızca birini kullanır; bu normal.)
+  - **`GPU P100` seçme.** Mart 2026'dan beri Kaggle'daki hazır PyTorch, P100 gibi eski (Pascal) kartları desteklemiyor; eğitim `no kernel image is available for execution on the device` hatasıyla durur. Kaggle bunu düzeltirse P100 yeniden kullanılabilir, ama emin olmadığın sürece T4 x2 seç.
 - **Internet:** açık. Kodu GitHub'dan çekmek ve MONAI'yi kurmak için gerekli.
 - **Persistence:** olduğu gibi bırak.
 
@@ -156,12 +157,14 @@ Bu, modelin hiç görmediği hastalardaki başarısıdır. Sayıların nasıl ok
 
 ## 9. Dosyaları indir
 
-Defter sayfasında **Output** sekmesine gir:
+Defterin son hücresi teslim edilecek dosyaları tek bir zip'te toplar: `neurascan_sonuc.zip`. Bu hücreyi 8. adımdan sonra çalıştır (etkileşimli oturumda hücre 1-4, 7, 8 ve son hücre), sonra **Save Version** yap.
 
-- `segresnet/best_model.pt`: eğitilmiş model. Arayüz bunu kullanacak.
-- `segresnet/eval/test_summary.json` ve `test_per_case.csv`: başarı raporu.
-- `segresnet/history.json`: eğitim eğrisi.
-- `segresnet/split.json`: hangi hasta hangi grupta. **Bunu sakla**; ileride başka bir modelle karşılaştırma yaparken aynı test hastalarını kullanmak için gerekir.
+Defter sayfasında **Output** sekmesine gir ve `neurascan_sonuc.zip` dosyasını indir. İçinde (hangileri varsa) şunlar bulunur:
+
+- `best_model.pt`: eğitilmiş model. Arayüz bunu kullanacak.
+- `eval/test_summary.json` ve `eval/test_per_case.csv`: başarı raporu.
+- `history.json`: eğitim eğrisi.
+- `split.json`: hangi hasta hangi grupta. **Bunu sakla**; ileride başka bir modelle karşılaştırma yaparken aynı test hastalarını kullanmak için gerekir.
 
 `best_model.pt` dosyasını GitHub'a koyma (büyük dosya, `.gitignore` zaten engelliyor). Bilgisayarında sakla.
 
@@ -169,6 +172,7 @@ Defter sayfasında **Output** sekmesine gir:
 
 | Belirti | Sebep ve çözüm |
 |---|---|
+| `no kernel image is available for execution on the device` ya da `P100 ... not compatible with the current PyTorch installation` | Accelerator olarak P100 seçilmiş; Kaggle'daki PyTorch artık bu kartı desteklemiyor. Accelerator'ı **GPU T4 x2** yap, oturum yeniden başlar, hücreleri baştan çalıştır. |
 | `CUDA: False` ya da `device: cpu` | Accelerator kapalı. Sağ panelden GPU seç; oturum yeniden başlar, hücreleri baştan çalıştır. |
 | Accelerator / Internet seçenekleri yok | Telefon doğrulaması yapılmamış (1. adım). |
 | `git clone` ya da `pip install` hata veriyor | Internet kapalı. Sağ panelden aç. |
