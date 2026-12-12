@@ -35,6 +35,9 @@ python -m backend             # opens http://127.0.0.1:8000
 - Volumes (cm³), largest axial diameters (mm), side, midline crossing, jump to the largest slice
 - Summary sentence built from the measurements by a fixed template (no LLM)
 - Radiologist review (agree / partly / wrong + note) stored with the case; PDF report
+- Follow-up: compare volumes and diameters with an earlier study of the same patient (no registration, no response category)
+- Input checks at upload (voxel size, orientation, misaligned or empty sequences) shown as warnings
+- Keyboard shortcuts (`?` for the list)
 - The model's held-out test Dice and its limits are shown on every case
 
 FastAPI backend, plain HTML/CSS/JS frontend with no build step. Guide (Turkish): [`docs/ARAYUZ.md`](docs/ARAYUZ.md).
@@ -79,7 +82,8 @@ pytest
 - [x] 3D SegResNet training + held-out evaluation pipeline on BraTS (NIfTI volumes, Dice)
 - [ ] Train on full BraTS2020 and publish held-out Dice
 - [x] Radiologist workstation: volume upload, three-plane viewer, measurements, review, PDF
-- [ ] Lobe-level location (atlas) and follow-up comparison between two dates
+- [x] Follow-up comparison between two studies (measurements only, scans not registered)
+- [ ] Lobe-level location (atlas)
 - [ ] DICOM import + preprocessing (registration, skull stripping) for non-BraTS scans
 - [ ] LLM-assisted plain-language report explanation
 
