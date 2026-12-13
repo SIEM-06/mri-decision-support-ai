@@ -14,6 +14,7 @@ scikit-image       # Slice normalization / preprocessing
 
 # --- Numerics ---
 numpy
+scipy              # Connected components (post-processing); also needed by MONAI for HD95
 
 # --- Local web app ---
 fastapi            # API server for the radiologist workstation

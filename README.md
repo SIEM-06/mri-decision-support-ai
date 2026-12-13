@@ -30,56 +30,89 @@ python -m backend.make_demo   # optional: demo model + sample case from fake dat
 python -m backend             # opens http://127.0.0.1:8000
 ```
 
-- Upload FLAIR, T1, T1ce and T2 (NIfTI, BraTS-style preprocessing); analysis runs locally
-- Three-plane viewer ([NiiVue](https://github.com/niivue/niivue)) with per-region overlays, opacity and sequence switching
-- Volumes (cm³), largest axial diameters (mm), side, midline crossing, jump to the largest slice
-- Summary sentence built from the measurements by a fixed template (no LLM)
-- Radiologist review (agree / partly / wrong + note) stored with the case; PDF report
-- The model's held-out test Dice and its limits are shown on every case
+- Upload FLAIR, T1, T1ce and T2 (NIfTI, BraTS-style preprocessing) with an optional patient label and study date; analysis runs locally, one case at a time
+- Three-plane viewer ([NiiVue](https://github.com/niivue/niivue)) in radiological convention, with per-region overlays, opacity and sequence switching
+- Volumes (cm³), largest axial diameters (mm), approximate side and midline crossing, jump to the largest slice
+- Summary sentence built from the measurements by a fixed template (no LLM, no "confidence %" or "severity" scores)
+- **Input quality warnings** at upload: voxel size far from 1 mm, non-BraTS grid size or orientation, sequences whose affines differ (likely misaligned), empty or near-constant sequences. Shown on screen and in the PDF; unreadable files or mismatched shapes are rejected outright
+- **Follow-up comparison** with another finished case (same patient listed first): volume change in cm³ and %, diameter change, days between studies. Measurements only: the scans are not registered and no response category (RANO etc.) is derived
+- Radiologist review (agree / partly / wrong + note) stored with the case; Turkish PDF report (optionally with the comparison)
+- Case management: list, edit patient label / study date, delete (refused while an analysis runs)
+- Keyboard shortcuts (`?` for the list)
+- **Model honesty**: the model in use, its held-out test Dice and mean HD95 (mm) are shown only if a `test_summary.json` sits next to the weights; otherwise the UI and PDF say the model has not been tested. A demo model trained on synthetic data is flagged in red everywhere
 
 FastAPI backend, plain HTML/CSS/JS frontend with no build step. Guide (Turkish): [`docs/ARAYUZ.md`](docs/ARAYUZ.md).
 
 ## Training the model
 
-`src/brats/` adds a full pipeline for training a **3D SegResNet (MONAI)** on **BraTS**: all four MRI sequences in, three tumour regions (TC / WT / ET) out, with a fixed patient-level train / val / test split and a Dice report on held-out patients.
+`src/brats/` is a full pipeline for training a **3D SegResNet (MONAI)** on **BraTS**: all four MRI sequences in, three nested tumour regions (TC / WT / ET) out, with a fixed patient-level train / val / test split (no patient in two groups) and a report on held-out patients.
 
 ```bash
-python -m src.brats.train    --data-dir <BraTS folder> --out-dir runs/segresnet
-python -m src.brats.evaluate --data-dir <BraTS folder> --checkpoint runs/segresnet/best_model.pt \
-                             --split runs/segresnet/split.json --out-dir runs/segresnet/eval
-python -m src.brats.predict  --checkpoint runs/segresnet/best_model.pt \
-                             --flair f.nii --t1 t1.nii --t1ce t1ce.nii --t2 t2.nii --out pred.nii.gz
+python -m src.brats.train      --data-dir <BraTS folder> --out-dir runs/segresnet [--resume --max-hours 8]
+python -m src.brats.evaluate   --data-dir <BraTS folder> --checkpoint runs/segresnet/best_model.pt \
+                               --split runs/segresnet/split.json --out-dir runs/segresnet/eval
+python -m src.brats.predict    --checkpoint runs/segresnet/best_model.pt \
+                               --flair f.nii --t1 t1.nii --t1ce t1ce.nii --t2 t2.nii --out pred.nii.gz
+python -m src.brats.model_card --summary runs/segresnet/eval/test_summary.json \
+                               --history runs/segresnet/history.json --out docs/MODEL_KARTI.md
 ```
 
-No trained weights are included. Put your `best_model.pt` in `models/` and the workstation uses it. Walkthroughs (Turkish): [`docs/MODEL_EGITIMI.md`](docs/MODEL_EGITIMI.md), [`docs/KAGGLE_REHBERI.md`](docs/KAGGLE_REHBERI.md).
+- **Metrics:** Dice and HD95 (95th-percentile Hausdorff distance, mm) per region, with explicit rules for empty masks (undefined HD95 is counted, not averaged in).
+- **Optional flags** for `evaluate` and `predict`, both **off by default** and recorded in the summary when used: `--tta` (average over mirrored copies, 4x slower) and `--min-component-voxels N` (remove blobs smaller than N voxels). The workstation runs with both off.
+- **Model card:** `src.brats.model_card` writes a Turkish one-page card (data, split, test Dice/HD95, intended use, limits) using only numbers from the result files; it refuses to write one from missing or non-test results.
+- **Kaggle:** [`notebooks/kaggle_egitim.ipynb`](notebooks/kaggle_egitim.ipynb) runs the whole thing on a free Kaggle GPU and zips the deliverables.
+
+**No trained weights are included, and no results have been published yet.** Put your `best_model.pt` (and optionally its `test_summary.json`) in `models/` and the workstation uses it; `python -m backend.make_demo` creates a demo model from synthetic data so the screens can be tried. Walkthroughs (Turkish): [`docs/MODEL_EGITIMI.md`](docs/MODEL_EGITIMI.md), [`docs/KAGGLE_REHBERI.md`](docs/KAGGLE_REHBERI.md).
+
+## Documentation
+
+All guides are in Turkish.
+
+| Guide | What it covers |
+|---|---|
+| [`docs/KOD_REHBERI.md`](docs/KOD_REHBERI.md) | **Code guide:** a guided tour of the whole codebase for beginners, from four NIfTI files to the PDF, file by file, with core concepts (Dice, sliding window, HD95, TTA, affine, data leakage), a self-test and first changes to try |
+| [`docs/ARAYUZ.md`](docs/ARAYUZ.md) | Using the workstation: running, connecting your model, warnings, follow-up comparison, API, known limits |
+| [`docs/MODEL_EGITIMI.md`](docs/MODEL_EGITIMI.md) | Training the 3D model: BraTS, split, preprocessing, SegResNet, training loop, evaluation, TTA and post-processing, model card |
+| [`docs/KAGGLE_REHBERI.md`](docs/KAGGLE_REHBERI.md) | Step-by-step first training run on Kaggle |
+| [`docs/superpowers/specs/`](docs/superpowers/specs/2026-12-03-radyolog-arayuzu-design.md), [`docs/superpowers/plans/`](docs/superpowers/plans/2026-12-03-radyolog-arayuzu.md) | Original design and implementation plan of the workstation |
+
+`docs/MODEL_KARTI.md` does not exist yet: it is generated from real test results once a model has been trained and evaluated.
 
 ## Project structure
 
 ```
-├── backend/                 # FastAPI server: cases, analysis job, review, PDF report
+├── backend/                 # FastAPI server: cases, analysis job, quality checks, comparison, review, PDF
 ├── frontend/                # workstation UI (plain HTML/CSS/JS + vendored NiiVue)
-├── src/brats/               # 3D SegResNet: data, training, evaluation, prediction, measurements
+├── src/brats/               # 3D SegResNet: data, training, evaluation (Dice/HD95), prediction,
+│                            #   post-processing, measurements, model card, synthetic test data
 ├── notebooks/               # ready-to-run Kaggle training notebook
 ├── docs/                    # guides (Turkish)
 ├── tests/                   # pytest suite
 └── src/{inference,image_utils,report_generator}.py, test_poc.py   # legacy 2D PoC (unused by the app)
 ```
 
+The legacy files are from the first phase (`PHASE1_PLAN.md`): one 2D slice through a pre-trained torch.hub U-Net to a heatmap. The workstation does not use them; their tests still run and they are kept for history.
+
 ## Tests
 
 ```bash
 pip install pytest httpx
-pytest
+pytest -q
 ```
+
+The suite runs on CPU in well under a minute: it builds a tiny synthetic BraTS-shaped dataset and a barely trained checkpoint, then exercises training, evaluation, prediction, the API and the PDF. CI runs it on every push to `main` and every pull request.
 
 ## Roadmap
 
-- [x] Phase 1: slice → pre-trained U-Net → heatmap (local pipeline)
-- [x] Phase 2: Streamlit UI + PDF report export (replaced)
+- [x] Phase 1: slice → pre-trained U-Net → heatmap (legacy 2D PoC)
+- [x] Phase 2: Streamlit UI + PDF report export (replaced by the workstation)
 - [x] 3D SegResNet training + held-out evaluation pipeline on BraTS (NIfTI volumes, Dice)
-- [ ] Train on full BraTS2020 and publish held-out Dice
+- [x] HD95, optional test-time augmentation and small-blob removal, model card generator
+- [ ] Train on full BraTS2020 and publish held-out Dice / HD95 with a model card
 - [x] Radiologist workstation: volume upload, three-plane viewer, measurements, review, PDF
-- [ ] Lobe-level location (atlas) and follow-up comparison between two dates
+- [x] Follow-up comparison between two studies (measurements only, scans not registered)
+- [x] Input quality warnings, case metadata (patient label, study date), case deletion
+- [ ] Lobe-level location (atlas)
 - [ ] DICOM import + preprocessing (registration, skull stripping) for non-BraTS scans
 - [ ] LLM-assisted plain-language report explanation
 
@@ -95,10 +128,14 @@ Beyin MR görüntülerini **tamamen yerelde** analiz eden bir karar destek proto
 
 **Neden bu proje:** Ablam beyin kanseri. Onun yaşadıklarını görmek bu projeye başlamamın sebebi: radyologların beyin tümörlerini daha hızlı ve tutarlı ölçüp takip etmesine yardımcı olacak araçlar geliştirmek istiyorum. Bu yazılım kimseye tanı koymaz, kimseyi tedavi etmez; herkesin öğrenebilmesi, denetleyebilmesi ve geliştirebilmesi için açık yürütülen bir öğrenci araştırma projesidir.
 
-Rehberler: [arayüz](docs/ARAYUZ.md) · [model eğitimi](docs/MODEL_EGITIMI.md) · [Kaggle adım adım](docs/KAGGLE_REHBERI.md)
+**Neler var:** dört sekans yükleme ve yerelde analiz; üç düzlemli görüntüleyici; hacim, çap, taraf ve orta hat ölçümleri; şablonla kurulan bulgu cümlesi; yüklemede girdi uyarıları (voksel boyutu, yönelim, hizasız ya da boş sekans); aynı hastanın önceki çekimiyle ölçüm karşılaştırması (hizalama yok, yanıt kategorisi yok); radyolog değerlendirmesi ve Türkçe PDF rapor. Eğitim tarafında hasta bazlı train/val/test ayrımı, Dice ve HD95 ölçümü, varsayılan olarak kapalı TTA ve küçük parça temizleme seçenekleri ve gerçek sonuç dosyalarından model kartı üreten bir komut var.
+
+**Henüz eğitilmiş model ağırlığı yok ve yayımlanmış bir sonuç yok.** Arayüz, modelin test sonucu yanında yoksa "test edilmedi" der; sahte veriyle eğitilen demo model her yerde kırmızı uyarıyla işaretlenir. `src/inference.py`, `src/image_utils.py`, `src/report_generator.py` ve `test_poc.py` ilk aşamadan kalan 2D deneme dosyalarıdır; uygulama bunları kullanmaz.
+
+Rehberler: [kod rehberi (kodun tamamı, yeni başlayanlar için)](docs/KOD_REHBERI.md) · [arayüz](docs/ARAYUZ.md) · [model eğitimi](docs/MODEL_EGITIMI.md) · [Kaggle adım adım](docs/KAGGLE_REHBERI.md)
 
 > Tıbbi cihaz değildir, teşhis amacıyla kullanılamaz. Yalnızca araştırma ve eğitim amaçlıdır.
 
 ## License
 
-Code: [MIT](LICENSE) © 2026 Arda Furkan Deveci. The pre-trained model weights belong to their original authors and are covered by their own license.
+Code: [MIT](LICENSE) © 2026 Arda Furkan Deveci. The pre-trained 2D U-Net used by the legacy PoC (downloaded via torch.hub) belongs to its original authors and is covered by its own license.

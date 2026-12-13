@@ -116,6 +116,22 @@ def test_model_info_reports_test_dice_when_the_evaluation_file_is_present(client
     assert info["test_cases"] == 55
 
 
+def test_case_keeps_test_hd95_and_its_report_still_builds(client, fake_brats_dir, tmp_path):
+    summary = {"num_cases": 3, "dice": {r: {"mean": 0.8} for r in ("TC", "WT", "ET")},
+               "hd95": {"TC": {"mean": 6.5}, "WT": {"mean": 4.25}, "ET": {"mean": None}}}
+    (tmp_path / "models" / "test_summary.json").write_text(json.dumps(summary))
+    case_id = client.post("/api/cases", files=_files(find_cases(fake_brats_dir)[0])).json()["id"]
+    case = client.get(f"/api/cases/{case_id}").json()
+    assert case["model"]["test_hd95"] == {"TC": 6.5, "WT": 4.25, "ET": None}
+    response = client.get(f"/api/cases/{case_id}/report.pdf")
+    assert response.status_code == 200 and response.content.startswith(b"%PDF")
+
+
+def test_frontend_shows_hd95_next_to_test_dice(client):
+    script = client.get("/app.js").text
+    assert "test_hd95" in script and "HD95 (mm)" in script
+
+
 def test_failed_analysis_is_recorded_with_its_reason(client, fake_brats_dir, monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("GPU bellegi yetmedi")

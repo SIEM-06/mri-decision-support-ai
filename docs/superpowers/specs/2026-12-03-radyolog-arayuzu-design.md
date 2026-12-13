@@ -1,5 +1,7 @@
 # Radyolog çalışma ekranı: tasarım
 
+> **Sonradan eklenen not (2026-12-12):** Bu belge ilk tasarımı olduğu gibi saklar. Aşağıda "hedef dışı" sayılan iki tarih karşılaştırması daha sonra eklendi: takip karşılaştırması (yalnızca ölçümler; çekimler hizalanmaz, yanıt kategorisi çıkarılmaz), hasta etiketi ve çalışma tarihi, girdi uyarıları ve vaka silme. Güncel davranış için bkz. [`docs/ARAYUZ.md`](../../ARAYUZ.md).
+
 ## Amaç ve neden
 Radyolog tümörü zaten görür; vaktini alan ölçmek ve rapora dökmektir. Ekran, 3D SegResNet çıktısını ölçüme ve düz cümleye çevirir, modelin sınırını her vakada gösterir, radyoloğun değerlendirmesini kaydeder.
 

@@ -39,8 +39,20 @@
 
         <label class="field">
           <span>Vaka adı <em>(isteğe bağlı)</em></span>
-          <input id="case-name" type="text" maxlength="80" placeholder="Hasta 0142, kontrol">
+          <input id="case-name" type="text" maxlength="80" placeholder="Kontrol MR">
         </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Hasta etiketi <em>(isteğe bağlı)</em></span>
+            <input id="upload-patient" type="text" maxlength="80" placeholder="Hasta 0142">
+          </label>
+          <label class="field">
+            <span>Çalışma tarihi <em>(isteğe bağlı)</em></span>
+            <input id="upload-date" type="date">
+          </label>
+        </div>
+        <p class="fine">Aynı hasta etiketi ve tarih girilirse vakalar sonradan karşılaştırılabilir. Hasta adı yerine bir kod kullan.</p>
 
         <p id="upload-error" class="error" role="alert" hidden></p>
 
@@ -68,7 +80,10 @@
       <div class="status-card">
         <h1>Analiz tamamlanamadı</h1>
         <p id="failed-message" class="error"></p>
-        <div class="actions"><button class="btn btn-primary" type="button" data-action="new-case">Yeni vaka yükle</button></div>
+        <div class="actions">
+          <button class="btn btn-primary" type="button" data-action="new-case">Yeni vaka yükle</button>
+          <button class="btn btn-quiet" type="button" data-action="delete-case">Bu vakayı sil</button>
+        </div>
       </div>
     </section>
 
@@ -99,6 +114,7 @@
           <span id="readout-mm" class="num"></span>
           <span id="readout-label"></span>
           <span class="hint">Tekerlek: kesit · Tıkla: konum · Sağ tık sürükle: kontrast</span>
+          <button id="shortcut-button" class="link-button" type="button" aria-haspopup="dialog">Kısayollar <kbd>?</kbd></button>
         </div>
       </div>
 
@@ -106,6 +122,12 @@
         <div id="demo-banner" class="banner banner-danger" hidden>
           <strong>Demo model.</strong> Sahte veriyle eğitildi; bu ekrandaki hiçbir sonucun tıbbi anlamı yok.
         </div>
+
+        <section id="warnings" class="block block-warn" hidden>
+          <h2>Girdi uyarıları</h2>
+          <ul id="warning-list" class="warning-list"></ul>
+          <p class="fine">Analiz yine de yapıldı. Uyarılar girdinin modelin eğitildiği BraTS biçiminden farkını gösterir.</p>
+        </section>
 
         <section class="block">
           <h2>Bulgu özeti</h2>
@@ -128,12 +150,36 @@
         </section>
 
         <section class="block">
+          <h2>Önceki çalışmayla karşılaştır</h2>
+          <div class="compare-pick">
+            <label class="sr-only" for="compare-select">Karşılaştırılacak vaka</label>
+            <select id="compare-select" class="select"></select>
+            <button id="compare-button" class="btn" type="button">Karşılaştır</button>
+          </div>
+          <div id="compare-result" hidden>
+            <p id="compare-heading" class="fine compare-heading"></p>
+            <table class="compare-table">
+              <thead><tr><th scope="col">Bölge</th><th scope="col">Önceki</th><th scope="col">Sonraki</th><th scope="col">Değişim</th><th scope="col">%</th></tr></thead>
+              <tbody id="compare-rows"></tbody>
+            </table>
+            <p id="compare-sentence" class="compare-sentence"></p>
+            <p id="compare-note" class="fine"></p>
+            <div class="actions">
+              <label class="check"><input id="compare-in-report" type="checkbox" checked> Rapora ekle</label>
+              <button id="compare-close" class="link-button" type="button">Kapat</button>
+            </div>
+          </div>
+          <p id="compare-status" class="fine" role="status"></p>
+        </section>
+
+        <section class="block">
           <h2>Katmanlar</h2>
           <div class="layers" id="layers">
             <label><input type="checkbox" data-label="2" checked><span class="swatch" style="--c:#EF9F27"></span>Ödem</label>
             <label><input type="checkbox" data-label="1" checked><span class="swatch" style="--c:#378ADD"></span>Nekrotik çekirdek</label>
             <label><input type="checkbox" data-label="4" checked><span class="swatch" style="--c:#E24B4A"></span>Kontrast tutan</label>
           </div>
+          <p id="mask-off-note" class="fine" hidden>Maske gizli. Göstermek için <kbd>M</kbd>.</p>
           <label class="slider">
             <span>Maske opaklığı</span>
             <input id="opacity" type="range" min="0" max="100" step="5" value="55">
@@ -162,13 +208,65 @@
           </div>
         </section>
 
+        <section class="block">
+          <h2>Çalışma bilgisi</h2>
+          <div class="field-row">
+            <label class="field">
+              <span>Hasta etiketi</span>
+              <input id="case-patient" type="text" maxlength="80" placeholder="yok">
+            </label>
+            <label class="field">
+              <span>Çalışma tarihi</span>
+              <input id="case-date" type="date">
+            </label>
+          </div>
+          <div class="actions">
+            <button id="save-meta" class="btn" type="button">Bilgiyi kaydet</button>
+            <span id="meta-status" class="fine" role="status"></span>
+          </div>
+        </section>
+
         <section class="block block-last">
           <button id="report-button" class="btn btn-primary btn-block" type="button">PDF rapor oluştur</button>
           <p class="fine">Tıbbi cihaz değildir. Tüm bulgular bir radyoloji uzmanı tarafından doğrulanmalıdır.</p>
+          <div class="danger-zone">
+            <button id="delete-button" class="btn btn-quiet" type="button" data-action="delete-case">Vakayı sil</button>
+          </div>
         </section>
       </aside>
     </section>
   </main>
+
+  <!-- Delete confirmation: deleting removes the scans, the mask and the review for good. -->
+  <dialog id="delete-dialog" class="dialog" aria-labelledby="delete-title">
+    <form method="dialog">
+      <h2 id="delete-title">Vaka silinsin mi?</h2>
+      <p><strong id="delete-name"></strong> kalıcı olarak silinecek: dört sekans, maske, ölçümler ve değerlendirme. Geri alınamaz.</p>
+      <p id="delete-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="btn" value="cancel" autofocus>Vazgeç</button>
+        <button id="delete-confirm" class="btn btn-danger" type="button">Sil</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="shortcut-help" class="dialog" aria-labelledby="shortcut-title">
+    <form method="dialog">
+      <h2 id="shortcut-title">Klavye kısayolları</h2>
+      <table class="keys">
+        <tbody>
+          <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>FLAIR · T1 · T1ce · T2</td></tr>
+          <tr><td><kbd>A</kbd> <kbd>C</kbd> <kbd>S</kbd></td><td>Aksiyel · Koronal · Sagital tek görünüm (tekrar basınca üçlü)</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Maskeyi gizle / göster</td></tr>
+          <tr><td><kbd>G</kbd></td><td>Tümörün en büyük kesitine git</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Bu yardımı aç / kapat</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Kapat</td></tr>
+        </tbody>
+      </table>
+      <p class="fine">Bir metin kutusuna yazarken kısayollar çalışmaz.</p>
+      <div class="actions"><button class="btn" value="close">Kapat</button></div>
+    </form>
+  </dialog>
 
   <script type="module" src="app.js"></script>
 </body>

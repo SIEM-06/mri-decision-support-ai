@@ -25,15 +25,30 @@ def find_model(models_dir: Path) -> Path | None:
     return None
 
 
+def _hd95_means(summary: dict) -> dict | None:
+    """Mean HD95 (mm) per region, if the summary has it.
+
+    Summaries written before HD95 was added have no "hd95" key; a region with
+    no defined HD95 value has mean null. Both give None for that part, never
+    a made-up number.
+    """
+    try:
+        hd95 = summary["hd95"]
+        means = {r: hd95[r]["mean"] for r in REGIONS}
+    except (KeyError, TypeError):
+        return None
+    return {r: (None if v is None else float(v)) for r, v in means.items()}
+
+
 def describe_model(models_dir: Path) -> dict:
     """What the UI shows about the model. Never claims accuracy that was not measured."""
     path = find_model(models_dir)
     if path is None:
         return {"available": False, "is_demo": False, "name": None, "epoch": None,
-                "test_dice": None, "test_cases": None}
+                "test_dice": None, "test_hd95": None, "test_cases": None}
 
     info = {"available": True, "is_demo": path.name == DEMO_MODEL, "name": path.name,
-            "epoch": None, "test_dice": None, "test_cases": None}
+            "epoch": None, "test_dice": None, "test_hd95": None, "test_cases": None}
     try:
         info["epoch"] = torch.load(path, map_location="cpu", weights_only=True).get("epoch")
     except Exception:  # an unreadable file is reported at analysis time, not here
@@ -46,6 +61,7 @@ def describe_model(models_dir: Path) -> dict:
             summary = json.loads(summary_path.read_text(encoding="utf-8"))
             info["test_dice"] = {r: float(summary["dice"][r]["mean"]) for r in REGIONS}
             info["test_cases"] = summary.get("num_cases")
-        except (KeyError, ValueError, TypeError):
+            info["test_hd95"] = _hd95_means(summary)
+        except (KeyError, ValueError, TypeError, AttributeError):
             pass
     return info

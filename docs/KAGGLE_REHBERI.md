@@ -56,7 +56,8 @@ Yolu elle yazmana gerek yok: defterin 3. hücresi hasta klasörlerini kendisi bu
 
 Sağ panelde **Session options** (ya da **Settings**) altında:
 
-- **Accelerator:** `GPU T4 x2` ya da `GPU P100`. İkisi de olur. (T4 x2 seçersen de kodumuz tek kartı kullanır.)
+- **Accelerator:** `GPU T4 x2`. (Kodumuz iki karttan yalnızca birini kullanır; bu normal.)
+  - **`GPU P100` seçme.** Mart 2026'dan beri Kaggle'daki hazır PyTorch, P100 gibi eski (Pascal) kartları desteklemiyor; eğitim `no kernel image is available for execution on the device` hatasıyla durur. Kaggle bunu düzeltirse P100 yeniden kullanılabilir, ama emin olmadığın sürece T4 x2 seç.
 - **Internet:** açık. Kodu GitHub'dan çekmek ve MONAI'yi kurmak için gerekli.
 - **Persistence:** olduğu gibi bırak.
 
@@ -142,26 +143,32 @@ Bu adımı yalnızca eğitim tamamen bittiğinde yap.
 
 ```
 55 test patients
-  TC: mean 0.8312 | median 0.8790 | min 0.2104
-  WT: mean 0.8951 | median 0.9120 | min 0.6033
-  ET: mean 0.7644 | median 0.8201 | min 0.0000
-  Mean Dice: 0.8302
+  TC: Dice mean 0.8312 | median 0.8790 | min 0.2104 || HD95 mean 7.41 mm | median 4.12 mm | undefined in 0 case(s)
+  WT: Dice mean 0.8951 | median 0.9120 | min 0.6033 || HD95 mean 5.86 mm | median 3.61 mm | undefined in 0 case(s)
+  ET: Dice mean 0.7644 | median 0.8201 | min 0.0000 || HD95 mean 6.02 mm | median 2.83 mm | undefined in 2 case(s)
+  Mean Dice: 0.8302 | Mean HD95: 6.43 mm
 ```
 
 (Bu sayılar yalnızca biçimi göstermek için yazılmış örnektir, gerçek sonuç değildir.)
 
-Bu, modelin hiç görmediği hastalardaki başarısıdır. Sayıların nasıl okunacağı `docs/MODEL_EGITIMI.md` 8. bölümde anlatılıyor.
+Bu, modelin hiç görmediği hastalardaki başarısıdır. Dice yüksek iyi (0-1), HD95 düşük iyi (milimetre). `undefined in 2 case(s)`: o bölge 2 hastada yalnızca tahminde ya da yalnızca uzman maskesinde var, o yüzden HD95 hesaplanamadı; bu vakalar ortalamaya katılmaz ama sayılır. Sayıların nasıl okunacağı `docs/MODEL_EGITIMI.md` 8. bölümde anlatılıyor.
 
-5. Sonuçların saklanması için bir kez daha **Save Version** yap (bu sefer **Quick Save** yeterli; çıktıyı da kaydet seçeneğini işaretle).
+5. Defterin son hücresini de çalıştır: test sonuçlarından `MODEL_KARTI.md` (modelin tek sayfalık kimlik kartı) üretilir ve her şey `neurascan_sonuc.zip` dosyasına konur. Kart yalnızca gerçek sonuç dosyalarındaki sayıları kullanır.
+6. Sonuçların saklanması için bir kez daha **Save Version** yap (bu sefer **Quick Save** yeterli; çıktıyı da kaydet seçeneğini işaretle).
+
+Test hücresindeki komut `--tta` ve `--min-component-voxels` ayarlarını kullanmaz (ikisi de kapalı). Bunları denemek istersen önce doğrulama hastalarında dene; nedeni `docs/MODEL_EGITIMI.md` 7. bölümde.
 
 ## 9. Dosyaları indir
 
-Defter sayfasında **Output** sekmesine gir:
+Defterin son hücresi teslim edilecek dosyaları tek bir zip'te toplar: `neurascan_sonuc.zip`. Bu hücreyi 8. adımdan sonra çalıştır (etkileşimli oturumda hücre 1-4, 7, 8 ve son hücre), sonra **Save Version** yap.
 
-- `segresnet/best_model.pt`: eğitilmiş model. Arayüz bunu kullanacak.
-- `segresnet/eval/test_summary.json` ve `test_per_case.csv`: başarı raporu.
-- `segresnet/history.json`: eğitim eğrisi.
-- `segresnet/split.json`: hangi hasta hangi grupta. **Bunu sakla**; ileride başka bir modelle karşılaştırma yaparken aynı test hastalarını kullanmak için gerekir.
+Defter sayfasında **Output** sekmesine gir ve `neurascan_sonuc.zip` dosyasını indir. İçinde (hangileri varsa) şunlar bulunur:
+
+- `best_model.pt`: eğitilmiş model. Arayüz bunu kullanacak.
+- `eval/test_summary.json` ve `eval/test_per_case.csv`: başarı raporu.
+- `history.json`: eğitim eğrisi.
+- `split.json`: hangi hasta hangi grupta. **Bunu sakla**; ileride başka bir modelle karşılaştırma yaparken aynı test hastalarını kullanmak için gerekir.
+- `MODEL_KARTI.md`: modelin kimlik kartı. Repoda `docs/MODEL_KARTI.md` olarak saklanabilir.
 
 `best_model.pt` dosyasını GitHub'a koyma (büyük dosya, `.gitignore` zaten engelliyor). Bilgisayarında sakla.
 
@@ -169,6 +176,7 @@ Defter sayfasında **Output** sekmesine gir:
 
 | Belirti | Sebep ve çözüm |
 |---|---|
+| `no kernel image is available for execution on the device` ya da `P100 ... not compatible with the current PyTorch installation` | Accelerator olarak P100 seçilmiş; Kaggle'daki PyTorch artık bu kartı desteklemiyor. Accelerator'ı **GPU T4 x2** yap, oturum yeniden başlar, hücreleri baştan çalıştır. |
 | `CUDA: False` ya da `device: cpu` | Accelerator kapalı. Sağ panelden GPU seç; oturum yeniden başlar, hücreleri baştan çalıştır. |
 | Accelerator / Internet seçenekleri yok | Telefon doğrulaması yapılmamış (1. adım). |
 | `git clone` ya da `pip install` hata veriyor | Internet kapalı. Sağ panelden aç. |
@@ -177,6 +185,8 @@ Defter sayfasında **Output** sekmesine gir:
 | Devam ettirdim ama 1. epoch'tan başladı | Önceki sürümün çıktısı girdi olarak eklenmemiş (7. adım). 4. hücrenin çıktısına bak: "Önceki eğitim bulundu" demeli. |
 | Sürüm "timeout" ile bitti, çıktı yok | `--max-hours` oturum sınırından büyük kalmış. 8'i 7'ye indir. |
 | `Skipping ...: missing modality` uyarıları | Eksik dosyalı hasta atlandı. Birkaç tane olması sorun değil. |
+| Zip'te `MODEL_KARTI.md` yok | Test ölçümü (8. adım) yapılmamış: kart yalnızca gerçek test sonuçlarından üretilir. Önce 8. adımı yap. |
+| `Model card NOT written: ...` | Sonuç dosyası bozuk ya da içinde gereken bir değer yok. Mesaj hangisi olduğunu söyler. Zip yine oluşur, yalnızca kart içinde olmaz. |
 | Kota bitti | Haftalık yenilenmeyi bekle. `last_model.pt` son sürümün çıktısında duruyor, kaybolmaz. |
 
 Takıldığın yerde hücrenin çıktısını (özellikle son 20-30 satırı) kopyalayıp bana at; oradan devam ederiz.

@@ -14,9 +14,10 @@ from typing import Literal
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
-from backend.cases import VOLUME_NAMES, CaseError, CaseStore
+from backend.cases import VOLUME_NAMES, CaseBusy, CaseError, CaseStore
+from backend.compare import CompareError, compare_cases, order_pair
 from backend.model_info import describe_model
 from backend.report import build_report
 
@@ -28,6 +29,13 @@ MAX_UPLOAD_BYTES = 400 * 1024 * 1024  # per file; a BraTS volume is a few MB
 class Review(BaseModel):
     verdict: Literal["ok", "partial", "wrong"]
     note: str = ""
+
+
+class CaseMeta(BaseModel):
+    """PATCH body. Only the fields sent are changed; send "" or null to clear one."""
+    model_config = ConfigDict(extra="forbid")
+    patient: str | None = None
+    study_date: str | None = None
 
 
 def create_app(
@@ -42,6 +50,7 @@ def create_app(
     models_dir, demo_case_dir = Path(models_dir), Path(demo_case_dir)
 
     def start_analysis(case_id: str) -> None:
+        store.reserve(case_id)   # busy from now on, even before the thread runs
         if background:
             threading.Thread(target=store.analyze, args=(case_id,), daemon=True).start()
         else:
@@ -60,9 +69,15 @@ def create_app(
                      "ya da `python -m backend.make_demo` ile demo model üret."
             )
 
-    def create_and_start(name: str, uploads: dict[str, bytes]) -> dict:
+    def compare_or_400(earlier: dict, later: dict) -> dict:
         try:
-            case = store.create(name, uploads)
+            return compare_cases(earlier, later)
+        except CompareError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    def create_and_start(name: str, uploads: dict[str, bytes], patient: str = "", study_date: str = "") -> dict:
+        try:
+            case = store.create(name, uploads, patient=patient, study_date=study_date)
         except CaseError as exc:
             raise HTTPException(400, str(exc)) from exc
         start_analysis(case["id"])
@@ -82,7 +97,7 @@ def create_app(
     async def upload_case(
         flair: UploadFile = File(...), t1: UploadFile = File(...),
         t1ce: UploadFile = File(...), t2: UploadFile = File(...),
-        name: str = Form(""),
+        name: str = Form(""), patient: str = Form(""), study_date: str = Form(""),
     ) -> dict:
         require_model()
         uploads = {}
@@ -91,7 +106,7 @@ def create_app(
             if len(data) > MAX_UPLOAD_BYTES:
                 raise HTTPException(400, f"{modality.upper()} dosyası çok büyük.")
             uploads[modality] = data
-        return create_and_start(name, uploads)
+        return create_and_start(name, uploads, patient, study_date)
 
     @app.post("/api/cases/demo", status_code=201)
     def demo_case() -> dict:
@@ -104,6 +119,30 @@ def create_app(
     @app.get("/api/cases/{case_id}")
     def get_case(case_id: str) -> dict:
         return require_case(case_id)
+
+    @app.patch("/api/cases/{case_id}")
+    def update_meta(case_id: str, body: CaseMeta) -> dict:
+        require_case(case_id)
+        try:
+            return store.set_meta(case_id, body.model_dump(exclude_unset=True))
+        except CaseError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.delete("/api/cases/{case_id}", status_code=204)
+    def delete_case(case_id: str) -> Response:
+        require_case(case_id)
+        try:
+            store.delete(case_id)
+        except CaseBusy as exc:
+            raise HTTPException(409, "Analiz sürerken vaka silinemez. Bitmesini bekle.") from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Vaka bulunamadı.") from exc
+        return Response(status_code=204)
+
+    @app.get("/api/compare")
+    def compare_endpoint(a: str, b: str) -> dict:
+        """a = earlier study (baseline), b = later study."""
+        return compare_or_400(require_case(a), require_case(b))
 
     @app.get("/api/cases/{case_id}/volumes/{filename}")
     def volume(case_id: str, filename: str) -> FileResponse:
@@ -120,11 +159,13 @@ def create_app(
         return store.set_review(case_id, body.verdict, body.note)
 
     @app.get("/api/cases/{case_id}/report.pdf")
-    def report(case_id: str) -> Response:
+    def report(case_id: str, compare: str | None = None) -> Response:
+        """``?compare=<id>`` adds a comparison with that case (order: see compare.order_pair)."""
         case = require_case(case_id)
         if case["status"] != "done":
             raise HTTPException(409, "Rapor yalnızca analizi tamamlanmış vakalar için üretilir.")
-        pdf = build_report(case, store.case_dir(case_id))
+        comparison = compare_or_400(*order_pair(case, require_case(compare))) if compare else None
+        pdf = build_report(case, store.case_dir(case_id), comparison=comparison)
         return Response(pdf, media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="neurascan-{case_id}.pdf"'})
 

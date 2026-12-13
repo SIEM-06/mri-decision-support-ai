@@ -70,28 +70,68 @@ def load_checkpoint(path: str | Path, device: torch.device | str = "cpu") -> tup
     return model, ckpt
 
 
+# Spatial axes of a (B, C, H, W, D) batch: H, W, D.
+_SPATIAL_AXES = (2, 3, 4)
+
+
+def _sliding_window_logits(model, batch, roi_size, device, overlap) -> torch.Tensor:
+    """Raw scores for a (1, 4, H, W, D) batch, computed window by window."""
+    use_amp = torch.device(device).type == "cuda"
+    with torch.autocast(device_type="cuda", enabled=use_amp):
+        logits = sliding_window_inference(
+            inputs=batch,
+            roi_size=roi_size,
+            sw_batch_size=1,
+            predictor=model,
+            overlap=overlap,
+        )
+    return logits.float()
+
+
 @torch.no_grad()
+def predict_probabilities(
+    model: torch.nn.Module,
+    image: torch.Tensor,
+    roi_size: tuple[int, int, int],
+    device: torch.device | str,
+    overlap: float = 0.5,
+    tta: bool = False,
+) -> torch.Tensor:
+    """Per-voxel probability of each region. ``image`` is (4, H, W, D); returns float (3, H, W, D) on CPU.
+
+    A full scan does not fit in GPU memory at once, so the model is slid over
+    it in overlapping ``roi_size`` windows and the overlapping predictions are
+    averaged (sliding-window inference).
+
+    ``tta`` (test-time augmentation): also predict on the scan mirrored along
+    each of the 3 spatial axes, mirror each answer back, and average the 4
+    probability maps. Training already showed the model mirrored brains, so
+    each mirrored view is a fair "second opinion"; averaging them smooths out
+    some one-off mistakes. It costs 4x the time.
+    """
+    model.eval()
+    batch = image.unsqueeze(0).to(device)
+    probs = torch.sigmoid(_sliding_window_logits(model, batch, roi_size, device, overlap))
+    if tta:
+        for axis in _SPATIAL_AXES:
+            flipped = torch.flip(batch, dims=(axis,))
+            flipped_probs = torch.sigmoid(_sliding_window_logits(model, flipped, roi_size, device, overlap))
+            probs += torch.flip(flipped_probs, dims=(axis,))  # mirror back onto the original grid
+        probs /= 1 + len(_SPATIAL_AXES)
+    return probs[0].cpu()
+
+
 def predict_regions(
     model: torch.nn.Module,
     image: torch.Tensor,
     roi_size: tuple[int, int, int],
     device: torch.device | str,
     overlap: float = 0.5,
+    tta: bool = False,
 ) -> torch.Tensor:
     """Segment a whole volume. ``image`` is (4, H, W, D); returns bool (3, H, W, D).
 
-    A full scan does not fit in GPU memory at once, so the model is slid over
-    it in overlapping ``roi_size`` windows and the overlapping predictions are
-    averaged (sliding-window inference).
+    A voxel belongs to a region when its probability is above 0.5.
+    See :func:`predict_probabilities` for ``tta``.
     """
-    model.eval()
-    use_amp = torch.device(device).type == "cuda"
-    with torch.autocast(device_type="cuda", enabled=use_amp):
-        logits = sliding_window_inference(
-            inputs=image.unsqueeze(0).to(device),
-            roi_size=roi_size,
-            sw_batch_size=1,
-            predictor=model,
-            overlap=overlap,
-        )
-    return (torch.sigmoid(logits[0].float()) > 0.5).cpu()
+    return predict_probabilities(model, image, roi_size, device, overlap, tta) > 0.5
