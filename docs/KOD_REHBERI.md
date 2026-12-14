@@ -287,7 +287,7 @@ Her epoch: eğitim hastalarından rastgele parçalar → `loss_fn(model(image), 
 - `write_model_card(summary_path, history_path, out_path, split_path, dataset)` → dosya yolu.
 - `ModelCardError`: dosya eksik ya da bozuksa fırlatılır; kart yazılmaz.
 
-**Neden böyle?** Karttaki her sayı verilen dosyalardan kopyalanır. Özet `test` alt kümesine ait değilse (`_check_summary`) ya da eğitim geçmişi boşsa (`_check_history`) komut kartı yazmayı reddeder. HD95 olmayan eski bir özet için "HD95 yok" yazar, sayı uydurmaz. Repoda henüz `docs/MODEL_KARTI.md` yoktur, çünkü henüz gerçek bir test sonucu yoktur.
+**Neden böyle?** Karttaki her sayı verilen dosyalardan kopyalanır. Özet `test` alt kümesine ait değilse (`_check_summary`) ya da eğitim geçmişi boşsa (`_check_history`) komut kartı yazmayı reddeder. HD95 olmayan eski bir özet için "HD95 yok" yazar, sayı uydurmaz. İlk eğitilen modelin kartı repoda `docs/MODEL_KARTI.md` olarak durur; kaynak dosyaları `results/segresnet_brats2020/` klasöründedir.
 
 **Testler:** `tests/test_brats_model_card.py`.
 
