@@ -1,0 +1,60 @@
+{
+  "subset": "test",
+  "num_cases": 55,
+  "checkpoint": "/kaggle/working/segresnet/best_model.pt",
+  "checkpoint_epoch": 90,
+  "tta": false,
+  "min_component_voxels": 0,
+  "dice": {
+    "TC": {
+      "mean": 0.8252594722208497,
+      "median": 0.9147429198729113,
+      "std": 0.21154195255359903,
+      "min": 0.03486091945675067
+    },
+    "WT": {
+      "mean": 0.9098165181577853,
+      "median": 0.9234485377895936,
+      "std": 0.05424025816378285,
+      "min": 0.7400301980637712
+    },
+    "ET": {
+      "mean": 0.719098493975091,
+      "median": 0.8480749697579102,
+      "std": 0.2809059948373063,
+      "min": 0.0
+    }
+  },
+  "hd95": {
+    "TC": {
+      "mean": 8.460309410095215,
+      "median": 3.316624879837036,
+      "std": 12.307359994206939,
+      "min": 1.0,
+      "max": 70.38776397705078,
+      "num_finite": 55,
+      "num_undefined": 0
+    },
+    "WT": {
+      "mean": 7.608691505952315,
+      "median": 3.605551242828369,
+      "std": 13.449891849706242,
+      "min": 1.4142135381698608,
+      "max": 90.07774353027344,
+      "num_finite": 55,
+      "num_undefined": 0
+    },
+    "ET": {
+      "mean": 9.068489709725746,
+      "median": 3.0,
+      "std": 17.909245468540533,
+      "min": 0.0,
+      "max": 110.3329086303711,
+      "num_finite": 52,
+      "num_undefined": 3
+    }
+  },
+  "hd95_convention": "HD95 in mm. Region empty in both prediction and truth: 0. Region empty in exactly one of them: undefined (NaN in the CSV), left out of mean/median/std/min/max and counted in num_undefined.",
+  "dice_mean": 0.818058161451242,
+  "hd95_mean": 8.379163541924425
+}
