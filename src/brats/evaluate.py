@@ -127,6 +127,8 @@ def evaluate(
         # The transforms drop the file header, so read the voxel size (mm) from the scan itself,
         # in the axis order the transforms use.
         spacing = lps_spacing(nib.load(case["image"][0]).affine)
+        # predict saves nested masks, so the volumes a user sees are the nested ones. Measure those.
+        nested = postprocess_regions(pred)
         dice = dice_per_region(pred, truth)
         hd95 = hd95_per_region(pred, truth, spacing)
         rows.append({
@@ -134,7 +136,7 @@ def evaluate(
             **{f"dice_{r}": s for r, s in zip(REGIONS, dice)},
             **{f"hd95_{r}": h for r, h in zip(REGIONS, hd95)},
             # New columns go last, so files written before they existed are read the same way.
-            **{f"pred_cm3_{r}": v for r, v in region_volumes_cm3(pred, spacing).items()},
+            **{f"pred_cm3_{r}": v for r, v in region_volumes_cm3(nested, spacing).items()},
             **{f"true_cm3_{r}": v for r, v in region_volumes_cm3(truth, spacing).items()},
         })
         logger.info("%s | Dice TC %.3f WT %.3f ET %.3f | HD95 TC %.1f WT %.1f ET %.1f mm",
