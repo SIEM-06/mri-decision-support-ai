@@ -23,8 +23,9 @@ import numpy as np
 from monai.data import DataLoader, Dataset
 
 from src.brats.data import REGIONS, find_cases, load_split, select_cases
-from src.brats.metrics import dice_per_region, hd95_per_region
+from src.brats.metrics import dice_per_region, hd95_per_region, region_volumes_cm3
 from src.brats.model import load_checkpoint, pick_device, predict_regions
+from src.brats.orientation import lps_spacing
 from src.brats.postprocess import postprocess_regions
 from src.brats.transforms import eval_transforms
 
@@ -61,6 +62,27 @@ def _hd95_stats(values: list[float]) -> dict:
     }
 
 
+def _volume_error_stats(predicted: list[float], true: list[float]) -> dict:
+    """How far the measured volumes are from the expert's, in cm³.
+
+    ``mean_error`` keeps the sign (positive = the model draws too much on
+    average), so over- and underestimates can cancel out. The absolute errors
+    show the usual size of a mistake. Percentages need a true volume above 0,
+    so patients without the region are left out there and counted.
+    """
+    p, t = np.array(predicted, dtype=float), np.array(true, dtype=float)
+    error, present = p - t, t > 0
+    percent = np.abs(error[present]) / t[present] * 100.0
+    return {
+        "mean_error": float(error.mean()),
+        "mean_abs_error": float(np.abs(error).mean()),
+        "median_abs_error": float(np.median(np.abs(error))),
+        "max_abs_error": float(np.abs(error).max()),
+        "median_abs_percent": float(np.median(percent)) if present.any() else None,
+        "num_true_zero": int((~present).sum()),
+    }
+
+
 def evaluate(
     data_dir: str | Path,
     checkpoint: str | Path,
@@ -73,9 +95,10 @@ def evaluate(
 ) -> dict:
     """Segment every patient of ``subset`` and compare with the expert masks.
 
-    Writes ``<subset>_per_case.csv`` (one row per patient: Dice and HD95 per
-    region) and ``<subset>_summary.json`` (mean / median / std / min Dice and
-    HD95 statistics per region, plus the settings used).
+    Writes ``<subset>_per_case.csv`` (one row per patient: Dice, HD95,
+    predicted and true volume per region) and ``<subset>_summary.json`` (mean /
+    median / std / min Dice, HD95 and volume-error statistics per region, plus
+    the settings used).
 
     ``tta`` and ``min_component_voxels`` are the same options as in
     ``predict``; both are off by default. With ``min_component_voxels > 0``
@@ -101,14 +124,18 @@ def evaluate(
         if min_component_voxels > 0:
             pred = postprocess_regions(pred, min_component_voxels)
         truth = batch["label"][0].numpy() > 0.5
-        # The transforms drop the file header, so read the voxel size (mm) from the scan itself.
-        spacing = tuple(float(z) for z in nib.load(case["image"][0]).header.get_zooms()[:3])
+        # The transforms drop the file header, so read the voxel size (mm) from the scan itself,
+        # in the axis order the transforms use.
+        spacing = lps_spacing(nib.load(case["image"][0]).affine)
         dice = dice_per_region(pred, truth)
         hd95 = hd95_per_region(pred, truth, spacing)
         rows.append({
             "case_id": case["case_id"],
             **{f"dice_{r}": s for r, s in zip(REGIONS, dice)},
             **{f"hd95_{r}": h for r, h in zip(REGIONS, hd95)},
+            # New columns go last, so files written before they existed are read the same way.
+            **{f"pred_cm3_{r}": v for r, v in region_volumes_cm3(pred, spacing).items()},
+            **{f"true_cm3_{r}": v for r, v in region_volumes_cm3(truth, spacing).items()},
         })
         logger.info("%s | Dice TC %.3f WT %.3f ET %.3f | HD95 TC %.1f WT %.1f ET %.1f mm",
                     case["case_id"], *dice, *hd95)
@@ -128,6 +155,10 @@ def evaluate(
         "dice": {r: _dice_stats([row[f"dice_{r}"] for row in rows]) for r in REGIONS},
         "hd95": {r: _hd95_stats([row[f"hd95_{r}"] for row in rows]) for r in REGIONS},
         "hd95_convention": HD95_CONVENTION,
+        "volume_error_cm3": {
+            r: _volume_error_stats([row[f"pred_cm3_{r}"] for row in rows], [row[f"true_cm3_{r}"] for row in rows])
+            for r in REGIONS
+        },
     }
     summary["dice_mean"] = float(np.mean([summary["dice"][r]["mean"] for r in REGIONS]))
     hd95_means = [summary["hd95"][r]["mean"] for r in REGIONS]
@@ -165,6 +196,8 @@ def main() -> None:
         print(f"  {region}: Dice mean {d['mean']:.4f} | median {d['median']:.4f} | min {d['min']:.4f}"
               f" || HD95 mean {_fmt_mm(h['mean'])} | median {_fmt_mm(h['median'])}"
               f" | undefined in {h['num_undefined']} case(s)")
+        v = summary["volume_error_cm3"][region]
+        print(f"      volume: mean error {v['mean_error']:+.2f} cm3 | median absolute error {v['median_abs_error']:.2f} cm3")
     print(f"  Mean Dice: {summary['dice_mean']:.4f} | Mean HD95: {_fmt_mm(summary['hd95_mean'])}")
 
 

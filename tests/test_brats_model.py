@@ -85,3 +85,24 @@ def test_tta_mirrors_each_prediction_back_before_averaging():
     expected = (3 * ramp + ramp.flip(0)) / 4
     assert torch.allclose(tta[0, :, 2, 2], expected, atol=1e-6)
     assert torch.allclose(tta[2, :, 0, 4], expected, atol=1e-6)
+
+
+def test_mirrored_views_average_to_the_tta_answer():
+    from src.brats.model import mirrored_views
+
+    model = build_model(init_filters=8)
+    image = torch.randn(4, 24, 24, 24)
+    views = list(mirrored_views(model, image, (16, 16, 16), "cpu"))
+    assert len(views) == 4
+    assert torch.equal(views[0], predict_probabilities(model, image, (16, 16, 16), "cpu"))
+    tta = predict_probabilities(model, image, (16, 16, 16), "cpu", tta=True)
+    assert torch.allclose(sum(views) / 4, tta, atol=1e-6)
+
+
+def test_non_finite_model_output_is_an_error():
+    class Broken(torch.nn.Module):
+        def forward(self, x):
+            return torch.full((x.shape[0], 3, *x.shape[2:]), float("nan"))
+
+    with pytest.raises(FloatingPointError):
+        predict_probabilities(Broken(), torch.zeros(4, 8, 8, 8), (8, 8, 8), "cpu")

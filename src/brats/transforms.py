@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import nibabel as nib
+import numpy as np
 import torch
 from monai.transforms import (
     Compose,
@@ -17,7 +21,54 @@ from monai.transforms import (
     SpatialPadd,
 )
 
-from src.brats.data import brats_labels_to_regions
+from src.brats.data import MODALITIES, brats_labels_to_regions
+from src.brats.orientation import to_lps
+
+_LABELS = {"flair": "FLAIR", "t1": "T1", "t1ce": "T1ce", "t2": "T2"}
+
+
+class InputError(ValueError):
+    """The scans cannot be analysed. The message is Turkish because the user sees it."""
+
+
+class LoadLPSd(MapTransform):
+    """Read NIfTI files as float32, turned into LPS order: one path or a list -> (C, H, W, D).
+
+    One NaN or infinite voxel would turn the whole normalised sequence into NaN,
+    and "NaN > 0.5" is false everywhere: the model would silently report "no
+    tumour". So such a file is refused here.
+    """
+
+    def __call__(self, data):
+        d = dict(data)
+        for key in self.key_iterator(d):
+            paths = [d[key]] if isinstance(d[key], (str, Path)) else list(d[key])
+            volumes = [self._read(p, self._name(i, len(paths), p)) for i, p in enumerate(paths)]
+            if len({v.shape for v in volumes}) != 1:
+                raise InputError(
+                    "Dört sekansın boyutları aynı olmalı: " + ", ".join(str(v.shape) for v in volumes) + "."
+                )
+            d[key] = torch.from_numpy(np.stack(volumes))
+        return d
+
+    @staticmethod
+    def _name(index: int, count: int, path) -> str:
+        return _LABELS[MODALITIES[index]] if count == len(MODALITIES) else Path(path).name
+
+    @staticmethod
+    def _read(path, name: str) -> np.ndarray:
+        image = nib.load(str(path))
+        if len(image.shape) != 3:
+            raise InputError(f"{name} dosyası 3 boyutlu bir hacim değil (boyut: {image.shape}).")
+        # A value too large for float32 becomes infinite, which the check below reports.
+        with np.errstate(over="ignore"):
+            volume = np.asanyarray(image.dataobj).astype(np.float32)
+        if not np.isfinite(volume).all():
+            raise InputError(f"{name} dosyasında geçersiz (NaN ya da sonsuz) voksel değeri var; bu dosya analiz edilemez.")
+        try:
+            return to_lps(volume, image.affine)[0]
+        except (ValueError, np.linalg.LinAlgError):
+            raise InputError(f"{name} dosyasının konum bilgisi (affine) bozuk; yönü anlaşılamıyor.") from None
 
 
 class BratsLabelsToRegionsd(MapTransform):
@@ -31,15 +82,8 @@ class BratsLabelsToRegionsd(MapTransform):
         return d
 
 
-def _load_and_normalize(keys: list[str]) -> list:
-    steps = [
-        # Read the NIfTI files. The 4 modality files are stacked into one array.
-        LoadImaged(keys=keys),
-        # Put channels first: image -> (4, H, W, D), label -> (1, H, W, D).
-        EnsureChannelFirstd(keys=keys),
-    ]
-    if "label" in keys:
-        steps.append(BratsLabelsToRegionsd(keys="label"))
+def _regions_and_normalize(keys: list[str]) -> list:
+    steps = [BratsLabelsToRegionsd(keys="label")] if "label" in keys else []
     steps.append(
         # MRI intensities have no fixed unit (unlike CT), so each scan is
         # rescaled to mean 0 / std 1, per modality, using only brain voxels
@@ -58,7 +102,11 @@ def train_transforms(roi_size: tuple[int, int, int]) -> Compose:
     keys = ["image", "label"]
     return Compose(
         [
-            *_load_and_normalize(keys),
+            # Read the NIfTI files. The 4 modality files are stacked into one array.
+            LoadImaged(keys=keys),
+            # Put channels first: image -> (4, H, W, D), label -> (1, H, W, D).
+            EnsureChannelFirstd(keys=keys),
+            *_regions_and_normalize(keys),
             SpatialPadd(keys=keys, spatial_size=roi_size),  # only if scan < roi
             # A whole scan is too big for the GPU; train on a random 3D patch.
             RandSpatialCropd(keys=keys, roi_size=roi_size, random_size=False),
@@ -75,6 +123,11 @@ def train_transforms(roi_size: tuple[int, int, int]) -> Compose:
 
 
 def eval_transforms(with_label: bool = True) -> Compose:
-    """Validation / test / prediction pipeline: no cropping, no randomness."""
+    """Validation / test / prediction pipeline: no cropping, no randomness.
+
+    Every scan is turned into LPS, the layout of the training files, so the
+    result does not depend on how a file happens to be stored. The output is
+    therefore on the LPS grid; ``orientation.from_lps`` brings a mask back.
+    """
     keys = ["image", "label"] if with_label else ["image"]
-    return Compose([*_load_and_normalize(keys), EnsureTyped(keys=keys, track_meta=False)])
+    return Compose([LoadLPSd(keys=keys), *_regions_and_normalize(keys), EnsureTyped(keys=keys, track_meta=False)])

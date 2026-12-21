@@ -16,6 +16,7 @@ Output: 3 channels of raw scores (logits) for TC, WT, ET, same H, W, D.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import torch
@@ -89,6 +90,32 @@ def _sliding_window_logits(model, batch, roi_size, device, overlap) -> torch.Ten
 
 
 @torch.no_grad()
+def mirrored_views(
+    model: torch.nn.Module,
+    image: torch.Tensor,
+    roi_size: tuple[int, int, int],
+    device: torch.device | str,
+    overlap: float = 0.5,
+    mirror: bool = True,
+) -> Iterator[torch.Tensor]:
+    """Yield the model's (3, H, W, D) probabilities for the scan as it is, then for its 3 mirror images.
+
+    Each mirrored answer is mirrored back, so all views lie on the same grid.
+    One view at a time is computed, so only one is in memory unless the caller
+    keeps them. ``mirror=False`` yields only the first view.
+    """
+    model.eval()
+    batch = image.unsqueeze(0).to(device)
+    for axis in (None, *_SPATIAL_AXES) if mirror else (None,):
+        view = batch if axis is None else torch.flip(batch, dims=(axis,))
+        probs = torch.sigmoid(_sliding_window_logits(model, view, roi_size, device, overlap))
+        # NaN > 0.5 is False, so a broken output would look like "no tumour". Stop instead.
+        if not torch.isfinite(probs).all():
+            raise FloatingPointError("Model sayı olmayan (NaN) bir çıktı üretti; sonuç kullanılamaz.")
+        yield (probs if axis is None else torch.flip(probs, dims=(axis,)))[0]
+
+
+@torch.no_grad()
 def predict_probabilities(
     model: torch.nn.Module,
     image: torch.Tensor,
@@ -109,16 +136,13 @@ def predict_probabilities(
     each mirrored view is a fair "second opinion"; averaging them smooths out
     some one-off mistakes. It costs 4x the time.
     """
-    model.eval()
-    batch = image.unsqueeze(0).to(device)
-    probs = torch.sigmoid(_sliding_window_logits(model, batch, roi_size, device, overlap))
+    views = mirrored_views(model, image, roi_size, device, overlap, mirror=tta)
+    probs = next(views)
     if tta:
-        for axis in _SPATIAL_AXES:
-            flipped = torch.flip(batch, dims=(axis,))
-            flipped_probs = torch.sigmoid(_sliding_window_logits(model, flipped, roi_size, device, overlap))
-            probs += torch.flip(flipped_probs, dims=(axis,))  # mirror back onto the original grid
+        for view in views:
+            probs += view
         probs /= 1 + len(_SPATIAL_AXES)
-    return probs[0].cpu()
+    return probs.cpu()
 
 
 def predict_regions(
