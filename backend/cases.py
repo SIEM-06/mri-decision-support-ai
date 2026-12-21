@@ -5,13 +5,17 @@ holding status, measurements and the radiologist's review.
 
     data/cases/<case id>/
         flair.nii.gz  t1.nii.gz  t1ce.nii.gz  t2.nii.gz
-        seg.nii.gz        (written when analysis finishes)
+        seg.nii.gz              the model's mask; never changed after the analysis
+        seg_corrected.nii.gz    the radiologist's corrected mask (optional)
+        stability.nii.gz        where mirrored views of the scan disagree (optional)
         case.json
 """
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -19,38 +23,87 @@ import threading
 import uuid
 from datetime import date, datetime
 from pathlib import Path
+from typing import BinaryIO
 
 import nibabel as nib
 import numpy as np
 
-from backend.model_info import describe_model, find_model
+from backend.model_info import checkpoint_settings, describe_model, find_model
+from backend.provenance import describe_run, sha256_file
 from backend.quality import quality_warnings, sequence_facts
+from backend.scans import SAME_GRID_MM, Scan, ScanError, clean_image, copy_limited, onto_grid, read_scan
 from src.brats.analysis import analyze_segmentation, summary_sentence
-from src.brats.data import MODALITIES
+from src.brats.data import MODALITIES, REGIONS, brats_labels_to_regions
+from src.brats.metrics import dice_per_region
 from src.brats.predict import predict_case
 
-VOLUME_NAMES = (*MODALITIES, "seg")
+VOLUME_NAMES = (*MODALITIES, "seg", "seg_corrected", "stability")
 VERDICTS = ("ok", "partial", "wrong")
+STAGES = ("queued", "prepare", "model", "measure")
+LABEL_VALUES = (0, 1, 2, 4)
+STABILITY_VIEWS = 4
 _ID_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _LABELS = {"flair": "FLAIR", "t1": "T1", "t1ce": "T1ce", "t2": "T2"}
 _DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PATIENT_MAX = 80
+# Folders that are being written or deleted. After a crash they are leftovers.
+_UPLOADING, _DELETING, _PARTIAL = ".yukleme-", ".silinen-", ".yeni-"
 
 # Keys added after the first release. Old case.json files lack them; reading fills these in.
-_DEFAULTS = {"patient": None, "study_date": None, "warnings": []}
+_DEFAULTS = {
+    "patient": None, "study_date": None, "warnings": [], "reviews": [], "provenance": None, "progress": None,
+    "correction": None, "stability": None, "sample": False, "sample_note": None,
+}
+_LIST_KEYS = ("id", "name", "status", "created_at", "patient", "study_date", "sample")
+
+INTERRUPTED = "Analiz yarıda kaldı: program, iş bitmeden kapandı. Yeniden deneyebilirsin."
+DISK_FULL = "Diskte yer kalmadı. Biraz yer açıp yeniden dene."
 
 
 class CaseError(ValueError):
     """A problem with the user's input; the message is shown to them."""
 
 
+class CaseNotFound(LookupError):
+    """No such case (any more)."""
+
+
 class CaseBusy(RuntimeError):
-    """The case is being analysed right now, so it cannot be deleted."""
+    """The case is in a state where this cannot be done now; the message is shown to the user."""
+
+
+class MisalignedScans(RuntimeError):
+    """The four sequences do not lie on the same grid."""
+
+
+def is_disk_full(exc: BaseException | None) -> bool:
+    return isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None))
+
+
+def explain(exc: Exception) -> str:
+    """Why an analysis failed, in words the user can act on where we know the cause."""
+    if is_disk_full(exc):
+        return DISK_FULL
+    if isinstance(exc, MemoryError) or "not enough memory" in str(exc) or "out of memory" in str(exc):
+        return "Bilgisayarın belleği yetmedi. Diğer programları kapatıp yeniden dene."
+    if isinstance(exc, MisalignedScans):
+        return str(exc)
+    return f"{type(exc).__name__}: {exc}"
+
+
+def clean_text(value: str | None) -> str:
+    """Trimmed text that can be written to a UTF-8 file."""
+    value = (value or "").strip()
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:      # half of a surrogate pair, e.g. from a cut-off emoji
+        raise CaseError("Metinde kaydedilemeyen bozuk bir karakter var.") from None
+    return value
 
 
 def clean_patient(value: str | None) -> str | None:
     """Free-text patient label: trimmed, empty -> None."""
-    value = (value or "").strip()
+    value = clean_text(value)
     if len(value) > PATIENT_MAX:
         raise CaseError(f"Hasta etiketi en fazla {PATIENT_MAX} karakter olabilir.")
     return value or None
@@ -70,6 +123,52 @@ def clean_study_date(value: str | None) -> str | None:
         raise CaseError("Çalışma tarihi YYYY-AA-GG biçiminde geçerli bir tarih olmalı.") from None
 
 
+def now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def new_case(case_id: str, name: str, shape, **fields) -> dict:
+    """A complete case.json: every key exists from the start."""
+    return {
+        "id": case_id, "name": name, "status": "queued", "created_at": now(), "shape": [int(n) for n in shape],
+        "error": None, "analysis": None, "summary": None, "review": None, "model": None,
+        **{key: list(value) if isinstance(value, list) else value for key, value in _DEFAULTS.items()},
+        **fields,
+    }
+
+
+def measure(labels: np.ndarray, affine: np.ndarray, flair_path: Path) -> tuple[dict, str]:
+    """(analysis, summary sentence) of a mask. The scan's brain area (non-zero voxels) locates the midline."""
+    brain = np.asarray(nib.load(flair_path, mmap=False).dataobj) > 0
+    analysis = analyze_segmentation(labels, affine, brain_mask=brain)
+    return analysis, summary_sentence(analysis)
+
+
+def load_mask(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """(labels, affine) of a mask file written by this program."""
+    image = nib.load(path, mmap=False)
+    return np.asarray(image.dataobj), image.affine
+
+
+def _require_one_grid(folder: Path) -> None:
+    """The model stacks the four sequences voxel on voxel; with different positions the mask would be wrong."""
+    affines = [nib.load(folder / f"{m}.nii.gz", mmap=False).affine for m in MODALITIES]
+    if any(not np.allclose(a, affines[0], atol=SAME_GRID_MM) for a in affines):
+        raise MisalignedScans("Dört sekansın konum bilgisi (affine) aynı değil, yani çekimler birbirine hizalı değil. "
+                              "Hizasız çekimlerde çizim yanlış olacağı için analiz yapılmadı.")
+
+
+def _corrected_labels(scan: Scan, shape: tuple[int, ...], affine: np.ndarray) -> np.ndarray:
+    """The drawing as a uint8 label map on the case's grid, or CaseError."""
+    try:
+        labels = onto_grid(scan, shape, affine)
+    except ScanError as exc:
+        raise CaseError(str(exc)) from exc
+    if not np.isin(labels, LABEL_VALUES).all():
+        raise CaseError("Düzeltme maskesinde yalnızca 0, 1, 2 ve 4 değerleri olabilir.")
+    return labels.astype(np.uint8)
+
+
 class CaseStore:
     def __init__(self, cases_dir: Path, models_dir: Path):
         self.cases_dir = Path(cases_dir)
@@ -77,10 +176,36 @@ class CaseStore:
         self.cases_dir.mkdir(parents=True, exist_ok=True)
         # One analysis at a time: two 3D inferences in parallel would exhaust memory.
         self._analysis_lock = threading.Lock()
-        self._write_lock = threading.Lock()
-        # Ids whose analysis is queued or running in this process. A case.json that says
+        # Held for every read and write of a case.json. Reads need it too: Windows cannot replace a file
+        # while another thread has it open.
+        self._file_lock = threading.RLock()
+        # Ids with work queued or running in this process. A case.json that says
         # "running" after a server restart is stale; only this set says what is really busy.
         self._active: set[str] = set()
+        # What is known in memory but not (yet) in case.json: the progress of a running analysis,
+        # or a failure that could not be saved because the disk is full. Laid over the file when reading.
+        self._live: dict[str, dict] = {}
+        self._recover()
+
+    def _recover(self) -> None:
+        """Tidy up after a crash or a power cut. Runs once, before any request."""
+        for path in list(self.cases_dir.iterdir()):
+            if path.name.startswith((_UPLOADING, _DELETING)):
+                shutil.rmtree(path, ignore_errors=True)
+            elif path.is_dir() and not path.is_symlink() and self.case_dir(path.name):
+                for leftover in path.glob(f"{_PARTIAL}*"):
+                    leftover.unlink(missing_ok=True)
+                self._recover_case(path.name)
+
+    def _recover_case(self, case_id: str) -> None:
+        case = self.get(case_id)
+        fields = {}
+        if case["status"] in ("queued", "running"):
+            fields |= {"status": "failed", "error": INTERRUPTED, "progress": None}
+        if (case["stability"] or {}).get("status") == "running":
+            fields["stability"] = {**case["stability"], "status": "failed", "error": INTERRUPTED}
+        if fields:
+            self._finish(case_id, fields)
 
     # ---- reading ---------------------------------------------------------
     def case_dir(self, case_id: str) -> Path | None:
@@ -91,142 +216,346 @@ class CaseStore:
         return path if (path / "case.json").is_file() else None
 
     def get(self, case_id: str) -> dict | None:
-        path = self.case_dir(case_id)
-        return self._read(path / "case.json") if path else None
+        with self._file_lock:
+            path = self.case_dir(case_id)
+            return self._read(path) | self._live.get(case_id, {}) if path else None
 
     @staticmethod
-    def _read(meta: Path) -> dict:
-        case = json.loads(meta.read_text(encoding="utf-8"))
+    def _read(folder: Path) -> dict:
+        """The case in ``folder``. An unreadable case.json gives a stand-in, so it can be seen and deleted."""
+        try:
+            case = json.loads((folder / "case.json").read_text(encoding="utf-8"))
+            # The four keys every screen relies on; anything else may be missing in old files.
+            if case["id"] != folder.name or not all(isinstance(case[k], str) for k in ("name", "status", "created_at")):
+                raise ValueError("not a case")
+        except (OSError, ValueError, KeyError, TypeError):
+            created = datetime.fromtimestamp(folder.stat().st_mtime).isoformat(timespec="seconds")
+            return new_case(
+                folder.name, f"Bozuk vaka {folder.name[-6:]}", (), status="failed", created_at=created, broken=True,
+                error="Vaka kaydı bozuk (case.json okunamıyor). Görüntü dosyaları klasörde duruyor; vakayı silebilirsin.",
+            )
         for key, default in _DEFAULTS.items():
             case.setdefault(key, list(default) if isinstance(default, list) else default)
         return case
 
-    def list(self) -> list[dict]:
+    def all(self) -> list[dict]:
+        """Every case, newest first."""
         cases = []
         for meta in self.cases_dir.glob("*/case.json"):
             if meta.parent.name.startswith("."):    # an upload or delete in progress
                 continue
-            case = self._read(meta)
-            cases.append({k: case.get(k) for k in ("id", "name", "status", "created_at", "patient", "study_date")})
+            case = self.get(meta.parent.name)
+            if case:                                # None: deleted since the folder was listed
+                cases.append(case)
         return sorted(cases, key=lambda c: c["created_at"], reverse=True)
 
-    def _save_unlocked(self, case: dict) -> None:
+    def list(self) -> list[dict]:
+        return [{k: case.get(k) for k in _LIST_KEYS} for case in self.all()]
+
+    # ---- writing -----------------------------------------------------------
+    def _write_json(self, case: dict) -> None:
+        """Replace case.json in one step, so a crash leaves either the old or the new file."""
         path = self.cases_dir / case["id"] / "case.json"
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(case, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(path)
+        tmp = path.with_name(f"{_PARTIAL}case.json")
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(case, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def _update(self, case_id: str, live: dict | None = None, **fields) -> dict:
+        """Change some fields of case.json, re-reading it first.
+
+        Re-reading inside the lock matters: the radiologist may edit the patient label
+        or save a review while the (slow) analysis runs, and that edit must not be lost.
+        ``live`` replaces the in-memory layer once the file is written (default: leave it).
+        """
+        with self._file_lock:
+            path = self.case_dir(case_id)
+            if path is None:
+                raise CaseNotFound(case_id)
+            case = self._read(path)
+            if case.get("broken"):
+                raise CaseBusy("Vaka kaydı bozuk olduğu için değiştirilemez.")
+            case.update(fields)
+            self._write_json(case)
+            if live is not None:
+                self._live.pop(case_id, None)
+                if live:
+                    self._live[case_id] = live
+            return self.get(case_id)
+
+    def _finish(self, case_id: str, fields: dict) -> None:
+        """Save the outcome of a job. Never raises: if even that fails, the reason is kept in memory."""
+        try:
+            self._update(case_id, live={}, **fields)
+        except CaseNotFound:
+            pass
+        except Exception as exc:  # noqa: BLE001
+            if "stability" in fields and "status" not in fields:
+                failed = {"stability": {**fields["stability"], "status": "failed", "error": explain(exc)}}
+            else:
+                failed = {"status": "failed", "error": explain(exc), "progress": None}
+            with self._file_lock:
+                self._live[case_id] = failed
 
     # ---- creating --------------------------------------------------------
-    def create(self, name: str, uploads: dict[str, bytes],
+    def create(self, name: str, uploads: dict[str, BinaryIO],
                patient: str | None = None, study_date: str | None = None) -> dict:
-        """Validate four uploaded scans and store them as a new case (status: queued)."""
+        """Validate four uploaded scans (open binary files) and store them as a new case (status: queued)."""
+        from backend.quality import input_problem
+
+        name = clean_text(name)[:80]
         patient, study_date = clean_patient(patient), clean_study_date(study_date)
         case_id = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
-        staging = Path(tempfile.mkdtemp(dir=self.cases_dir, prefix=".yukleme-"))
+        staging = Path(tempfile.mkdtemp(dir=self.cases_dir, prefix=_UPLOADING))
         try:
-            shapes, facts = {}, {}
+            images = {}
             for modality in MODALITIES:
-                label = _LABELS[modality]
-                # nibabel decides the format from the file name, so try both spellings.
-                image = None
-                for suffix in (".nii.gz", ".nii"):
-                    raw = staging / f"raw_{modality}{suffix}"
-                    raw.write_bytes(uploads[modality])
-                    try:
-                        image = nib.load(raw)
-                        data = np.asanyarray(image.dataobj)  # forces a full read: catches truncated files
-                        data_shape = image.shape
-                        break
-                    except Exception:
-                        image = None
-                    finally:
-                        if image is None:
-                            raw.unlink(missing_ok=True)
-                if image is None:
-                    raise CaseError(f"{label} dosyası okunamadı. NIfTI (.nii ya da .nii.gz) olmalı.")
-                if len(data_shape) != 3:
-                    raise CaseError(f"{label} dosyası 3 boyutlu bir hacim değil (boyut: {data_shape}).")
-                shapes[modality] = data_shape
-                facts[modality] = sequence_facts(image, data)
-                nib.save(nib.Nifti1Image(data, image.affine, image.header), staging / f"{modality}.nii.gz")
-                raw.unlink(missing_ok=True)
+                raw = staging / f"{_PARTIAL}{modality}"
+                copy_limited(uploads[modality], raw, _LABELS[modality])
+                scan = read_scan(raw, _LABELS[modality])
+                reference = images.get("flair")
+                if reference is not None and np.allclose(scan.affine, reference.affine, atol=SAME_GRID_MM):
+                    # Rounding differences between exports: use one and the same position, because the
+                    # model's file reader refuses to stack sequences whose affines are not identical.
+                    scan = scan._replace(affine=reference.affine)
+                images[modality] = clean_image(scan)
+                raw.unlink()
 
+            shapes = {m: image.shape for m, image in images.items()}
             if len(set(shapes.values())) != 1:
                 listing = ", ".join(f"{_LABELS[m]} {s}" for m, s in shapes.items())
                 raise CaseError(
                     "Dört sekansın boyutları aynı olmalı (aynı hastanın hizalanmış çekimleri). "
                     f"Yüklenen boyutlar: {listing}."
                 )
+            arrays = {m: np.asanyarray(image.dataobj) for m, image in images.items()}
+            problem = input_problem(arrays)
+            if problem:
+                raise CaseError(problem)
 
-            case = {
-                "id": case_id,
-                "name": (name or "").strip()[:80] or f"Vaka {case_id[-6:]}",
-                "status": "queued",
-                "created_at": datetime.now().isoformat(timespec="seconds"),
-                "shape": list(shapes["flair"]),
-                "patient": patient, "study_date": study_date,
+            facts = {}
+            for modality, image in images.items():
+                facts[modality] = sequence_facts(image, arrays[modality])
+                nib.save(image, staging / f"{modality}.nii.gz")
+            case = new_case(
+                case_id, name or f"Vaka {case_id[-6:]}", shapes["flair"],
+                patient=patient, study_date=study_date, progress={"stage": "queued"},
                 # Unusual input that does not stop the analysis (see backend/quality.py).
-                "warnings": quality_warnings(facts),
-                "error": None, "analysis": None, "summary": None, "review": None, "model": None,
-            }
-            (staging / "case.json").write_text(json.dumps(case, ensure_ascii=False), encoding="utf-8")
-            staging.rename(self.cases_dir / case_id)
+                warnings=quality_warnings(facts),
+            )
+            self.add_folder(staging, case)
             return case
-        except Exception:
-            shutil.rmtree(staging, ignore_errors=True)
-            raise
+        except ScanError as exc:
+            raise CaseError(str(exc)) from exc
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)      # already moved away when everything went well
+
+    def add_folder(self, staging: Path, case: dict) -> None:
+        """Turn a prepared folder into a case. One rename, so a half-made case is never visible."""
+        (staging / "case.json").write_text(json.dumps(case, ensure_ascii=False, indent=2), encoding="utf-8")
+        staging.rename(self.cases_dir / case["id"])
 
     # ---- analysing -------------------------------------------------------
     def reserve(self, case_id: str) -> None:
         """Mark a case as busy *before* its analysis thread starts, so it cannot be deleted in between."""
-        self._active.add(case_id)
+        with self._file_lock:
+            if case_id in self._active:
+                raise CaseBusy("Bu vaka üzerinde zaten bir hesaplama sürüyor.")
+            self._active.add(case_id)
+
+    def _release(self, case_id: str) -> None:
+        with self._file_lock:
+            self._active.discard(case_id)
+
+    def requeue(self, case_id: str) -> dict:
+        """Put a failed case back in the queue (and reserve it)."""
+        self.reserve(case_id)
+        try:
+            case = self.get(case_id)
+            if case is None:
+                raise CaseNotFound(case_id)
+            if case["status"] != "failed":
+                raise CaseBusy("Yalnızca başarısız olan analiz yeniden denenebilir.")
+            return self._update(case_id, live={}, status="queued", error=None, progress={"stage": "queued"})
+        except Exception:
+            self._release(case_id)
+            raise
+
+    def _show_progress(self, case_id: str, stage: str) -> None:
+        """Progress is for the screen only, so it stays in memory."""
+        if stage in STAGES:
+            with self._file_lock:
+                self._live[case_id] = {"status": "running", "progress": {"stage": stage}}
 
     def analyze(self, case_id: str) -> None:
         """Run the model on a stored case and write the result into case.json.
 
         Never raises: a failure is recorded on the case so the UI can show it.
         """
-        self._active.add(case_id)
+        with self._file_lock:
+            self._active.add(case_id)
         try:
             with self._analysis_lock:
-                self._update(case_id, status="running")
-                self._update(case_id, **self._run_model(case_id))
+                self._finish(case_id, self._run_model(case_id))
         finally:
-            self._active.discard(case_id)
+            self._release(case_id)
 
     def _run_model(self, case_id: str) -> dict:
         """The fields analysis adds to case.json: measurements on success, the reason on failure."""
         folder = self.cases_dir / case_id
+        partial = folder / f"{_PARTIAL}seg.nii.gz"
         try:
+            self._show_progress(case_id, "prepare")
             model_path = find_model(self.models_dir)
             if model_path is None:
                 raise RuntimeError("Model dosyası bulunamadı.")
-            predict_case(model_path, [folder / f"{m}.nii.gz" for m in MODALITIES], folder / "seg.nii.gz")
+            _require_one_grid(folder)
+            # Hashed right before and right after: the result must belong to exactly these weights.
+            sha256 = sha256_file(model_path)
+            model = describe_model(self.models_dir)
+            provenance = describe_run(folder, sha256, checkpoint_settings(model_path))
+            predict_case(model_path, [folder / f"{m}.nii.gz" for m in MODALITIES], partial,
+                         progress=lambda stage, *_: self._show_progress(case_id, stage))
+            if sha256_file(model_path) != sha256 or model["sha256"] != sha256:
+                raise RuntimeError("Model dosyası analiz sırasında değişti; sonuç kaydedilmedi. Yeniden dene.")
 
-            seg = nib.load(folder / "seg.nii.gz")
-            flair = nib.load(folder / "flair.nii.gz")
-            analysis = analyze_segmentation(
-                np.asarray(seg.dataobj), seg.affine, brain_mask=np.asarray(flair.dataobj) > 0
-            )
-            return dict(
-                status="done", analysis=analysis, summary=summary_sentence(analysis),
-                model=describe_model(self.models_dir),
-                finished_at=datetime.now().isoformat(timespec="seconds"),
-            )
+            self._show_progress(case_id, "measure")
+            labels, affine = load_mask(partial)
+            analysis, summary = measure(labels, affine, folder / "flair.nii.gz")
+            partial.replace(folder / "seg.nii.gz")
+            return dict(status="done", error=None, progress=None, analysis=analysis, summary=summary, model=model,
+                        provenance=provenance, finished_at=now())
         except Exception as exc:  # noqa: BLE001 - every failure must reach the UI
-            return dict(status="failed", error=f"{type(exc).__name__}: {exc}")
+            return dict(status="failed", progress=None, error=explain(exc))
+        finally:
+            self._discard(partial)
 
-    def _update(self, case_id: str, **fields) -> dict:
-        """Change some fields of case.json, re-reading it first.
+    @staticmethod
+    def _discard(path: Path) -> None:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:         # still open somewhere (Windows); removed at the next start
+            pass
 
-        Re-reading inside the lock matters: the radiologist may edit the patient label
-        or save a review while the (slow) analysis runs, and that edit must not be lost.
-        """
-        with self._write_lock:
-            case = self.get(case_id)
-            case.update(fields)
-            self._save_unlocked(case)
+    # ---- stability -----------------------------------------------------------
+    def start_stability(self, case_id: str) -> bool:
+        """Reserve a finished case for the stability map. False if there is nothing to do (running or done)."""
+        case = self.get(case_id)
+        if case is None:
+            raise CaseNotFound(case_id)
+        if (case["stability"] or {}).get("status") in ("running", "done"):
+            return False
+        if case["status"] != "done":
+            raise CaseBusy("Kararlılık haritası yalnızca analizi tamamlanmış vakalar için hesaplanır.")
+        # The map says how firmly *this* mask was drawn, so it must come from the same weights.
+        if (case["provenance"] or {}).get("model_sha256") != describe_model(self.models_dir)["sha256"]:
+            raise CaseBusy("Bu vaka şu anki model dosyasıyla analiz edilmemiş; kararlılık haritası karşılaştırılamaz.")
+        self.reserve(case_id)
+        try:
+            self._update(case_id, live={}, stability=self._stability("running"))
+        except Exception:
+            self._release(case_id)
+            raise
+        return True
+
+    @staticmethod
+    def _stability(status: str, **fields) -> dict:
+        return {"status": status, "error": None, "views": STABILITY_VIEWS,
+                "volumes_cm3": None, "disagree_cm3": None, **fields}
+
+    def compute_stability(self, case_id: str) -> None:
+        """Run the model on mirrored views and store where they disagree. Never raises, like analyze()."""
+        folder = self.cases_dir / case_id
+        partial = folder / f"{_PARTIAL}stability.nii.gz"
+        try:
+            with self._analysis_lock:
+                try:
+                    from src.brats.stability import stability_map
+
+                    model_path = find_model(self.models_dir)
+                    wanted = self.get(case_id)["provenance"]["model_sha256"]
+                    if model_path is None or sha256_file(model_path) != wanted:
+                        raise RuntimeError("Model dosyası değişti; kararlılık haritası hesaplanmadı.")
+                    result = stability_map(model_path, [folder / f"{m}.nii.gz" for m in MODALITIES], partial)
+                    if sha256_file(model_path) != wanted:
+                        raise RuntimeError("Model dosyası hesap sırasında değişti; sonuç kaydedilmedi.")
+                    partial.replace(folder / "stability.nii.gz")
+                    known = {k: result[k] for k in ("views", "volumes_cm3", "disagree_cm3") if k in result}
+                    outcome = self._stability("done", **known)
+                except Exception as exc:  # noqa: BLE001
+                    outcome = self._stability("failed", error=explain(exc))
+                self._finish(case_id, {"stability": outcome})
+        finally:
+            self._discard(partial)
+            self._release(case_id)
+
+    # ---- correcting ------------------------------------------------------------
+    def save_correction(self, case_id: str, drawing: Path) -> dict:
+        """Store the radiologist's corrected mask and measure it. The model's own mask stays as it is."""
+        folder = self._require_done(case_id)
+        try:
+            scan = read_scan(drawing, "Düzeltme")
+        except ScanError as exc:
+            raise CaseError(str(exc)) from exc
+        model_labels, affine = load_mask(folder / "seg.nii.gz")
+        labels = _corrected_labels(scan, model_labels.shape, affine)
+
+        analysis, summary = measure(labels, affine, folder / "flair.nii.gz")
+        dice = dice_per_region(brats_labels_to_regions(labels), brats_labels_to_regions(model_labels))
+        voxel_cm3 = float(np.prod(nib.affines.voxel_sizes(affine))) / 1000.0
+        correction = {
+            "saved_at": now(), "analysis": analysis, "summary": summary,
+            "dice_vs_model": dict(zip(REGIONS, dice)),
+            "changed_cm3": float(np.count_nonzero(labels != model_labels)) * voxel_cm3,
+        }
+
+        target = folder / "seg_corrected.nii.gz"
+        # A unique name: two saves at the same moment must not write into one file.
+        partial = folder / f"{_PARTIAL}{uuid.uuid4().hex[:6]}-seg_corrected.nii.gz"
+        previous = partial.with_name(f"{partial.name}.onceki")
+        try:
+            nib.save(nib.Nifti1Image(labels, affine), partial)
+            with self._file_lock:
+                case = self.get(case_id)
+                if case is None:
+                    raise CaseNotFound(case_id)
+                # Counted separately from `correction`, so a number is not used again after an undo.
+                revision = case.get("correction_count", 0) + 1
+                if target.is_file():
+                    target.replace(previous)
+                try:
+                    partial.replace(target)
+                    return self._update(case_id, correction=correction | {"revision": revision},
+                                        correction_count=revision)
+                except Exception:       # mask and numbers must always belong together
+                    self._discard(target)
+                    if previous.is_file():
+                        previous.replace(target)
+                    raise
+        finally:
+            self._discard(partial)
+            self._discard(previous)
+
+    def delete_correction(self, case_id: str) -> dict:
+        """Go back to the model's own mask and measurements."""
+        folder = self._require_done(case_id)
+        with self._file_lock:
+            case = self._update(case_id, correction=None)
+            self._discard(folder / "seg_corrected.nii.gz")
         return case
+
+    def _require_done(self, case_id: str) -> Path:
+        case = self.get(case_id)
+        if case is None:
+            raise CaseNotFound(case_id)
+        if case["status"] != "done":
+            raise CaseBusy("Düzeltme yalnızca analizi tamamlanmış vakalarda yapılabilir.")
+        return self.cases_dir / case_id
 
     # ---- metadata and deleting --------------------------------------------
     def set_meta(self, case_id: str, changes: dict) -> dict:
@@ -240,23 +569,33 @@ class CaseStore:
 
     def delete(self, case_id: str) -> None:
         """Remove a case folder. Refuses while its analysis is queued or running."""
-        path = self.case_dir(case_id)
-        if path is None:
-            raise FileNotFoundError(case_id)
-        if self.is_busy(case_id):
-            raise CaseBusy(case_id)
-        # Belt and braces: the id pattern already forbids "/" and "..", but never follow a
-        # symlink out of cases_dir and never delete anything that is not a direct child.
-        if path.is_symlink() or path.resolve().parent != self.cases_dir.resolve():
-            raise FileNotFoundError(case_id)
-        # Rename first (atomic), so a half-deleted folder never shows up as a broken case.
-        trash = self.cases_dir / f".silinen-{case_id}"
-        path.rename(trash)
+        with self._file_lock:
+            path = self.case_dir(case_id)
+            if path is None:
+                raise CaseNotFound(case_id)
+            if self.is_busy(case_id):
+                raise CaseBusy("Analiz sürerken vaka silinemez. Bitmesini bekle.")
+            # Belt and braces: the id pattern already forbids "/" and "..", but never follow a
+            # symlink out of cases_dir and never delete anything that is not a direct child.
+            if path.is_symlink() or path.resolve().parent != self.cases_dir.resolve():
+                raise CaseNotFound(case_id)
+            # Rename first (atomic), so a half-deleted folder never shows up as a broken case.
+            trash = self.cases_dir / f"{_DELETING}{case_id}-{uuid.uuid4().hex[:6]}"
+            path.rename(trash)
+            self._live.pop(case_id, None)
         shutil.rmtree(trash, ignore_errors=True)
 
     # ---- reviewing -------------------------------------------------------
     def set_review(self, case_id: str, verdict: str, note: str) -> dict:
-        return self._update(case_id, review={
-            "verdict": verdict, "note": note.strip()[:2000],
-            "saved_at": datetime.now().isoformat(timespec="seconds"),
-        })
+        """Save the radiologist's verdict. Earlier ones move to ``reviews`` and are never removed."""
+        note = clean_text(note)[:2000]
+        with self._file_lock:
+            case = self.get(case_id)
+            if case is None:
+                raise CaseNotFound(case_id)
+            history = case["reviews"] + ([case["review"]] if case["review"] else [])
+            return self._update(case_id, reviews=history, review={
+                "verdict": verdict, "note": note, "saved_at": now(),
+                # Which mask was judged: 0 = the model's own, n = correction revision n.
+                "correction_revision": (case["correction"] or {}).get("revision", 0),
+            })

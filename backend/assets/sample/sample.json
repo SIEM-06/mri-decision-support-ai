@@ -1,0 +1,99 @@
+{
+  "source_case": "BRATS_306",
+  "deformation": {
+    "centre": [
+      167,
+      124,
+      68
+    ],
+    "radius": 42.0,
+    "strength": 0.35,
+    "edge": 8.0
+  },
+  "model": {
+    "available": true,
+    "is_demo": false,
+    "name": "best_model.pt",
+    "epoch": 90,
+    "sha256": "6668a1cbaba7f38b4a463a26043731dafa16ce913774586c2ca826c4561224a4",
+    "test_dice": null,
+    "test_hd95": null,
+    "test_cases": null,
+    "test_stats": null,
+    "test_unverified": false
+  },
+  "studies": [
+    {
+      "mask": "seg_1.nii.gz",
+      "provenance": {
+        "model_sha256": "6668a1cbaba7f38b4a463a26043731dafa16ce913774586c2ca826c4561224a4",
+        "app_version": "2.0.0",
+        "git_commit": "44c551b37d75b7fcbbd66482c6b0000860f980d8",
+        "libraries": {
+          "python": "3.11.18",
+          "torch": "2.15.0",
+          "monai": "1.6.2",
+          "numpy": "2.4.6",
+          "scipy": "1.17.1",
+          "nibabel": "5.5.0"
+        },
+        "device": "cpu",
+        "settings": {
+          "roi_size": [
+            128,
+            128,
+            128
+          ],
+          "init_filters": 16,
+          "tta": false,
+          "min_component_voxels": 0
+        },
+        "input_sha256": {
+          "flair": "570f69619696e097a4943e9294183d375d4a48c3cf7b3a6b2d95c7ec41684f19",
+          "t1": "6dfb6ead9876db61eb2be7d6e1abc820fddbe0e707cfcd1f853814475e53b0a9",
+          "t1ce": "461cb723bd7371e931e21d09398e384f0f4feab93bbf97cc1a1ae28982eb38fc",
+          "t2": "5eeeb4b2bf3b23e372eb1237d1556bef7afd4e28a9cbc25185c189bf0de91ac9"
+        }
+      }
+    },
+    {
+      "mask": "seg_2.nii.gz",
+      "provenance": {
+        "model_sha256": "6668a1cbaba7f38b4a463a26043731dafa16ce913774586c2ca826c4561224a4",
+        "app_version": "2.0.0",
+        "git_commit": "44c551b37d75b7fcbbd66482c6b0000860f980d8",
+        "libraries": {
+          "python": "3.11.18",
+          "torch": "2.15.0",
+          "monai": "1.6.2",
+          "numpy": "2.4.6",
+          "scipy": "1.17.1",
+          "nibabel": "5.5.0"
+        },
+        "device": "cpu",
+        "settings": {
+          "roi_size": [
+            128,
+            128,
+            128
+          ],
+          "init_filters": 16,
+          "tta": false,
+          "min_component_voxels": 0
+        },
+        "input_sha256": {
+          "flair": "80705c6f7f28646bcda909b3aa7652666a1122f63d452257be509475962e188b",
+          "t1": "b29a3ef911361f805cb12938d24dbbea6eaeac5073f8100653f6dfa28a8b725a",
+          "t1ce": "df5459eb9ef447f36f38495da78836765c22e14de63aec2f452893f293fa691b",
+          "t2": "62e3f1593af9453e52a57c73324d46f8a33cb34b978113127d6190e009a66aca"
+        }
+      }
+    }
+  ],
+  "follow_up_sums": {
+    "flair": 309203568,
+    "t1": 627422935,
+    "t1ce": 694623254,
+    "t2": 1109798917
+  }
+}
