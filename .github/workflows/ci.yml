@@ -5,17 +5,31 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }     # oldest supported Python
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.13" }    # where the program is mostly used
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"           # only for printing Turkish text in the log
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
           cache: pip
-      - name: Install dependencies (CPU-only torch)
-        run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install numpy scipy opencv-python-headless fpdf2 pytest monai nibabel fastapi httpx python-multipart pillow
-      - run: pytest -v
+          cache-dependency-path: requirements*.txt
+      # The CPU build first: on Linux, plain "pip install torch" would download several GB of GPU libraries.
+      - run: pip install "torch>=2.8,<3" --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements-dev.txt
+      - run: pip check
+      - run: python -m pytest -v

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# NeuraScan'i başlatır. İlk açılışta sanal ortamı kurar; paketleri yalnızca requirements.txt değişince yükler.
+#   ./baslat.sh [--port 8000] [--no-browser]
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+PY=.venv/bin/python
+
+if [ ! -x "$PY" ]; then
+    FOUND=""
+    for candidate in python3.13 python3.12 python3.11 python3; do
+        if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+            FOUND=$candidate
+            break
+        fi
+    done
+    if [ -z "$FOUND" ]; then
+        echo "Python 3.11 veya daha yeni bir sürüm bulunamadı: https://www.python.org/downloads/" >&2
+        exit 1
+    fi
+    echo "Sanal ortam hazırlanıyor..."
+    "$FOUND" -m venv .venv
+fi
+
+if ! cmp -s requirements.txt .venv/kurulu-requirements.txt; then
+    echo "Paketler yükleniyor. İlk seferde birkaç dakika sürer ve internet gerekir..."
+    "$PY" -m pip install --disable-pip-version-check -r requirements.txt
+    cp requirements.txt .venv/kurulu-requirements.txt
+fi
+
+exec "$PY" -m backend "$@"
