@@ -3,7 +3,7 @@
 # Python 3.11 gets the last numpy/scipy that still supports it; pip picks that by itself.
 
 # Model
-torch>=2.8,<3
+torch>=2.8,<2.16        # 2.16 removed torch.jit.interface, which monai 1.6.2 still needs at import
 monai>=1.6,<1.7
 numpy>=2.0,<3
 scipy>=1.13,<2          # connected components, HD95, the sample patient's follow-up
