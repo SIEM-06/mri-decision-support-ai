@@ -19,6 +19,7 @@ import math
 from pathlib import Path
 
 from src.brats.data import REGIONS
+from src.brats.test_stats import test_stats
 
 REGION_NAMES = {
     "TC": "Tümör çekirdeği (TC)",
@@ -93,11 +94,57 @@ def _split_lines(split: dict | None) -> list[str]:
     ]
 
 
+def _check_stats(stats: dict, summary: dict) -> None:
+    """The per-patient file must belong to this summary; mixing two evaluations would be misleading."""
+    same = stats["n"] == summary["num_cases"] and all(
+        math.isclose(stats["regions"][r]["mean"], summary["dice"][r]["mean"], abs_tol=1e-6) for r in REGIONS
+    )
+    if not same:
+        raise ModelCardError("The per-patient CSV and the summary come from different evaluations.")
+
+
+def _spread_lines(stats: dict | None) -> list[str]:
+    """How sure the averages are, and how many patients went badly."""
+    if stats is None:
+        return ["", "Hasta bazındaki dosya (`test_per_case.csv`) verilmedi; güven aralığı ve kötü sonuçlu "
+                "hasta sayısı yazılamıyor."]
+    n = stats["n"]
+    lines = [
+        "",
+        "#### Ortalamalar ne kadar kesin, kaç hastada kötü sonuç var?",
+        "",
+        "| Bölge | Ortalama Dice | %95 güven aralığı | Dice 0.5'in altında | Dice tam 0 |",
+        "|---|---|---|---|---|",
+    ]
+    for region in REGIONS:
+        r = stats["regions"][region]
+        lines.append(
+            f"| {REGION_NAMES[region]} | {_fmt(r['mean'], 3)} | {_fmt(r['ci95'][0], 3)} - {_fmt(r['ci95'][1], 3)} | "
+            f"{r['below_half']} / {n} hasta | {r['zero']} / {n} hasta |"
+        )
+    lines += [
+        "",
+        f"Aralık bootstrap ile hesaplandı (`src/brats/test_stats.py`, tohum {stats['seed']}): {n} hastadan yerine "
+        "koyarak tekrar tekrar örnek çekilir ve ortalamaların ortadaki %95'i alınır. "
+        "**Bunlar grup sonucudur; tek bir hastadaki sonucun güveni değildir.**",
+    ]
+    return lines
+
+
 def build_model_card(
-    summary: dict, history: dict, split: dict | None = None, dataset: str | None = None
+    summary: dict, history: dict, split: dict | None = None, dataset: str | None = None,
+    stats: dict | None = None, model_info: dict | None = None,
 ) -> str:
-    """Return the model card as Markdown text. Raises ModelCardError on bad input."""
+    """Return the model card as Markdown text. Raises ModelCardError on bad input.
+
+    ``stats`` is the result of ``test_stats`` on the per-patient CSV;
+    ``model_info`` is the content of ``model.json`` (digest of the weights, data set).
+    """
     _check_summary(summary)
+    if stats is not None:
+        _check_stats(stats, summary)
+    model_info = model_info or {}
+    dataset = dataset or model_info.get("dataset")
     epochs_done = _check_history(history)
 
     lines = [
@@ -114,6 +161,8 @@ def build_model_card(
         "- Mimari: 3D SegResNet (MONAI).",
         "- Girdi: 4 MR sekansı, bu sırayla: FLAIR, T1, T1ce, T2.",
         "- Çıktı: 3 iç içe bölge: TC (tümör çekirdeği), WT (tüm tümör), ET (kontrast tutan tümör).",
+        *([f"- Ağırlık dosyasının özeti (sha256): `{model_info['sha256']}`. Aşağıdaki sonuçlar yalnızca bu dosya için geçerlidir."]
+          if model_info.get("sha256") else []),
         "",
         "## Veri ve eğitim",
         "",
@@ -122,6 +171,8 @@ def build_model_card(
         lines.append(f"- Veri seti: {dataset}")
     else:
         lines.append("- Veri seti: belirtilmedi (`--dataset` ile ekleyin). Hat BraTS klasör düzenini bekler.")
+    if model_info.get("dataset_note"):
+        lines.append(f"- Hasta sayısı hakkında: {model_info['dataset_note']}")
     lines += _split_lines(split)
     lines.append(f"- Tamamlanan epoch sayısı (`history.json`): {epochs_done}")
     epoch = summary.get("checkpoint_epoch")
@@ -162,6 +213,8 @@ def build_model_card(
             f"{_fmt(_number(d['median']), 4)} | {_fmt(_number(d['min']), 4)} |"
         )
 
+    lines += _spread_lines(stats)
+
     lines += ["", "### HD95 (milimetre, düşük iyi)", ""]
     hd95 = summary.get("hd95")
     if not isinstance(hd95, dict):
@@ -191,6 +244,15 @@ def build_model_card(
             "(model kaçırdı ya da uydurdu) HD95 tanımsızdır: ortalamaya katılmaz, "
             "\"Tanımsız vaka\" sütununda sayılır. Bu vakaların Dice değeri 0'dır.",
         ]
+        for region in REGIONS:
+            h = hd95[region]
+            if h.get("num_undefined") and h.get("mean") is not None:
+                lines += [
+                    "",
+                    f"**Dikkat:** {REGION_NAMES[region]} için HD95 ortalaması ve medyanı {summary['num_cases']} hastanın "
+                    f"{h['num_finite']} tanesinden hesaplandı. Dışarıda kalan {h['num_undefined']} vaka en kötü sonuçlardır "
+                    "(bölge tümüyle kaçırıldı ya da uyduruldu); yani bu HD95 değerleri gerçekte olduğundan iyi görünür.",
+                ]
 
     lines += [
         "",
@@ -205,7 +267,8 @@ def build_model_card(
         "2. **Yalnızca glioma görmüştür.** Menenjiyom, metastaz, inme, MS gibi durumları tanımaz; "
         "onlarda yanlış işaretleme yapabilir ya da hiçbir şey işaretlemeyebilir.",
         "3. **Yalnızca BraTS gibi hazırlanmış girdi.** Dört sekans birbirine hizalanmış, kafatası "
-        "çıkarılmış ve 1 mm vokselli olmalıdır. Ham hastane DICOM serilerinde sonuç güvenilir değildir.",
+        "çıkarılmış ve 1 mm vokselli olmalıdır. Ham hastane DICOM serilerinde sonuç güvenilir değildir. "
+        "(Eksen sırası önemli değildir: her dosya analizden önce eğitim düzeni olan LPS'ye çevrilir.)",
         "4. **Dört sekansın dördü de gerekir.** Biri eksikse model çalışmaz.",
         "5. **Sağlıklı beyin görmemiştir.** \"Tümör var mı\" sorusu için eğitilmedi; \"tümör nerede\" sorusu için eğitildi.",
         "6. **Tek veri setinde ölçüldü.** Başka hastanelerin cihazlarına ve hastalarına genellenmeyebilir; "
@@ -218,6 +281,10 @@ def build_model_card(
     ]
     if split is not None:
         lines.append("- `split.json`: hasta ayrımı")
+    if stats is not None:
+        lines.append("- `test_per_case.csv`: hasta başına test sonuçları")
+    if model_info:
+        lines.append("- `model.json`: ağırlık dosyasının özeti ve veri seti bilgisi")
     return "\n".join(lines) + "\n"
 
 
@@ -232,6 +299,7 @@ def write_model_card(
 
     If ``split_path`` is not given, ``split.json`` next to ``history.json``
     is used when it exists (training writes both into the same folder).
+    ``test_per_case.csv`` and ``model.json`` next to the summary are used when they exist.
     """
     summary = _read_json(Path(summary_path), "Test summary")
     history = _read_json(Path(history_path), "Training history")
@@ -241,7 +309,15 @@ def write_model_card(
     else:
         split = _read_json(Path(split_path), "Split file")
 
-    text = build_model_card(summary, history, split, dataset)
+    folder = Path(summary_path).parent
+    per_case, info_path = folder / "test_per_case.csv", folder / "model.json"
+    try:
+        stats = test_stats(per_case) if per_case.is_file() else None
+    except ValueError as exc:
+        raise ModelCardError(f"The per-patient CSV is broken: {exc}") from exc
+    model_info = _read_json(info_path, "Model info") if info_path.is_file() else None
+
+    text = build_model_card(summary, history, split, dataset, stats, model_info)
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
