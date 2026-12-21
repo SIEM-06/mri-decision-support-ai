@@ -27,11 +27,12 @@ NOT_REGISTERED_NOTE = (
 REGION_TEXT = {"WT": "tüm tümör", "TC": "çekirdek", "ET": "kontrast tutan"}
 SIDE_TEXT = {"left": "sol", "right": "sağ"}
 
-# Below this, a volume difference may be the model and not the patient. It is NOT a clinical
-# cut-off. Reason for the number: when we gave the model a mirrored copy of the very same scan,
-# the whole-tumour volume moved by up to 23 % in one case, so 25 % is just above variation we have
-# actually seen. A larger change can still be model error, and a smaller one can still be real.
-SMALL_CHANGE_PERCENT = 25.0
+# Below this, a volume difference may be the model and not the patient. These are NOT clinical
+# cut-offs. Reason for the numbers: mirrored copies of one and the same scan already gave volumes
+# that differed by up to 23 % (whole tumour) and 33 % (core and enhancing, MSD case BRATS_214), so
+# each limit is just above variation we have actually seen in a handful of cases. A larger change
+# can still be model error, and a smaller one can still be real.
+SMALL_CHANGE_PERCENT = {"WT": 25.0, "TC": 35.0, "ET": 35.0}
 # Differences below 0.1 cm³ are the size of the "specks" that analysis.py does not list as foci either.
 SMALL_CHANGE_CM3 = 0.1
 
@@ -111,11 +112,11 @@ def _same_model(a: dict, b: dict) -> bool | None:
     return False if name_a and name_b and name_a != name_b else None
 
 
-def _is_small(region: dict) -> bool:
+def _is_small(name: str, region: dict) -> bool:
     if region["change"] == 0:
         return False
     percent = region["percent"]
-    return abs(region["change"]) < SMALL_CHANGE_CM3 or (percent is not None and abs(percent) < SMALL_CHANGE_PERCENT)
+    return abs(region["change"]) < SMALL_CHANGE_CM3 or (percent is not None and abs(percent) < SMALL_CHANGE_PERCENT[name])
 
 
 def _cautions(earlier: dict, later: dict, volumes: dict, same_model: bool | None) -> list[dict]:
@@ -140,12 +141,13 @@ def _cautions(earlier: dict, later: dict, volumes: dict, same_model: bool | None
     if "model" in sources:
         if same_model is False:
             add("model_differs", "İki çalışma farklı modellerle analiz edildi; farkın bir kısmı modelden kaynaklanabilir.")
-        small = [REGION_TEXT[r] for r in ("WT", "TC", "ET") if _is_small(volumes[r])]
+        small = [REGION_TEXT[r] for r in ("WT", "TC", "ET") if _is_small(r, volumes[r])]
         if small:
             add("small_change",
-                f"Küçük fark: {', '.join(small)} (%{SMALL_CHANGE_PERCENT:.0f} ya da {_tr(SMALL_CHANGE_CM3)} cm³ altında). "
+                f"Küçük fark: {', '.join(small)} (sınır: tüm tümörde %{SMALL_CHANGE_PERCENT['WT']:.0f}, "
+                f"diğer bölgelerde %{SMALL_CHANGE_PERCENT['ET']:.0f} ya da {_tr(SMALL_CHANGE_CM3)} cm³). "
                 "Model aynı çekimin ayna görüntüsünde bile bu kadar farklı ölçebiliyor; değişim gerçek olmayabilir. "
-                "Bu sınır klinik bir eşik değildir.")
+                "Bu sınırlar klinik bir eşik değildir.")
     return cautions
 
 

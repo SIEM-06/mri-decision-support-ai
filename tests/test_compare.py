@@ -63,7 +63,9 @@ def test_small_changes_are_marked_as_possible_model_variation():
     result = compare_cases(_case("a"), _case("b", 22.0, 20.0, 4.5))        # +10 %, +100 %, -10 %
     assert _codes(result) == ["small_change"]
     message = result["cautions"][0]["message"]
-    assert "tüm tümör" in message and "kontrast tutan" in message and "çekirdek" not in message
+    assert "Küçük fark: tüm tümör, kontrast tutan (" in message
+    # The core and enhancing volumes vary more between mirrored copies of one scan.
+    assert "Küçük fark: çekirdek (" in compare_cases(_case("a"), _case("b", 26.0, 13.0, 10.0))["cautions"][0]["message"]
     assert "klinik" in message          # says that the limit is not a clinical one
 
 
