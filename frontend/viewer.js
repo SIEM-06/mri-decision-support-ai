@@ -70,7 +70,7 @@ export function syncControls() {
 
   const set = (id, change) => { const element = $(id); if (element) change(element); };
   set("opacity", (e) => { e.value = Math.round(state.opacity * 100); });
-  set("opacity-value", (e) => { e.textContent = `${Math.round(state.opacity * 100)}%`; });
+  set("opacity-value", (e) => { e.textContent = `%${Math.round(state.opacity * 100)}`; });
   set("mask-off-note", (e) => { e.hidden = !state.maskOff; });
 
   // The 3D view has no contrast window, and its surfaces are neither outline nor fill.
@@ -587,6 +587,11 @@ function leaveCorrection() {
   refreshRail();
   refreshModelLines();
   syncControls();
+}
+
+// app.js already asked "leave without saving?"; drop the edits without asking twice.
+export function discardCorrection() {
+  if (edit && !edit.saving) leaveCorrection();
 }
 
 async function cancelCorrection() {

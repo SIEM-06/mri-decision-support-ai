@@ -33,3 +33,6 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: pip check
       - run: python -m pytest -v
+      # Pure frontend helpers; Node ships with the runners, nothing to install.
+      - if: runner.os == 'Linux'
+        run: node --test tests/js/*.mjs
