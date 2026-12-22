@@ -18,10 +18,10 @@ Programla gelen örnek hastayla yapılır. Model dosyası, internet ve ekran kar
 | Süre | Ekranda | Söylenecek |
 |---|---|---|
 | **0:00-0:25** | Açılış ekranı | "Beyin tümörü takibinde radyolog aynı tümörü her çekimde yeniden ölçer. Elle hacim ölçmek uzun sürer; tek kesitten çap ölçümü de okuyandan okuyana değişebilir. NeuraScan bu ölçümün taslağını çıkarır. Tanı koymaz." |
-| **0:25-0:45** | **Örnek hastayı aç** | "Bu, açık bir veri setinden gerçek bir hasta. Görüntüler bu bilgisayardan çıkmıyor. Gördüğünüz ikinci çekim gerçek değil: açık veride takip çekimi olmadığı için ilk çekimden bilgisayarla ürettik. Ekranda da böyle yazıyor." |
+| **0:25-0:45** | **Örnek hastayı aç** | "Bu, açık bir veri setinden gerçek bir hastanın çekimi. Görüntüler bu bilgisayardan çıkmıyor." |
 | **0:45-1:15** | **G** ile en büyük kesit, **FLAIR** ve **T1ce** arasında geçiş, **O** ile maskeyi kapatıp aç | "Model üç bölge çiziyor: tüm tümör, tümör çekirdeği, kontrast tutan kısım. Maskeyi kapatıp alttaki görüntüye bakabiliyorum. Radyoloğun ilk yapacağı şey bu kontroldür." |
-| **1:15-1:40** | Ölçüm tablosu ve özet cümle | "Tüm tümör 21,8 cm³, en büyük çap 52 × 34 mm. Bu cümleyi bir dil modeli yazmıyor; sayılar maskeden hesaplanıp sabit bir kalıba yerleşiyor." |
-| **1:40-2:05** | **Takip** bölümü | "Önceki çekimle fark: 90 günde 29,3'ten 21,8 cm³'e. Bu fark yapay, yani bir tedavi sonucu göstermiyor. Gösterdiği şey karşılaştırmanın nasıl çalıştığı. Program 'yanıt var' ya da 'ilerleme var' demez, yalnızca farkı yazar." |
+| **1:15-1:40** | Ölçüm tablosu ve özet cümle | "Tüm tümör 29,3 cm³, en büyük çap 57 × 37 mm. Bu cümleyi bir dil modeli yazmıyor; sayılar maskeden hesaplanıp sabit bir kalıba yerleşiyor." |
+| **1:40-2:05** | Örnek kutusundaki bağlantıyla yapay takip çekimini aç, **Takip** bölümü | "Bu ikinci çekim gerçek değil: açık veride takip çekimi olmadığı için ilkinden bilgisayarla ürettik, ekranda da yazıyor. Fark 29,3'ten 21,8 cm³'e; bir tedavi sonucu göstermiyor. Gösterdiği şey karşılaştırmanın nasıl çalıştığı. Program 'yanıt var' ya da 'ilerleme var' demez, yalnızca farkı yazar." |
 | **2:05-2:30** | **E** ile düzeltme, fırçayla küçük bir değişiklik, **Vazgeç** | "Çizim yanlışsa radyolog düzeltir. Kaydedince ölçümler yenilenir, modelin ilk çizimi de saklanır." |
 | **2:30-3:00** | **Model** bölümü | "Modeli kendimiz eğittik ve hiç görmediği 55 hastada ölçtük. Tüm tümörde Dice 0,91, çekirdekte 0,83, kontrast tutan kısımda 0,72. En zayıf yerimiz sonuncusu: 55 hastanın 9'unda 0,5'in altında. Başka hastane verisinde henüz denemedik. Sıradaki işimiz bu." |
 

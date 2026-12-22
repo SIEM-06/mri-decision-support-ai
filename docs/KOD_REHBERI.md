@@ -463,7 +463,7 @@ Uyarı kodları: `affine_mismatch`, `empty`, `constant` (güçlü); `spacing`, `
 - **Kimlik deseni** (`_ID_PATTERN`) yalnızca küçük harf, rakam ve tireye izin verir; `..` ile klasörün dışına çıkılamaz.
 - **İki kilit.** `_analysis_lock`: aynı anda tek 3D hesap (ikisi belleği tüketir). `_file_lock`: `_update`, `case.json`'u kilit içinde yeniden okuyup yazar; analiz sürerken radyoloğun yazdığı etiket kaybolmaz.
 - **İlerleme bellekte durur** (`_live`). Ekranda bir an görünecek bilgi için diske yazmaya gerek yoktur.
-- **Modelin maskesi hiç değişmez.** Düzeltme ayrı dosyadadır (`seg_corrected.nii.gz`). Eski değerlendirmeler de silinmez, `reviews` listesine geçer.
+- **Modelin maskesi hiç değişmez.** Düzeltme ayrı dosyadadır (`seg_corrected-<n>.nii.gz`). Her kayıt yeni bir dosyadır ve hangisinin geçerli olduğu `case.json`'da yazar; kayıt sırasında çökme olsa da maske ile sayılar ayrı düşmez. Eski değerlendirmeler de silinmez, `reviews` listesine geçer.
 - **Eski dosyalar.** Sonradan eklenen alanlar `_DEFAULTS` ile tamamlanır.
 
 **Testler:** `tests/test_backend.py`, `tests/test_followup.py`, `tests/test_workflow.py`, `tests/test_server_safety.py`.
@@ -544,7 +544,7 @@ FastAPI uygulamasını kurar; bütün uçlar `create_app` içindedir. Uçların 
 
 ### 3.12 `__main__.py`: başlatma
 
-`python -m backend [--port 8000] [--no-browser]`. Sunucuyu yalnızca `127.0.0.1`'de başlatır, hazır olunca tarayıcıyı açar. Program zaten çalışıyorsa ikinci kopya açmaz: ikincisi, birincinin süren analizini "çökmeden kalma" sanıp başarısız işaretlerdi. Testi yoktur.
+`python -m backend [--port 8000] [--no-browser]`. Sunucuyu yalnızca `127.0.0.1`'de başlatır, hazır olunca tarayıcıyı açar. Vaka klasörünü işletim sistemi kilidiyle tutar; program zaten çalışıyorsa ikinci kopya açılmaz. Yoksa ikincisi, birincinin süren analizini "çökmeden kalma" sanıp başarısız işaretlerdi. Program çökerse kilit kendiliğinden kalkar.
 
 ### 3.13 `sample.py`, `make_sample.py`, `make_demo.py`
 

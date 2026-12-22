@@ -39,8 +39,8 @@ export function duration(seconds) {
 // Percent change of one region. Same wording as backend/compare.py percent_text.
 export function percentText(v) {
   if (v.percent === null) return v.note === "yeni" ? "yeni" : "—";
-  const pct = Math.round(v.percent);
-  return `${pct === 0 ? "" : pct > 0 ? "+" : "−"}%${Math.abs(pct)}`;
+  const size = number(Math.abs(v.percent), 0);      // rounds halves away from zero, like the PDF
+  return `${size === "0" ? "" : v.percent > 0 ? "+" : "−"}%${size}`;
 }
 
 // "55 hastanın 6'sı", "9'u", "3'ü": the Turkish ending follows how the number is read.
