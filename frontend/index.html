@@ -9,87 +9,131 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <a class="brand" href="#/" aria-label="NeuraScan ana ekran">
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-name">NeuraScan</span>
-      <span class="brand-sub">beyin MR · karar destek</span>
-    </div>
+    </a>
     <div class="topbar-case">
+      <strong id="sample-badge" class="tag" hidden>ÖRNEK</strong>
       <label class="sr-only" for="case-select">Vaka seç</label>
       <select id="case-select" class="select"></select>
       <button id="new-case" class="btn" type="button">Yeni vaka</button>
     </div>
-    <div id="model-chip" class="chip" role="status">Model kontrol ediliyor</div>
+    <button id="model-chip" class="chip" type="button">Model kontrol ediliyor</button>
   </header>
 
   <main>
-    <!-- 1. No case open: upload -->
-    <section id="view-upload" class="view view-center" hidden>
-      <form id="upload-form" class="upload" novalidate>
-        <h1>Yeni vaka</h1>
-        <p class="lead">Aynı hastanın dört sekansını yükle. Dosyalar bu bilgisayardan dışarı çıkmaz.</p>
+    <!-- 1. Start screen: what this is, the sample patient, the upload form, stored cases -->
+    <section id="view-start" class="view start" hidden>
+      <div class="start-inner">
+        <div class="intro">
+          <h1 id="start-title" tabindex="-1">Beyin MR'ında tümör bölgelerini çizer ve ölçer.</h1>
+          <p class="lead">Dört MR sekansını yükle; model sınırları çizsin, hacim ve çapları hesaplasın. Radyolog çizimi kontrol eder, düzeltir ve PDF rapor alır.</p>
+          <div class="actions">
+            <button id="sample-button" class="btn btn-primary btn-large" type="button">Örnek hastayı aç</button>
+            <span class="fine">Hazır analizli iki çekim. Yükleme gerekmez.</span>
+          </div>
+          <p id="sample-error" class="error" role="alert" hidden></p>
+          <ul class="assurances">
+            <li><strong>Veriler bu bilgisayarda kalır.</strong> Program internete bağlanmaz.</li>
+            <li><strong>Tıbbi cihaz değildir.</strong> Tanı koymaz; her çizimi bir radyoloji uzmanı doğrulamalıdır.</li>
+          </ul>
+          <figure class="example">
+            <img src="img/ornek-kesit.webp" width="588" height="740"
+                 alt="Örnek hastanın FLAIR kesiti. Sol hemisferdeki tümörün çevresinde üç renkli sınır çizgisi var.">
+            <figcaption>
+              <ul class="legend">
+                <li><span class="line-key" style="--c:var(--edema)"></span>Ödem</li>
+                <li><span class="line-key" style="--c:var(--enhancing)"></span>Kontrast tutan</li>
+                <li><span class="line-key" style="--c:var(--core)"></span>Nekrotik çekirdek</li>
+              </ul>
+              <dl class="example-numbers">
+                <div><dt>Tüm tümör</dt><dd class="num">29,3 cm³</dd></div>
+                <div><dt>Çap (ödem dahil)</dt><dd class="num">57 × 37 mm</dd></div>
+              </dl>
+              <p class="fine">Örnek hastada modelin kendi çizimi ve ölçümü.</p>
+              <p class="fine">Görüntü: <a href="https://medicaldecathlon.com" target="_blank" rel="noopener noreferrer">Medical Segmentation Decathlon</a> (BRATS_306), <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.tr" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>. Kesit kırpıldı, büyütüldü ve sınırlar eklendi.</p>
+            </figcaption>
+          </figure>
+        </div>
 
-        <div id="dropzone" class="dropzone" tabindex="0" role="button"
-             aria-label="Dört NIfTI dosyasını buraya bırak ya da seçmek için tıkla">
-          <strong>Dört dosyayı birlikte buraya bırak</strong>
-          <span>ya da seçmek için tıkla. Dosya adındaki <code>flair</code>, <code>t1</code>, <code>t1ce</code>, <code>t2</code> ifadesine göre kendiliğinden eşleşir.</span>
+        <form id="upload-form" class="upload" novalidate aria-labelledby="upload-title">
+          <h2 id="upload-title" tabindex="-1">Kendi çekimini yükle</h2>
+          <p id="model-missing" class="notice notice-warn" hidden></p>
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-describedby="dropzone-help">
+            <strong>Dört dosyayı buraya bırak ya da seç</strong>
+            <span id="dropzone-help">Adında <code>flair</code>, <code>t1</code>, <code>t1ce</code>, <code>t2</code> geçen dosyalar kendiliğinden eşleşir.</span>
+          </div>
           <input id="multi-input" type="file" accept=".nii,.gz" multiple hidden>
-        </div>
 
-        <ul class="slots" id="slots"></ul>
+          <ul class="slots" id="slots"></ul>
 
-        <label class="field">
-          <span>Vaka adı <em>(isteğe bağlı)</em></span>
-          <input id="case-name" type="text" maxlength="80" placeholder="Kontrol MR">
-        </label>
-
-        <div class="field-row">
+          <div class="field-row">
+            <label class="field">
+              <span>Hasta etiketi <em>isteğe bağlı</em></span>
+              <input id="upload-patient" type="text" maxlength="80" placeholder="Hasta 0142" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Çalışma tarihi <em>isteğe bağlı</em></span>
+              <input id="upload-date" type="date">
+            </label>
+          </div>
           <label class="field">
-            <span>Hasta etiketi <em>(isteğe bağlı)</em></span>
-            <input id="upload-patient" type="text" maxlength="80" placeholder="Hasta 0142">
+            <span>Vaka adı <em>isteğe bağlı</em></span>
+            <input id="case-name" type="text" maxlength="80" placeholder="Kontrol MR" autocomplete="off">
           </label>
-          <label class="field">
-            <span>Çalışma tarihi <em>(isteğe bağlı)</em></span>
-            <input id="upload-date" type="date">
-          </label>
-        </div>
-        <p class="fine">Aynı hasta etiketi ve tarih girilirse vakalar sonradan karşılaştırılabilir. Hasta adı yerine bir kod kullan.</p>
+          <p class="fine">Hasta adı yerine bir kod yaz. Aynı etiketli ve tarihli çekimler zaman içinde karşılaştırılabilir.</p>
 
-        <p id="upload-error" class="error" role="alert" hidden></p>
+          <p id="upload-error" class="error" role="alert" hidden></p>
+          <div class="actions">
+            <button id="upload-button" class="btn" type="submit">Analiz et</button>
+            <button id="demo-button" class="link-button" type="button" hidden>Sahte veri vakasını aç</button>
+          </div>
+          <p class="fine">Çekimler BraTS biçiminde hazırlanmış olmalı: birbirine hizalı, kafatası çıkarılmış, <code>.nii</code> ya da <code>.nii.gz</code>. DICOM desteklenmez.</p>
+        </form>
 
-        <div class="actions">
-          <button class="btn btn-primary" type="submit">Analiz et</button>
-          <button id="demo-button" class="btn" type="button" hidden>Örnek vakayı aç</button>
-        </div>
-
-        <p class="fine">Girdi BraTS biçiminde hazırlanmış olmalı: birbirine hizalanmış, kafatası çıkarılmış, .nii ya da .nii.gz. Ham DICOM desteklenmiyor.</p>
-      </form>
+        <section class="recent" aria-labelledby="recent-title">
+          <h2 id="recent-title">Kayıtlı vakalar</h2>
+          <p id="recent-empty" class="fine" hidden>Henüz vaka yok. Örnek hastayı açabilir ya da kendi çekimini yükleyebilirsin.</p>
+          <ul id="recent-list" class="recent-list"></ul>
+          <button id="recent-all" class="link-button" type="button" hidden></button>
+        </section>
+      </div>
     </section>
 
     <!-- 2. Analysis running -->
     <section id="view-progress" class="view view-center" hidden>
       <div class="status-card">
-        <div class="scanline" aria-hidden="true"></div>
-        <h1 id="progress-title">Model çalışıyor</h1>
-        <p class="lead"><span id="progress-name"></span> · <span id="progress-time" class="num">0 sn</span></p>
-        <p class="fine">Ekran kartı yoksa tam boyutlu bir çekimde birkaç dakika sürebilir. Sayfayı kapatsan da analiz sürer.</p>
+        <h1 id="progress-title" tabindex="-1">Analiz sürüyor</h1>
+        <p id="progress-name" class="lead"></p>
+        <ol id="progress-steps" class="steps"></ol>
+        <p class="fine"><span id="progress-since"></span> <span id="progress-time" class="num"></span></p>
+        <p id="progress-offline" class="notice notice-warn" role="status" hidden>Sunucuya ulaşılamıyor. Bağlantı gelince ekran kendiliğinden devam eder.</p>
+        <p class="fine">Ekran kartı yoksa birkaç dakika sürebilir. Sayfayı kapatsan da analiz sürer.</p>
+        <p id="progress-live" class="sr-only" role="status"></p>
       </div>
     </section>
 
-    <!-- 3. Analysis failed -->
+    <!-- 3. Analysis failed, or the stored record is damaged -->
     <section id="view-failed" class="view view-center" hidden>
       <div class="status-card">
-        <h1>Analiz tamamlanamadı</h1>
+        <h1 id="failed-title" tabindex="-1">Analiz tamamlanamadı</h1>
+        <p id="failed-name" class="lead"></p>
         <p id="failed-message" class="error"></p>
         <div class="actions">
-          <button class="btn btn-primary" type="button" data-action="new-case">Yeni vaka yükle</button>
-          <button class="btn btn-quiet" type="button" data-action="delete-case">Bu vakayı sil</button>
+          <button id="retry-button" class="btn btn-primary" type="button">Yeniden dene</button>
+          <button class="btn" type="button" data-action="new-case">Yeni vaka yükle</button>
+          <button class="btn btn-quiet" type="button" data-action="delete-case">Vakayı sil</button>
         </div>
+        <p id="retry-error" class="error" role="alert" hidden></p>
+        <p id="failed-hint" class="fine">Yüklenen dosyalar duruyor; yeniden denemek için tekrar yüklemen gerekmez.</p>
       </div>
     </section>
 
     <!-- 4. Case open -->
     <section id="view-case" class="view workspace" hidden>
+      <h1 id="case-title" class="sr-only" tabindex="-1"></h1>
       <div class="viewer">
         <div class="viewer-bar">
           <div class="segmented" id="sequence-control" role="group" aria-label="Sekans">
@@ -119,94 +163,132 @@
         </div>
       </div>
 
-      <aside class="panel">
+      <aside class="panel" aria-label="Bulgular ve değerlendirme">
         <div id="demo-banner" class="banner banner-danger" hidden>
           <strong>Demo model.</strong> Sahte veriyle eğitildi; bu ekrandaki hiçbir sonucun tıbbi anlamı yok.
         </div>
 
-        <section id="warnings" class="block block-warn" hidden>
-          <h2>Girdi uyarıları</h2>
-          <ul id="warning-list" class="warning-list"></ul>
-          <p class="fine">Analiz yine de yapıldı. Uyarılar girdinin modelin eğitildiği BraTS biçiminden farkını gösterir.</p>
+        <div id="sample-note" class="banner banner-sample" hidden>
+          <p><strong class="tag">ÖRNEK</strong> <span id="sample-note-first"></span></p>
+          <details id="sample-note-more"><summary>Kaynak ve sınırlar</summary><p id="sample-note-rest"></p></details>
+        </div>
+
+        <section id="warnings" class="block-warn" aria-label="Girdi uyarıları" hidden>
+          <ul id="strong-warnings" class="strong-warnings"></ul>
+          <details id="warning-details">
+            <summary id="warning-summary"></summary>
+            <ul id="warning-list" class="warning-list"></ul>
+          </details>
         </section>
 
         <section class="block">
-          <h2>Bulgu özeti</h2>
+          <h2>Bulgular</h2>
           <p id="summary" class="summary"></p>
+          <p id="no-tumor-note" class="fine" hidden>Bu, sağlıklı demek değildir: model yalnızca glioma örnekleriyle eğitildi.</p>
         </section>
 
         <section class="block">
-          <h2>Ölçümler</h2>
-          <div class="volumes">
-            <div class="volume"><span class="label">Tüm tümör</span><span class="value num" id="vol-wt">–</span><span class="unit">cm³</span></div>
+          <h2>Ölçümler <span id="measure-source" class="source"></span></h2>
+          <div id="volumes" class="volumes">
+            <div class="volume"><span class="label">Tüm tümör</span><span class="value num" id="vol-wt">–</span><span class="unit">cm³ · ödem dahil</span></div>
             <div class="volume"><span class="label">Çekirdek</span><span class="value num" id="vol-tc">–</span><span class="unit">cm³</span></div>
             <div class="volume"><span class="label">Kontrast tutan</span><span class="value num" id="vol-et">–</span><span class="unit">cm³</span></div>
           </div>
-          <div id="composition" class="composition" role="img" aria-label="Tümör bileşimi"></div>
-          <dl class="facts">
-            <div><dt>Aksiyel çap</dt><dd id="fact-diameter" class="num">–</dd></div>
-            <div><dt>Taraf <em>yaklaşık</em></dt><dd id="fact-side">–</dd></div>
-            <div><dt>Orta hat <em>yaklaşık</em></dt><dd id="fact-midline">–</dd></div>
-          </dl>
+          <div id="corrected" class="corrected" hidden>
+            <table class="table">
+              <thead><tr><th scope="col">cm³</th><th scope="col">Model</th><th scope="col">Düzeltilmiş</th><th scope="col">Dice</th></tr></thead>
+              <tbody id="corrected-rows"></tbody>
+            </table>
+            <p id="corrected-note" class="fine"></p>
+          </div>
+          <div id="composition" class="composition" role="img"></div>
+          <dl id="facts" class="facts"></dl>
+          <p id="fact-note" class="fine" hidden></p>
+
+          <div id="foci" class="foci" hidden>
+            <h3 id="foci-title">Odaklar</h3>
+            <ol id="foci-list"></ol>
+          </div>
+          <p id="specks" class="fine" hidden></p>
         </section>
 
         <section class="block">
-          <h2>Önceki çalışmayla karşılaştır</h2>
+          <h2 id="review-title" tabindex="-1">Radyolog değerlendirmesi</h2>
+          <p id="review-outdated" class="notice notice-warn" hidden></p>
+          <div class="segmented wide" id="verdict-control" role="group" aria-label="Çizim değerlendirmesi">
+            <button type="button" data-verdict="ok">Uygun</button>
+            <button type="button" data-verdict="partial">Kısmen</button>
+            <button type="button" data-verdict="wrong">Hatalı</button>
+          </div>
+          <div class="note-row">
+            <label class="sr-only" for="review-note">Not</label>
+            <textarea id="review-note" rows="2" maxlength="2000" placeholder="Not: örneğin arka sınır fazla geniş"></textarea>
+            <button id="save-review" class="btn" type="button">Kaydet</button>
+          </div>
+          <p id="review-status" class="fine" role="status"></p>
+          <details id="review-history" hidden>
+            <summary id="review-history-title"></summary>
+            <ol id="review-history-list" class="history"></ol>
+          </details>
+        </section>
+
+        <section class="block">
+          <h2>Takip</h2>
           <div class="compare-pick">
-            <label class="sr-only" for="compare-select">Karşılaştırılacak vaka</label>
+            <label class="sr-only" for="compare-select">Karşılaştırılacak çalışma</label>
             <select id="compare-select" class="select"></select>
             <button id="compare-button" class="btn" type="button">Karşılaştır</button>
           </div>
+          <p id="compare-status" class="fine" role="status"></p>
           <div id="compare-result" hidden>
-            <p id="compare-heading" class="fine compare-heading"></p>
-            <table class="compare-table">
-              <thead><tr><th scope="col">Bölge</th><th scope="col">Önceki</th><th scope="col">Sonraki</th><th scope="col">Değişim</th><th scope="col">%</th></tr></thead>
+            <p id="compare-heading" class="compare-heading"></p>
+            <table class="table">
+              <thead><tr><th scope="col">cm³</th><th scope="col">Önceki</th><th scope="col">Sonraki</th><th scope="col">Fark</th><th scope="col">%</th></tr></thead>
               <tbody id="compare-rows"></tbody>
             </table>
-            <p id="compare-sentence" class="compare-sentence"></p>
+            <ul id="compare-cautions" class="cautions" hidden></ul>
             <p id="compare-note" class="fine"></p>
             <div class="actions">
+              <button id="side-by-side-button" class="btn" type="button" hidden>Yan yana aç</button>
               <label class="check"><input id="compare-in-report" type="checkbox" checked> Rapora ekle</label>
               <button id="compare-close" class="link-button" type="button">Kapat</button>
             </div>
           </div>
-          <p id="compare-status" class="fine" role="status"></p>
+          <div id="timeline" class="timeline" hidden>
+            <h3>Zaman çizelgesi</h3>
+            <div id="timeline-chart"></div>
+            <ul id="timeline-legend" class="legend"></ul>
+            <p id="timeline-note" class="fine"></p>
+            <details>
+              <summary>Tablo olarak göster</summary>
+              <div class="table-scroll"><table class="table" id="timeline-table"></table></div>
+            </details>
+          </div>
         </section>
 
         <section class="block">
           <h2>Katmanlar</h2>
           <div class="layers" id="layers">
-            <label><input type="checkbox" data-label="2" checked><span class="swatch" style="--c:#EF9F27"></span>Ödem</label>
-            <label><input type="checkbox" data-label="1" checked><span class="swatch" style="--c:#378ADD"></span>Nekrotik çekirdek</label>
-            <label><input type="checkbox" data-label="4" checked><span class="swatch" style="--c:#E24B4A"></span>Kontrast tutan</label>
+            <label><input type="checkbox" data-label="2" checked><span class="swatch" style="--c:var(--edema)"></span>Ödem</label>
+            <label><input type="checkbox" data-label="1" checked><span class="swatch" style="--c:var(--core)"></span>Nekrotik çekirdek</label>
+            <label><input type="checkbox" data-label="4" checked><span class="swatch" style="--c:var(--enhancing)"></span>Kontrast tutan</label>
           </div>
           <p id="mask-off-note" class="fine" hidden>Maske gizli. Göstermek için <kbd>M</kbd>.</p>
           <label class="slider">
             <span>Maske opaklığı</span>
             <input id="opacity" type="range" min="0" max="100" step="5" value="55">
-            <span id="opacity-value" class="num">55%</span>
+            <span id="opacity-value" class="num">%55</span>
           </label>
         </section>
 
         <section class="block">
-          <h2>Model</h2>
-          <p id="model-line" class="model-line"></p>
-          <p class="fine">Yalnızca glioma vakalarıyla eğitildi. Başka patolojileri tanımaz; "tümör yok" çıktısı sağlıklı demek değildir.</p>
+          <h2>Model kararsızlığı</h2>
+          <div id="stability"></div>
         </section>
 
-        <section class="block">
-          <h2>Radyolog değerlendirmesi</h2>
-          <div class="segmented wide" id="verdict-control" role="group" aria-label="Segmentasyon değerlendirmesi">
-            <button type="button" data-verdict="ok">Uygun</button>
-            <button type="button" data-verdict="partial">Kısmen</button>
-            <button type="button" data-verdict="wrong">Hatalı</button>
-          </div>
-          <label class="sr-only" for="review-note">Not</label>
-          <textarea id="review-note" rows="3" maxlength="2000" placeholder="Posterior sınır fazla geniş çizilmiş"></textarea>
-          <div class="actions">
-            <button id="save-review" class="btn" type="button">Değerlendirmeyi kaydet</button>
-            <span id="review-status" class="fine" role="status"></span>
-          </div>
+        <section class="block" id="model-block">
+          <h2 id="model-title" tabindex="-1">Model</h2>
+          <div id="model-body"></div>
         </section>
 
         <section class="block">
@@ -214,7 +296,7 @@
           <div class="field-row">
             <label class="field">
               <span>Hasta etiketi</span>
-              <input id="case-patient" type="text" maxlength="80" placeholder="yok">
+              <input id="case-patient" type="text" maxlength="80" placeholder="yok" autocomplete="off">
             </label>
             <label class="field">
               <span>Çalışma tarihi</span>
@@ -225,24 +307,43 @@
             <button id="save-meta" class="btn" type="button">Bilgiyi kaydet</button>
             <span id="meta-status" class="fine" role="status"></span>
           </div>
+          <dl id="provenance" class="facts facts-small"></dl>
+          <button id="delete-button" class="btn btn-quiet" type="button" data-action="delete-case">Vakayı sil</button>
         </section>
 
-        <section class="block block-last">
-          <button id="report-button" class="btn btn-primary btn-block" type="button">PDF rapor oluştur</button>
-          <p class="fine">Tıbbi cihaz değildir. Tüm bulgular bir radyoloji uzmanı tarafından doğrulanmalıdır.</p>
-          <div class="danger-zone">
-            <button id="delete-button" class="btn btn-quiet" type="button" data-action="delete-case">Vakayı sil</button>
+        <footer class="panel-foot">
+          <p id="report-status" class="notice notice-warn" role="status" hidden></p>
+          <div class="actions">
+            <button id="report-button" class="btn btn-primary" type="button">PDF rapor oluştur</button>
+            <a id="export-link" class="btn" download>JSON indir</a>
           </div>
-        </section>
+          <div class="foot-line">
+            <button id="review-link" class="link-button" type="button"></button>
+            <span id="report-plan" class="fine"></span>
+          </div>
+          <p class="fine">Tıbbi cihaz değildir; bulguları bir uzman doğrulamalıdır.</p>
+        </footer>
       </aside>
     </section>
   </main>
+
+  <!-- Unsaved work: asked before leaving a case, or before a report that would miss something. -->
+  <dialog id="ask-dialog" class="dialog" aria-labelledby="ask-title" aria-describedby="ask-text">
+    <form method="dialog">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <div class="actions">
+        <button id="ask-cancel" class="btn btn-primary" value="cancel" autofocus></button>
+        <button id="ask-ok" class="btn" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Delete confirmation: deleting removes the scans, the mask and the review for good. -->
   <dialog id="delete-dialog" class="dialog" aria-labelledby="delete-title">
     <form method="dialog">
       <h2 id="delete-title">Vaka silinsin mi?</h2>
-      <p><strong id="delete-name"></strong> kalıcı olarak silinecek: dört sekans, maske, ölçümler ve değerlendirme. Geri alınamaz.</p>
+      <p><strong id="delete-name"></strong> kalıcı olarak silinecek: çekimler, maske, ölçümler ve değerlendirme. Geri alınamaz.</p>
       <p id="delete-error" class="error" role="alert" hidden></p>
       <div class="actions">
         <button class="btn" value="cancel" autofocus>Vazgeç</button>
@@ -251,24 +352,41 @@
     </form>
   </dialog>
 
-  <dialog id="shortcut-help" class="dialog" aria-labelledby="shortcut-title">
+  <dialog id="shortcut-help" class="dialog dialog-wide" aria-labelledby="shortcut-title">
     <form method="dialog">
       <h2 id="shortcut-title">Klavye kısayolları</h2>
-      <table class="keys">
-        <tbody>
-          <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>FLAIR · T1 · T1ce · T2</td></tr>
-          <tr><td><kbd>A</kbd> <kbd>C</kbd> <kbd>S</kbd></td><td>Aksiyel · Koronal · Sagital tek görünüm (tekrar basınca üçlü)</td></tr>
-          <tr><td><kbd>M</kbd></td><td>Maskeyi gizle / göster</td></tr>
-          <tr><td><kbd>G</kbd></td><td>Tümörün en büyük kesitine git</td></tr>
-          <tr><td><kbd>?</kbd></td><td>Bu yardımı aç / kapat</td></tr>
-          <tr><td><kbd>Esc</kbd></td><td>Kapat</td></tr>
-        </tbody>
-      </table>
-      <p class="fine">Bir metin kutusuna yazarken kısayollar çalışmaz.</p>
+      <div class="key-groups">
+        <table class="keys">
+          <caption>Görüntü</caption>
+          <tbody>
+            <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>FLAIR, T1, T1ce, T2</td></tr>
+            <tr><td><kbd>A</kbd> <kbd>C</kbd> <kbd>S</kbd></td><td>Aksiyel, koronal, sagital. Yeniden basınca üçlü</td></tr>
+            <tr><td><kbd>D</kbd></td><td>3B görünüm</td></tr>
+            <tr><td><kbd>G</kbd></td><td>Tümörün en büyük kesiti</td></tr>
+            <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Sonraki, önceki kesit</td></tr>
+            <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>On kesit ileri, geri</td></tr>
+            <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>İlk, son kesit</td></tr>
+          </tbody>
+        </table>
+        <table class="keys">
+          <caption>Maske ve araçlar</caption>
+          <tbody>
+            <tr><td><kbd>M</kbd></td><td>Maskeyi gizle, göster</td></tr>
+            <tr><td><kbd>O</kbd></td><td>Maske biçimi: çizgi, dolgu, kapalı</td></tr>
+            <tr><td><kbd>L</kbd></td><td>Cetvel</td></tr>
+            <tr><td><kbd>E</kbd></td><td>Maskeyi düzelt</td></tr>
+            <tr><td><kbd>Ctrl</kbd> <kbd>Z</kbd></td><td>Düzeltmede son çizgiyi geri al</td></tr>
+            <tr><td><kbd>?</kbd></td><td>Bu listeyi aç, kapat</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Açık aracı ya da pencereyi kapat</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fine">Kesit tuşları için önce görüntüye tıkla. Metin kutusuna yazarken kısayollar çalışmaz.</p>
       <div class="actions"><button class="btn" value="close">Kapat</button></div>
     </form>
   </dialog>
 
+  <div id="tooltip" class="tooltip" role="presentation" hidden></div>
   <script type="module" src="app.js"></script>
 </body>
 </html>
