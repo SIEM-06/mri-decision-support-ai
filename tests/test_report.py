@@ -126,7 +126,7 @@ def test_full_case_states_source_limits_and_fingerprints(tmp_path, printed):
     for expected in ("ÖRNEK VERİ", "Düzeltilmiş özet.", "RADYOLOG DÜZELTMESİ", "sürüm 2, 21.12.2026 23:05",
                      "RANO değerlendirmesi değildir", "kısa çap <10 mm", "3 küçük parça", "Ayrı odaklar",
                      "Model kararsızlığı", "0,91 [0,90–0,92]", "6/55", "3/55", "bu hastanın güveni değildir",
-                     "yalnızca glioma", "Sınırlar radyolog düzeltmesidir.", "Düzeltmeden önce yapıldı", "İmza",
+                     "yalnızca glioma", "Sınırlar radyolog düzeltmesidir.", "düzeltmeden önce yapıldı", "İmza",
                      "#ababababab", "FLAIR #cdcdcd", "FLAIR + çizim", "T1ce + çizim"):
         assert expected in text, expected
     pages = max(page for page, _, _ in printed)
@@ -231,3 +231,55 @@ def test_comparison_survives_a_missing_previous_folder(tmp_path):
     earlier, later = _old_case("silinmis", study_date="2026-01-10"), _old_case("sonra")
     _write_study(tmp_path / "sonra")
     assert pdf_report.build_report(later, tmp_path / "sonra", comparison=compare_cases(earlier, later))
+
+
+# ---- wording that must not mislead ------------------------------------------------------------
+@pytest.mark.parametrize("reviewed, current, remark", [
+    (0, None, None), (2, 2, None),
+    (None, None, None),                                     # saved before revisions were counted
+    (0, 2, "modelin ilk çizimi içindir"),
+    (1, 2, "sürüm 1"),                                      # corrected again after the review
+    (2, None, "sürüm 2"),                                   # the reviewed correction was undone
+])
+def test_a_review_of_another_mask_is_not_shown_as_current(tmp_path, printed, reviewed, current, remark):
+    folder = tmp_path / "vaka-1"
+    _write_study(folder)
+    _write_study(folder, mask="seg_corrected")
+    review = {"verdict": "ok", "note": "", "saved_at": "2026-12-21T23:30:00"}       # after every correction
+    if reviewed is not None:
+        review["correction_revision"] = reviewed
+    correction = current and {"saved_at": "2026-12-21T23:05:00", "revision": current, "summary": "Özet.",
+                              "analysis": _analysis(10.0), "changed_cm3": 2.3}
+    pdf_report.build_report(_old_case(review=review, correction=correction), folder)
+    text = _all_text(printed)
+    if remark:
+        assert "Önceki çizim: Uygun" in text and remark in text
+    else:
+        assert "Çizim: Uygun" in text and "Önceki çizim" not in text
+
+
+def test_both_patient_labels_are_printed_in_the_comparison(tmp_path, printed):
+    earlier = _old_case("once", study_date="2026-01-10", patient="Hasta 8")
+    _write_study(tmp_path / "sonra")
+    for other, expected in ((earlier, "Hasta etiketi: önceki Hasta 8, sonraki Hasta 7"),
+                            (earlier | {"patient": None}, "Hasta etiketi: önceki belirtilmedi, sonraki Hasta 7")):
+        printed.clear()
+        later = _old_case("sonra")
+        pdf_report.build_report(later, tmp_path / "sonra", comparison=compare_cases(other, later))
+        text = _all_text(printed)
+        assert expected in text and "aynı hasta" in text
+
+
+def test_unsaved_code_changes_are_visible_in_the_provenance_line():
+    commit = "0e54ccd" + "1" * 33
+    def line(value):
+        return pdf_report.provenance_line({"provenance": {"git_commit": value}})
+    assert "kod 0e54ccd (değiştirilmiş)" in line(commit + "-dirty")
+    assert line(commit).endswith("kod 0e54ccd")
+
+
+def test_an_unchanged_diameter_has_a_unit(tmp_path, printed):
+    earlier, later = _old_case("once", study_date="2026-01-10"), _old_case("sonra")
+    _write_study(tmp_path / "sonra")
+    pdf_report.build_report(later, tmp_path / "sonra", comparison=compare_cases(earlier, later))
+    assert "0 / 0 mm" in [text for _, _, text in printed]

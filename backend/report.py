@@ -31,6 +31,7 @@ from scipy import ndimage
 from backend.compare import REGION_TEXT, percent_text, signed
 from backend.effective import effective_analysis, effective_summary, measurement_source
 from src.brats.data import brats_labels_to_regions
+from src.brats.numbers import tr_number, tr_volume
 
 FONTS = Path(__file__).parent / "assets" / "fonts"
 FONT_FILES = {"": FONTS / "DejaVuSans.ttf", "B": FONTS / "DejaVuSans-Bold.ttf"}
@@ -106,12 +107,11 @@ def _is_number(value) -> bool:
 
 def _num(value: float | None, digits: int = 1) -> str:
     """Turkish decimal comma; "–" when there is no value, never a made-up 0."""
-    return f"{value:.{digits}f}".replace(".", ",") if _is_number(value) else "–"
+    return tr_number(value, digits) if _is_number(value) else "–"
 
 
 def _volume(value: float | None) -> str:
-    """Volume in cm³. A tiny but real volume must not read as zero."""
-    return "<0,1" if _is_number(value) and 0 < value < 0.05 else _num(value)
+    return tr_volume(value) if _is_number(value) else "–"
 
 
 def _date_tr(iso: str | None) -> str:
@@ -319,7 +319,9 @@ def provenance_line(case: dict) -> str:
     if provenance.get("app_version"):
         parts.append(f"sürüm {provenance['app_version']}")
     if provenance.get("git_commit"):
-        parts.append(f"kod {provenance['git_commit'][:7]}")
+        commit, _, changed = provenance["git_commit"].partition("-")
+        # "-dirty": files differed from that commit, so the commit alone does not describe the code that ran.
+        parts.append(f"kod {commit[:7]}" + (" (değiştirilmiş)" if changed else ""))
     hashes = provenance.get("input_sha256") or {}
     if hashes:
         parts.append("girdi " + " ".join(f"{SEQUENCE_NAMES.get(m, m)} #{h[:6]}" for m, h in hashes.items() if h))
@@ -765,6 +767,8 @@ def _comparison_table(comparison: dict) -> Block:
         interval = f", aralık {comparison['days']} gün" if comparison.get("days") is not None else ""
         pdf.paragraph(f"Önceki: {earlier['name']} ({_date_tr(earlier.get('study_date'))})  →  "
                       f"Sonraki: {later['name']} ({_date_tr(later.get('study_date'))}){interval}", 9)
+        pdf.paragraph(f"Hasta etiketi: önceki {earlier.get('patient') or 'belirtilmedi'}, "
+                      f"sonraki {later.get('patient') or 'belirtilmedi'}", 9)
         pdf.ln(0.8)
         rows = []
         for region in ("WT", "TC", "ET"):
@@ -776,7 +780,7 @@ def _comparison_table(comparison: dict) -> Block:
             change = d.get("change")
             rows.append(["En geniş aksiyel çap, ödem dahil (mm)",
                          *(_size(d[k]).removesuffix(" mm") if d.get(k) else "–" for k in ("before", "after")),
-                         f"{signed(change['long'], 0)} / {signed(change['short'], 0)}" if change else "–", ""])
+                         f"{signed(change['long'], 0)} / {signed(change['short'], 0)} mm" if change else "–", ""])
         pdf.table(["", "Önceki", "Sonraki", "Değişim", "Yüzde"], rows, [70, 28, 28, 28, 28], bold_column=3)
         pdf.paragraph(comparison["sentence"], 9)
         sources = {"corrected": "radyolog düzeltmesi", "model": "model çizimi"}
@@ -851,10 +855,15 @@ def _review(case: dict, scratch: _Report) -> list[Block]:
     if review.get("note"):
         scratch.style(9)
         lines = scratch.multi_cell(WIDTH, 4.5, f"Not: {review['note']}", align="L", dry_run=True, output="LINES")
+    # 0 = the model's own mask, n = correction n. The numbers decide, not the times: a correction that was undone
+    # leaves no time behind. Reviews without the number are older than the first correction.
+    judged, current = review.get("correction_revision", 0), (case.get("correction") or {}).get("revision", 0)
+    outdated = bool(review) and judged != current
     remarks = []
-    corrected_at = (case.get("correction") or {}).get("saved_at")
-    if review.get("saved_at") and corrected_at and review["saved_at"] < corrected_at:
-        remarks.append("Düzeltmeden önce yapıldı; modelin ilk çizimi içindir.")
+    if outdated:
+        remarks.append("Şu anki çizim için değildir: "
+                       + (f"değiştirilen ya da geri alınan düzeltme (sürüm {judged}) içindir." if judged
+                          else "düzeltmeden önce yapıldı, modelin ilk çizimi içindir."))
     if review and case.get("reviews"):
         remarks.append(f"Kayıtta {len(case['reviews'])} eski değerlendirme daha var.")
 
@@ -871,9 +880,9 @@ def _review(case: dict, scratch: _Report) -> list[Block]:
         pdf.heading("Radyolog değerlendirmesi")
         when = f"  ({_time_tr(review.get('saved_at'))})" if review else ""
         pdf.style(9, INK, bold=bool(review))
-        text = f"Çizim: {status}{when}" if review else status
+        text = f"{'Önceki çizim' if outdated else 'Çizim'}: {status}{when}" if review else status
         pdf.cell(pdf.get_string_width(text) + 3, 4.8, text)
-        pdf.style(7.8, SOFT)
+        pdf.style(7.8, AMBER if outdated else SOFT)
         pdf.multi_cell(210 - MARGIN - pdf.get_x(), 4.8, " ".join(remarks), align="L",
                        new_x="LMARGIN", new_y="NEXT")
         pieces(first)(pdf)

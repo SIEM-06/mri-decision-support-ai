@@ -5,12 +5,13 @@ import pytest
 from backend.compare import compare_cases
 
 
-def _case(case_id, wt=20.0, tc=10.0, et=5.0, side="left", sha=None, name="best_model.pt", corrected=None, lesions=1):
+def _case(case_id, wt=20.0, tc=10.0, et=5.0, side="left", sha=None, name="best_model.pt", corrected=None, lesions=1,
+          patient="Hasta 7"):
     def analysis(volumes, side):
         return {"has_tumor": True, "volumes_cm3": volumes, "side": side,
                 "diameters_mm": {"long": 30.0, "short": 20.0}, "lesions": [{}] * lesions}
 
-    case = {"id": case_id, "name": case_id, "status": "done", "study_date": None, "patient": None,
+    case = {"id": case_id, "name": case_id, "status": "done", "study_date": None, "patient": patient,
             "model": {"name": name}, "analysis": analysis({"WT": wt, "TC": tc, "ET": et}, side)}
     if sha:
         case["provenance"] = {"model_sha256": sha}
@@ -88,3 +89,33 @@ def test_no_diameter_difference_between_an_old_and_a_new_way_of_measuring():
     result = compare_cases(old, _case("b", 40.0, 20.0, 10.0))
     assert result["diameters_mm"]["before"] and result["diameters_mm"]["change"] is None
     assert "çap" not in result["sentence"]
+
+
+@pytest.mark.parametrize("a, b, code", [
+    ("Hasta 7", "Hasta 7", None),
+    ("Hasta 7", "Hasta 8", "patient_differs"),
+    ("Hasta 7", None, "patient_unknown"),
+    (None, "Hasta 7", "patient_unknown"),
+    (None, None, "patient_unknown"),
+])
+def test_two_different_or_unnamed_patients_are_pointed_out(a, b, code):
+    result = compare_cases(_case("a", patient=a), _case("b", 40.0, 20.0, 10.0, patient=b))
+    assert _codes(result) == ([code] if code else [])
+    if code:
+        assert "aynı hasta" in result["cautions"][0]["message"]
+
+
+def test_the_patient_caution_comes_first_and_does_not_depend_on_who_drew_the_mask():
+    hand = {"WT": 20.0, "TC": 10.0, "ET": 5.0}
+    result = compare_cases(_case("a", corrected=hand, side="left"),
+                           _case("b", corrected=hand, side="right", patient="Hasta 8"))
+    assert _codes(result) == ["patient_differs", "side_changed"]
+
+
+@pytest.mark.parametrize("before, after, expected", [
+    ("left", "right", "önceki çalışmada sol, sonrakinde sağ tarafta"),
+    ("right", "left", "önceki çalışmada sağ, sonrakinde sol tarafta"),
+])
+def test_the_side_caution_names_the_right_sides(before, after, expected):
+    result = compare_cases(_case("a", side=before), _case("b", 40.0, 20.0, 10.0, side=after))
+    assert expected in result["cautions"][0]["message"]

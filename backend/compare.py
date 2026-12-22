@@ -19,6 +19,7 @@ from datetime import date
 
 from backend.effective import effective_analysis, measurement_source
 from src.brats.data import REGIONS
+from src.brats.numbers import tr_number, tr_volume
 
 NOT_REGISTERED_NOTE = (
     "İki çekim birbirine hizalanmadı (registrasyon yok). Yalnızca her çekimde ayrı ayrı yapılan "
@@ -41,14 +42,10 @@ class CompareError(ValueError):
     """The two cases cannot be compared; the message is shown to the user."""
 
 
-def _tr(value: float, digits: int = 1) -> str:
-    return f"{value:.{digits}f}".replace(".", ",")
-
-
 def signed(value: float, digits: int = 1) -> str:
     """+1,2 / −1,2 with a real minus sign (easier to read than a hyphen)."""
-    text = _tr(abs(value), digits)
-    if round(value, digits) == 0:
+    text = tr_number(abs(value), digits)
+    if not text.strip("0,"):        # rounds to zero: no sign
         return text
     return ("+" if value > 0 else "−") + text
 
@@ -57,9 +54,9 @@ def percent_text(region: dict) -> str:
     """"−%20", "+%5", "yeni", or "—" (zero in both)."""
     if region["percent"] is None:
         return "yeni" if region["note"] == "yeni" else "—"
-    pct = round(region["percent"])
-    sign = "" if pct == 0 else ("+" if pct > 0 else "−")
-    return f"{sign}%{abs(pct)}"
+    text = tr_number(abs(region["percent"]), 0)
+    sign = "" if text == "0" else ("+" if region["percent"] > 0 else "−")
+    return f"{sign}%{text}"
 
 
 def _volume_change(before: float, after: float) -> dict:
@@ -126,6 +123,13 @@ def _cautions(earlier: dict, later: dict, volumes: dict, same_model: bool | None
     def add(code: str, message: str) -> None:
         cautions.append({"code": code, "message": message})
 
+    # Nothing stops the user from picking two different people. The screen shows the same two texts.
+    patients = earlier.get("patient"), later.get("patient")
+    if not all(patients):
+        add("patient_unknown", "Hasta etiketi eksik. Çekimlerin aynı hastaya ait olduğunu kontrol et.")
+    elif patients[0] != patients[1]:
+        add("patient_differs", "Hasta etiketleri farklı. Çekimler aynı hastaya ait olmayabilir.")
+
     before, after = (effective_analysis(c).get("side") for c in (earlier, later))
     if before and after and before != after:
         add("side_changed",
@@ -144,8 +148,8 @@ def _cautions(earlier: dict, later: dict, volumes: dict, same_model: bool | None
         small = [REGION_TEXT[r] for r in ("WT", "TC", "ET") if _is_small(r, volumes[r])]
         if small:
             add("small_change",
-                f"Küçük fark: {', '.join(small)} (sınır: tüm tümörde %{SMALL_CHANGE_PERCENT['WT']:.0f}, "
-                f"diğer bölgelerde %{SMALL_CHANGE_PERCENT['ET']:.0f} ya da {_tr(SMALL_CHANGE_CM3)} cm³). "
+                f"Küçük fark: {', '.join(small)} (sınır: tüm tümörde %{tr_number(SMALL_CHANGE_PERCENT['WT'], 0)}, "
+                f"diğer bölgelerde %{tr_number(SMALL_CHANGE_PERCENT['ET'], 0)} ya da {tr_number(SMALL_CHANGE_CM3)} cm³). "
                 "Model aynı çekimin ayna görüntüsünde bile bu kadar farklı ölçebiliyor; değişim gerçek olmayabilir. "
                 "Bu sınırlar klinik bir eşik değildir.")
     return cautions
@@ -194,7 +198,7 @@ def order_pair(current: dict, other: dict) -> tuple[dict, dict]:
 def _region_phrase(label: str, region: dict) -> str:
     if region["note"] == "yok":
         return f"{label} iki çalışmada da işaretlenmedi"
-    return f"{label} {_tr(region['before'])} → {_tr(region['after'])} cm³ ({percent_text(region)})"
+    return f"{label} {tr_volume(region['before'])} → {tr_volume(region['after'])} cm³ ({percent_text(region)})"
 
 
 def compare_sentence(result: dict) -> str:
@@ -210,6 +214,6 @@ def compare_sentence(result: dict) -> str:
 
     d = result["diameters_mm"]
     if d["change"]:
-        sentence += (f" En geniş aksiyel çap {_tr(d['before']['long'], 0)} × {_tr(d['before']['short'], 0)} → "
-                     f"{_tr(d['after']['long'], 0)} × {_tr(d['after']['short'], 0)} mm.")
+        sentence += (f" En geniş aksiyel çap {tr_number(d['before']['long'], 0)} × {tr_number(d['before']['short'], 0)} → "
+                     f"{tr_number(d['after']['long'], 0)} × {tr_number(d['after']['short'], 0)} mm.")
     return sentence

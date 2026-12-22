@@ -290,3 +290,13 @@ def test_summary_still_works_for_analyses_saved_before_the_new_fields():
            "diameters_mm": {"long": 30.0, "short": 20.0, "slice_index": 7, "num_slices": 32},
            "side": "left", "crosses_midline": False, "key_voxel": [1, 2, 3], "key_mm": [0.0, 0.0, 0.0]}
     assert "Sol hemisferde" in summary_sentence(old)
+
+
+def test_summary_of_a_corrected_mask_does_not_blame_the_model():
+    empty = analyze_segmentation(np.zeros((16, 16, 16), dtype=np.uint8), RAS)
+    speck = np.zeros((32, 32, 16), dtype=np.uint8)
+    speck[8, 9, 5] = 4
+    for analysis in (empty, analyze_segmentation(speck, LPS)):
+        assert summary_sentence(analysis).startswith("Model ")
+        text = summary_sentence(analysis, "corrected")
+        assert text.startswith("Radyolog düzeltmesinde") and "Model" not in text

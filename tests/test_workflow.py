@@ -243,6 +243,13 @@ def test_failed_save_keeps_the_previous_correction(client, box_model, fake_brats
     assert not list((tmp_path / "cases" / case_id).glob(".yeni*"))
 
 
+def test_an_emptied_correction_is_not_described_as_the_models_opinion(client, box_model, fake_brats_dir, tmp_path):
+    case_id = _upload(client, fake_brats_dir)["id"]
+    labels, affine = _volume(client, case_id, "seg", tmp_path)
+    summary = _put(client, case_id, np.zeros_like(labels), affine).json()["correction"]["summary"]
+    assert summary.startswith("Radyolog düzeltmesinde") and "Model" not in summary
+
+
 # ---- reviews ------------------------------------------------------------------------------------------
 def test_reviews_are_append_only(client, box_model, fake_brats_dir):
     case_id = _upload(client, fake_brats_dir)["id"]

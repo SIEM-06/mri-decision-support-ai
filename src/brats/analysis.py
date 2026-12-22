@@ -16,6 +16,7 @@ from nibabel.affines import apply_affine, voxel_sizes
 from scipy import ndimage
 
 from src.brats.data import REGIONS, brats_labels_to_regions
+from src.brats.numbers import tr_number
 from src.brats.orientation import to_lps
 
 # If at least this share of a focus lies on the smaller side, we say it
@@ -315,30 +316,32 @@ def analyze_segmentation(
 
 
 # ---- the sentence ------------------------------------------------------------------
-def _tr(value: float, digits: int = 1) -> str:
-    """Format a number the Turkish way: decimal comma."""
-    return f"{value:.{digits}f}".replace(".", ",")
-
-
 def _cm3(value: float) -> str:
     """"12,3 cm³"; a real but tiny volume is not rounded down to "0,0"."""
-    return "0,1 cm³'ten az" if 0 < value < 0.05 else f"{_tr(value)} cm³"
+    return "0,1 cm³'ten az" if 0 < value < 0.05 else f"{tr_number(value)} cm³"
 
 
 _PLACE = {"left": "sol hemisferde", "right": "sağ hemisferde", None: "orta hatta"}
 
 
-def summary_sentence(analysis: dict) -> str:
-    """A fixed-template Turkish summary built only from the measured numbers."""
+def summary_sentence(analysis: dict, source: str = "model") -> str:
+    """A fixed-template Turkish summary built only from the measured numbers.
+
+    ``source`` says who drew the mask: "model", or "corrected" for the radiologist's own version.
+    """
+    corrected = source == "corrected"
     if not analysis["has_tumor"]:
-        return "Model bu çalışmada tümör bölgesi işaretlemedi."
+        return ("Radyolog düzeltmesinde işaretli tümör bölgesi yok." if corrected
+                else "Model bu çalışmada tümör bölgesi işaretlemedi.")
 
     v, d = analysis["volumes_cm3"], analysis["diameters_mm"]
     # Analyses saved before foci were separated have no "lesions": treat them as one focus.
     count = len(analysis["lesions"]) if "lesions" in analysis else 1
     if count == 0:
-        return (f"Model yalnızca çok küçük parçalar işaretledi ({analysis['specks']['count']} parça, "
-                f"toplam {_cm3(v['WT'])}). Bunlar ayrı bir odak sayılmaz; görüntü üzerinde kontrol edilmelidir.")
+        found = ("Radyolog düzeltmesinde yalnızca çok küçük parçalar var" if corrected
+                 else "Model yalnızca çok küçük parçalar işaretledi")
+        return (f"{found} ({analysis['specks']['count']} parça, toplam {_cm3(v['WT'])}). "
+                "Bunlar ayrı bir odak sayılmaz; görüntü üzerinde kontrol edilmelidir.")
 
     place = _PLACE[analysis["side"]]
     if count == 1:
@@ -355,7 +358,7 @@ def summary_sentence(analysis: dict) -> str:
         parts.append(f"{volumes}. Kontrast tutan bölge işaretlenmedi.")
     diameter = "En büyük odağın en geniş aksiyel çapı" if count > 1 else "En geniş aksiyel çap"
     parts.append(
-        f"{diameter} (ödem dahil) {_tr(d['long'], 0)} × {_tr(d['short'], 0)} mm "
+        f"{diameter} (ödem dahil) {tr_number(d['long'], 0)} × {tr_number(d['short'], 0)} mm "
         f"(kesit {d['slice_index'] + 1}/{d['num_slices']})."
     )
     if count > 1:

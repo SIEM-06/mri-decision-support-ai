@@ -137,11 +137,11 @@ def new_case(case_id: str, name: str, shape, **fields) -> dict:
     }
 
 
-def measure(labels: np.ndarray, affine: np.ndarray, flair_path: Path) -> tuple[dict, str]:
-    """(analysis, summary sentence) of a mask. The scan's brain area (non-zero voxels) locates the midline."""
+def measure(labels: np.ndarray, affine: np.ndarray, flair_path: Path, source: str = "model") -> tuple[dict, str]:
+    """(analysis, summary sentence) of a mask drawn by ``source`` ("model" or "corrected"). The scan's brain area (non-zero voxels) locates the midline."""
     brain = np.asarray(nib.load(flair_path, mmap=False).dataobj) > 0
     analysis = analyze_segmentation(labels, affine, brain_mask=brain)
-    return analysis, summary_sentence(analysis)
+    return analysis, summary_sentence(analysis, source)
 
 
 def load_mask(path: Path) -> tuple[np.ndarray, np.ndarray]:
@@ -505,7 +505,7 @@ class CaseStore:
         model_labels, affine = load_mask(folder / "seg.nii.gz")
         labels = _corrected_labels(scan, model_labels.shape, affine)
 
-        analysis, summary = measure(labels, affine, folder / "flair.nii.gz")
+        analysis, summary = measure(labels, affine, folder / "flair.nii.gz", "corrected")
         dice = dice_per_region(brats_labels_to_regions(labels), brats_labels_to_regions(model_labels))
         voxel_cm3 = float(np.prod(nib.affines.voxel_sizes(affine))) / 1000.0
         correction = {
