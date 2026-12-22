@@ -1,0 +1,12 @@
+{
+  "file": "best_model.pt",
+  "sha256": "6668a1cbaba7f38b4a463a26043731dafa16ce913774586c2ca826c4561224a4",
+  "size_bytes": 18842816,
+  "checkpoint_epoch": 90,
+  "scores": [
+    "test_summary.json",
+    "test_per_case.csv"
+  ],
+  "dataset": "BraTS2020 eğitim seti (Kaggle: awsaf49/brats20-dataset-training-validation), 369 hasta",
+  "dataset_note": "Eğitim defterinin çıktısında \"368 hasta klasörü\" yazıyordu; doğru sayı 369'dur. Defter yalnızca adı `_seg.nii` ile biten maskeleri sayıyordu; bir hastanın maskesi `_Segm.nii` diye adlandırılmıştır (`src/brats/data.py` içindeki nota göre 355 numaralı hasta). Eğitim kodu bu adı da tanır: `split.json` 1'den 369'a kadar bütün hastaları içerir."
+}

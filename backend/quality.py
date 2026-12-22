@@ -2,7 +2,8 @@
 
 These are *warnings*, not errors: the case is still analysed, but the
 radiologist sees what is unusual about the input before trusting the mask.
-Hard errors (unreadable file, not 3D, different shapes) stay in cases.py.
+Hard errors (unreadable file, not 3D, different shapes) stay in cases.py, which
+also asks ``input_problem`` here for voxel values that cannot be analysed.
 
 Each warning is a dict:
     {"code": "spacing", "level": "warn" | "strong", "message": "<plain Turkish>"}
@@ -11,39 +12,82 @@ Each warning is a dict:
 
 from __future__ import annotations
 
+from itertools import combinations
+
 import nibabel as nib
 import numpy as np
 
+from backend.scans import same_grid
+from src.brats.orientation import to_lps
+
 # What the model was trained on: BraTS volumes are 240×240×155, 1 mm isotropic,
-# stored in LPS orientation (index grows toward patient Left, Posterior, Superior).
+# in LPS order. Other axis orders are turned into LPS before the model runs
+# (src/brats/orientation.py), so they are no reason for a warning.
 BRATS_SHAPE = (240, 240, 155)
-BRATS_AXCODES = ("L", "P", "S")
 # A voxel side further than this from 1 mm counts as "far from 1 mm isotropic".
 SPACING_TOLERANCE_MM = 0.2
-# Two affines closer than this (mm, element-wise) are treated as the same grid.
-AFFINE_TOLERANCE = 1e-3
 # Coefficient of variation (std / |mean|) below this means "nearly one value everywhere".
 NEAR_CONSTANT_CV = 0.01
 
 _LABELS = {"flair": "FLAIR", "t1": "T1", "t1ce": "T1ce", "t2": "T2"}
 
 
+def _same_values(a: np.ndarray, b: np.ndarray) -> bool:
+    return a.shape == b.shape and all(np.array_equal(x, y) for x, y in zip(a, b))
+
+
+def _all_finite(data: np.ndarray) -> bool:
+    if data.dtype.kind in "iub":          # whole numbers are always finite
+        return True
+    # The model works in float32: a value too large for it becomes infinite there.
+    with np.errstate(over="ignore"):
+        return all(np.isfinite(plane.astype(np.float32)).all() for plane in data)
+
+
+def input_problem(arrays: dict[str, np.ndarray]) -> str | None:
+    """Reason why these four sequences must not be analysed (Turkish, for the user), or None.
+
+    ``arrays`` maps modality -> voxel values. Everything is read plane by plane
+    and never copied as a whole, so it is cheap on memory.
+    """
+    # One NaN would spread over the whole normalised sequence and the mask would come out empty.
+    broken = [_LABELS[m] for m, data in arrays.items() if not _all_finite(data)]
+    if broken:
+        return (f"{', '.join(broken)} dosyasında geçersiz (NaN ya da sonsuz) voksel değeri var. "
+                "Dosyayı yeniden dışa aktarıp tekrar yükle.")
+    for a, b in combinations(arrays, 2):
+        if _same_values(arrays[a], arrays[b]):
+            return (f"{_LABELS[a]} ve {_LABELS[b]} için aynı görüntü yüklenmiş. "
+                    "Her sekans için kendi dosyasını seç.")
+    return None
+
+
 def sequence_facts(image: nib.Nifti1Image, data: np.ndarray) -> dict:
     """The few numbers about one uploaded sequence that the checks need.
 
     Computed while the file is open, so the image data is read only once.
+    Mean and spread are summed plane by plane: a float64 copy of the whole
+    volume would take four times the memory of the file.
     """
-    data = np.asarray(data, dtype=np.float64)
-    mean = float(data.mean())
-    std = float(data.std())
+    data = np.asanyarray(data)
+    mean = sum(float(plane.sum(dtype=np.float64)) for plane in data) / data.size
+    std = (sum(float(np.square(plane - mean, dtype=np.float64).sum()) for plane in data) / data.size) ** 0.5
+    low, high = float(data.min()), float(data.max())
+    shape, affine = tuple(int(s) for s in data.shape), np.asarray(image.affine, dtype=np.float64)
+    try:
+        # Grid as the model will see it, so two files that only store the axes differently count as equal.
+        lps, affine = to_lps(data, affine)       # a view, not a copy
+        lps_shape = tuple(int(s) for s in lps.shape)
+    except (ValueError, np.linalg.LinAlgError):
+        lps_shape = shape                        # unusable affine: the analysis refuses it with a clear message
     return {
-        "shape": tuple(int(s) for s in data.shape),
+        "shape": shape,
+        "lps_shape": lps_shape,
         "spacing": tuple(float(s) for s in image.header.get_zooms()[:3]),
-        "axcodes": tuple(nib.aff2axcodes(image.affine)),
-        "affine": np.asarray(image.affine, dtype=np.float64),
-        "all_zero": not data.any(),
-        # ptp == 0: one single value. Otherwise compare spread to the mean.
-        "near_constant": float(np.ptp(data)) == 0.0 or std <= NEAR_CONSTANT_CV * abs(mean),
+        "affine": affine,
+        "all_zero": low == high == 0.0,
+        # low == high: one single value. Otherwise compare spread to the mean.
+        "near_constant": low == high or std <= NEAR_CONSTANT_CV * abs(mean),
     }
 
 
@@ -71,7 +115,7 @@ def quality_warnings(facts: dict[str, dict]) -> list[dict]:
     #    affines can still differ: then the four sequences do not overlap voxel by voxel.
     reference = next(iter(facts))
     differing = [m for m, f in facts.items()
-                 if not np.allclose(f["affine"], facts[reference]["affine"], atol=AFFINE_TOLERANCE)]
+                 if not same_grid(f["affine"], facts[reference]["affine"], f["lps_shape"])]
     if differing:
         names = ", ".join(_LABELS[m] for m in differing)
         add("affine_mismatch", "strong",
@@ -88,20 +132,12 @@ def quality_warnings(facts: dict[str, dict]) -> list[dict]:
 
     # 3. Grid size different from BraTS (same for all four after the hard check).
     shape = facts[reference]["shape"]
-    if shape != BRATS_SHAPE:
+    if facts[reference]["lps_shape"] != BRATS_SHAPE:
         add("shape", "warn",
             f"Hacim boyutu {' × '.join(map(str, shape))}; BraTS çekimleri 240 × 240 × 155. "
             "Girdi BraTS biçiminde hazırlanmamış olabilir.")
 
-    # 4. Orientation. The model reads the array as stored (no reorientation), so a
-    #    different axis order means it sees the head turned compared to training.
-    for axcodes, names in _group(facts, "axcodes").items():
-        if axcodes != BRATS_AXCODES:
-            add("orientation", "warn",
-                f"{names}: yönelim {''.join(axcodes)}; BraTS dosyaları LPS. Model görüntüyü yeniden "
-                "yönlendirmeden okur; farklı yönelimde çizim kalitesi düşebilir.")
-
-    # 5. Empty or flat sequence: almost certainly the wrong file.
+    # 4. Empty or flat sequence: almost certainly the wrong file.
     for modality, f in facts.items():
         if f["all_zero"]:
             add("empty", "strong", f"{_LABELS[modality]} hacmindeki bütün değerler sıfır. Yanlış dosya olabilir.")

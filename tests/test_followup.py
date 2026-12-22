@@ -240,7 +240,7 @@ def test_clean_brats_like_input_only_warns_about_the_small_test_grid(client, fak
     assert case["status"] == "done"               # warnings never stop the analysis
 
 
-def test_quality_warnings_for_spacing_orientation_and_empty_sequence(client, fake_brats_dir, tmp_path):
+def test_quality_warnings_for_spacing_and_empty_sequence(client, fake_brats_dir, tmp_path):
     def change(modality, data, affine):
         affine = affine @ np.diag([1.0, 1.0, 5.0, 1.0])      # 5 mm slices
         if modality == "t2":
@@ -256,7 +256,8 @@ def test_quality_warnings_for_spacing_orientation_and_empty_sequence(client, fak
 
     def ras(modality, data, affine):
         return data, np.diag([1.0, 1.0, 1.0, 1.0])
-    assert _codes(_upload(client, _variant(fake_brats_dir, tmp_path, ras)))["orientation"] == "warn"
+    # Orientation is handled before the model runs (tests/test_brats_orientation.py), so it needs no warning.
+    assert _codes(_upload(client, _variant(fake_brats_dir, tmp_path, ras))) == {"shape": "warn"}
 
 
 def test_differing_affines_with_the_same_shape_is_a_strong_warning(client, fake_brats_dir, tmp_path):

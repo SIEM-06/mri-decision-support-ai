@@ -1,711 +1,299 @@
-// NeuraScan frontend. Plain ES module, no build step.
+// NeuraScan frontend. Plain ES modules, no build step.
 //
-// How it is organised:
-//   api      - talks to the local server
-//   screens  - exactly one of four screens is visible (upload, progress, failed, case)
-//   viewer   - wraps NiiVue (the WebGL NIfTI viewer)
-//   panel    - fills the right-hand panel from the case's measurements
-//   compare  - follow-up comparison with another case (measurements only)
-//   keys     - keyboard shortcuts ("?" shows the list)
+//   app.js      - which screen is shown, leaving a case safely, reports, deleting, keyboard   (this file)
+//   start.js    - start screen: sample patient, upload, stored cases
+//   panel.js    - the panel beside the images: findings, measurements, review, study info
+//   followup.js - comparison and timeline            quality.js - model results and stability
+//   charts.js   - the two SVG charts                 format.js  - pure helpers (tested in tests/js)
+//   viewer.js   - the images (NiiVue)                common.js  - shared state, API client
 //
 // The address bar holds the open case (#/vaka/<id>), so reloading the page
 // brings you back to the same case.
 
-import { Niivue, SLICE_TYPE, SHOW_RENDER, MULTIPLANAR_TYPE } from "./vendor/niivue.js";
+import { $, SEQUENCES, api, busy, el, say, state } from "./common.js";
+import { caseLabel, duration, effectiveAnalysis, stageSteps } from "./format.js";
+import { comparedCaseId, renderFollowup, resetFollowup, wireFollowup } from "./followup.js";
+import { metaIsDirty, renderPanel, reviewIsDirty, saveMeta, saveReview, setVerdict, showReviewStatus } from "./panel.js";
+import { refreshModel, renderModel, renderStability, stopStability } from "./quality.js";
+import { refreshCaseList, renderRecent, showModelState, showUploadError, wireStart } from "./start.js";
+import * as V from "./viewer.js";
 
-const $ = (id) => document.getElementById(id);
-const SEQUENCES = ["flair", "t1", "t1ce", "t2"];
-const SEQUENCE_LABEL = { flair: "FLAIR", t1: "T1", t1ce: "T1ce", t2: "T2" };
+// ---- screens ---------------------------------------------------------------
+const TITLE = { start: "start-title", progress: "progress-title", failed: "failed-title", case: "case-title" };
+let screen = null;
 
-// Mask label values and how they are drawn. Order matters for the composition bar.
-const LAYERS = [
-  { value: 2, name: "Ödem", rgb: [239, 159, 39] },
-  { value: 1, name: "Nekrotik çekirdek", rgb: [55, 138, 221] },
-  { value: 4, name: "Kontrast tutan", rgb: [226, 75, 74] },
-];
-
-const state = {
-  model: null,
-  caseId: null,
-  current: null,          // the open case as returned by the server
-  sequence: "flair",
-  view: "multi",
-  visible: { 1: true, 2: true, 4: true },
-  opacity: 0.55,
-  verdict: null,
-  maskOff: false,         // "M": hide the whole mask without touching the per-layer boxes
-  cases: [],              // last case list from the server (for the selector and comparison)
-  compare: null,          // the comparison on screen, as returned by /api/compare
-  files: {},              // sequence -> File chosen in the upload form
-  pollTimer: null,
-  loadToken: 0,           // guards against a slow volume load finishing after a newer one
-};
-
-const number = (value, digits = 1) =>
-  value.toLocaleString("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-
-// "2026-02-21" -> "21.02.2026". Split by hand: new Date("2026-02-21") is UTC midnight
-// and can show the previous day in some time zones.
-const dateTr = (iso) => (iso ? iso.split("-").reverse().join(".") : "");
-
-// +1,2 / −1,2 with a real minus sign, like the PDF.
-function signed(value, digits = 1) {
-  const text = number(Math.abs(value), digits);
-  if (Number(Math.abs(value).toFixed(digits)) === 0) return text;
-  return (value > 0 ? "+" : "−") + text;
+// Show one screen and move the focus to its heading, so keyboard and screen reader users land in the
+// right place. Not on the very first screen: the browser's own starting point is right there.
+function show(name) {
+  const changed = screen !== name;
+  for (const other of Object.keys(TITLE)) $(`view-${other}`).hidden = other !== name;
+  // The case selector must not keep the focus either: it would swallow the shortcut keys.
+  if ((changed && screen !== null) || document.activeElement === $("case-select")) $(TITLE[name]).focus({ preventScroll: true });
+  if (changed) scrollTo(0, 0);
+  screen = name;
+  const c = name === "start" ? null : state.current;
+  document.title = c ? `${caseLabel(c)} – NeuraScan` : "NeuraScan";
+  $("sample-badge").hidden = !c?.sample;
 }
 
-// ---- api -----------------------------------------------------------------
-async function api(path, options = {}) {
-  let response;
-  try {
-    response = await fetch(path, options);
-  } catch {
-    throw new Error("Sunucuya ulaşılamıyor. `python -m backend` çalışıyor mu?");
-  }
-  if (!response.ok) {
-    let detail = `Sunucu hatası (${response.status}).`;
-    try {
-      const body = await response.json();
-      if (typeof body.detail === "string") detail = body.detail;
-      else if (Array.isArray(body.detail)) detail = "Dört sekansın dördü de gerekli.";
-    } catch { /* keep the generic message */ }
-    throw new Error(detail);
-  }
-  return response.status === 204 ? null : response.json();   // 204: deleted, no body
+// ---- asking before work is lost ----------------------------------------------
+function ask({ title, text, ok, cancel }) {
+  for (const open of document.querySelectorAll("dialog[open]")) open.close();   // never two dialogs at once
+  const dialog = $("ask-dialog");
+  $("ask-title").textContent = title;
+  $("ask-text").textContent = text;
+  $("ask-ok").textContent = ok;
+  $("ask-cancel").textContent = cancel;
+  dialog.returnValue = "cancel";                // what closing with Esc leaves behind
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
+  });
 }
 
-// ---- screens -------------------------------------------------------------
-function show(screen) {
-  for (const name of ["upload", "progress", "failed", "case"]) {
-    $(`view-${name}`).hidden = name !== screen;
-  }
+function unsavedWork() {
+  if (screen !== "case" || !state.current) return [];
+  return [
+    reviewIsDirty() && "değerlendirme",
+    V.hasUnsavedCorrection?.() && "maske düzeltmesi",
+    metaIsDirty() && "çalışma bilgisi",
+  ].filter(Boolean);
 }
 
-function stopPolling() {
-  clearInterval(state.pollTimer);
-  state.pollTimer = null;
-}
+// ---- routing --------------------------------------------------------------------
+let shownHash = null;             // the address that belongs to what is on screen
+let leaving = false;              // the user agreed to drop unsaved work
+let asking = false;
 
-// ---- model status --------------------------------------------------------
-// Mean HD95 on the test patients, e.g. "WT 4,3 · TC 6,5 · ET yok", or "" when the summary has
-// none (older summaries, or HD95 undefined in every case). Same rule as backend/report.py hd95_line.
-function hd95Parts(model) {
-  const h = model?.test_hd95;
-  if (!h || ["WT", "TC", "ET"].every((r) => h[r] == null)) return "";
-  return ["WT", "TC", "ET"].map((r) => `${r} ${h[r] == null ? "yok" : number(h[r], 1)}`).join(" · ");
-}
-
-async function refreshModel() {
-  const model = (state.model = await api("/api/model"));
-  const chip = $("model-chip");
-  if (!model.available) {
-    chip.textContent = "Model yok";
-    chip.dataset.tone = "danger";
-    chip.title = "models/ klasörüne best_model.pt koy ya da python -m backend.make_demo çalıştır";
-  } else if (model.is_demo) {
-    chip.textContent = "Demo model · sahte veri";
-    chip.dataset.tone = "danger";
-    chip.title = "Bu model gerçek hasta verisiyle eğitilmedi";
-  } else if (model.test_dice) {
-    const d = model.test_dice;
-    chip.textContent = `Test Dice  WT ${number(d.WT, 2)} · TC ${number(d.TC, 2)} · ET ${number(d.ET, 2)}`;
-    chip.dataset.tone = "ok";
-    const hd95 = hd95Parts(model);
-    chip.title = `${model.test_cases ?? "?"} ayrılmış test hastasında ortalama` +
-      (hd95 ? `\nHD95 (mm): ${hd95}` : "");
-  } else {
-    chip.textContent = "Model test edilmedi";
-    chip.dataset.tone = "warn";
-    chip.title = "test_summary.json dosyasını modelin yanına koyunca burada görünür";
-  }
-  $("demo-button").hidden = !(model.available && model.demo_case_available);
-  return model;
-}
-
-function modelLine(model) {
-  if (!model) return "";
-  const parts = ["3D SegResNet", model.name];
-  if (model.epoch) parts.push(`epoch ${model.epoch}`);
-  let line = parts.filter(Boolean).join(" · ") + ". ";
-  if (model.is_demo) return line + "Sahte veriyle eğitilmiş demo modeldir.";
-  if (model.test_dice) {
-    const d = model.test_dice;
-    const hd95 = hd95Parts(model);
-    return line + `${model.test_cases ?? "?"} ayrılmış test hastasında ortalama Dice: ` +
-      `tüm tümör ${number(d.WT, 2)}, çekirdek ${number(d.TC, 2)}, kontrast tutan ${number(d.ET, 2)}.` +
-      (hd95 ? ` Ortalama HD95 (mm): ${hd95}.` : "");
-  }
-  return line + "Bu modelin test başarısı henüz ölçülmedi.";
-}
-
-// ---- case list -----------------------------------------------------------
-// "Hasta 7 · 21.02.2026 · Kontrol". Without a study date, the upload time stands in.
-function caseLabel(item) {
-  const when = item.study_date
-    ? dateTr(item.study_date)
-    : new Date(item.created_at).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  return [item.patient, when, item.name].filter(Boolean).join(" · ");
-}
-
-async function refreshCaseList() {
-  const cases = (state.cases = await api("/api/cases"));
-  const select = $("case-select");
-  select.replaceChildren();
-  const placeholder = new Option(cases.length ? "Vaka seç" : "Kayıtlı vaka yok", "");
-  select.add(placeholder);
-  const statusText = { done: "", running: " · çalışıyor", queued: " · sırada", failed: " · başarısız" };
-  for (const item of cases) {
-    select.add(new Option(`${caseLabel(item)}${statusText[item.status] ?? ""}`, item.id));
-  }
-  select.value = state.caseId ?? "";
-}
-
-// ---- upload form ---------------------------------------------------------
-function renderSlots() {
-  const list = $("slots");
-  list.replaceChildren();
-  for (const sequence of SEQUENCES) {
-    const file = state.files[sequence];
-    const item = document.createElement("li");
-    item.className = file ? "is-filled" : "";
-    const name = Object.assign(document.createElement("span"), { className: "slot-name", textContent: SEQUENCE_LABEL[sequence] });
-    const fileName = Object.assign(document.createElement("span"), { className: "slot-file", textContent: file ? file.name : "dosya seçilmedi" });
-    const pick = Object.assign(document.createElement("button"), { className: "slot-pick", type: "button", textContent: file ? "Değiştir" : "Seç" });
-    const input = Object.assign(document.createElement("input"), { type: "file", accept: ".nii,.gz", hidden: true });
-    input.addEventListener("change", () => {
-      if (input.files[0]) { state.files[sequence] = input.files[0]; renderSlots(); }
+async function route() {
+  if (asking) return history.replaceState(null, "", shownHash);
+  const wanted = location.hash || "#/";
+  if (wanted === shownHash) return undefined;
+  const unsaved = leaving ? [] : unsavedWork();
+  leaving = false;
+  if (unsaved.length) {
+    history.replaceState(null, "", shownHash);          // stay until the question is answered
+    $("case-select").value = state.caseId;
+    asking = true;
+    const leave = await ask({
+      title: "Kaydedilmemiş çalışma var",
+      text: `Kaydedilmeyen: ${unsaved.join(", ")}. Çıkarsan kaybolur.`,
+      ok: "Kaydetmeden çık", cancel: "Vakada kal",
     });
-    pick.addEventListener("click", () => input.click());
-    item.append(name, fileName, pick, input);
-    list.append(item);
+    asking = false;
+    if (leave) {
+      V.discardCorrection?.();                          // already answered; the viewer must not ask again
+      leaving = true;
+      location.hash = wanted;
+    }
+    return undefined;
   }
+  shownHash = wanted;
+  const match = wanted.match(/^#\/vaka\/([a-z0-9-]+)$/);
+  return match ? openCase(match[1]) : openStart(wanted === "#/yeni");
 }
 
-// Which sequence a file is, from its name: "..._t1ce.nii.gz" -> "t1ce".
-function sequenceFromName(fileName) {
-  const lower = fileName.toLowerCase();
-  if (/t1ce|t1c|t1gd|t1_gd|t1-ce/.test(lower)) return "t1ce";
-  if (/flair/.test(lower)) return "flair";
-  if (/t2/.test(lower)) return "t2";
-  if (/t1/.test(lower)) return "t1";
-  return null;
+function newCase() {
+  if (shownHash === "#/yeni") focusUpload();
+  else location.hash = "#/yeni";
 }
 
-function assignFiles(fileList) {
-  const unmatched = [];
-  for (const file of fileList) {
-    // An expert mask (..._seg.nii) is not an input; BraTS folders contain one, so skip it quietly.
-    if (/seg/i.test(file.name)) continue;
-    const sequence = sequenceFromName(file.name);
-    if (sequence) state.files[sequence] = file;
-    else unmatched.push(file.name);
-  }
-  renderSlots();
-  showUploadError(unmatched.length
-    ? `Şu dosyaların hangi sekans olduğu adından anlaşılmadı: ${unmatched.join(", ")}. Aşağıdan elle seç.`
-    : "");
+function focusUpload() {
+  $("upload-title").focus({ preventScroll: true });
+  $("upload-form").scrollIntoView({ block: "nearest" });
 }
 
-function showUploadError(message) {
-  $("upload-error").textContent = message;
-  $("upload-error").hidden = !message;
-}
-
-function openUpload() {
-  stopPolling();
+// Nothing of the previous case may keep running or stay visible.
+function closeCase() {
+  clearTimeout(state.pollTimer);
+  stopStability();
+  resetFollowup();
   state.caseId = null;
   state.current = null;
-  state.files = {};
-  for (const id of ["case-name", "upload-patient", "upload-date"]) $(id).value = "";
-  showUploadError(state.model && !state.model.available
-    ? "Model dosyası yok. Eğittiğin best_model.pt dosyasını models/ klasörüne koy ya da `python -m backend.make_demo` ile demo model üret, sonra sayfayı yenile."
-    : "");
-  renderSlots();
+}
+
+function openStart(atUpload = false, message = "") {
+  closeCase();
   $("case-select").value = "";
-  if (location.hash) history.replaceState(null, "", location.pathname);
-  show("upload");
+  showUploadError(message);
+  renderRecent();
+  show("start");
+  if (atUpload) focusUpload();
+  refreshCaseList().catch(() => {});
 }
 
-async function submitUpload(event) {
-  event.preventDefault();
-  const missing = SEQUENCES.filter((s) => !state.files[s]).map((s) => SEQUENCE_LABEL[s]);
-  if (missing.length) return showUploadError(`Eksik sekans: ${missing.join(", ")}.`);
-
-  const body = new FormData();
-  for (const sequence of SEQUENCES) body.append(sequence, state.files[sequence]);
-  body.append("name", $("case-name").value);
-  body.append("patient", $("upload-patient").value);
-  body.append("study_date", $("upload-date").value);     // "" or YYYY-MM-DD from <input type="date">
-  await startCase(() => api("/api/cases", { method: "POST", body }), event.submitter);
+function backToStart(message) {
+  shownHash = "#/";
+  history.replaceState(null, "", "#/");
+  openStart(false, message);
 }
 
-async function startCase(request, button) {
-  showUploadError("");
-  button?.setAttribute("aria-busy", "true");
-  try {
-    const created = await request();
-    location.hash = `#/vaka/${created.id}`;      // triggers openCase through the hashchange handler
-  } catch (error) {
-    showUploadError(error.message);
-  } finally {
-    button?.removeAttribute("aria-busy");
-  }
-}
-
-// ---- opening a case ------------------------------------------------------
+// ---- opening a case ---------------------------------------------------------------
 async function openCase(caseId) {
-  stopPolling();
+  closeCase();
   state.caseId = caseId;
   let current;
   try {
     current = await api(`/api/cases/${caseId}`);
   } catch (error) {
-    openUpload();
-    return showUploadError(error.message);
+    if (state.caseId === caseId) backToStart(error.message);
+    return;
   }
   if (state.caseId !== caseId) return;            // the user moved on while we waited
   state.current = current;
   await refreshCaseList().catch(() => {});        // the list feeds the comparison picker
   if (state.caseId !== caseId) return;
 
-  if (current.status === "done") return showCase(current);
-  if (current.status === "failed") {
-    $("failed-message").textContent = current.error || "Bilinmeyen hata.";
-    return show("failed");
-  }
-
-  // queued or running: show progress and poll until it settles.
-  $("progress-name").textContent = current.name;
-  const started = new Date(current.created_at).getTime();
-  const tick = () => {
-    const seconds = Math.max(0, Math.round((Date.now() - started) / 1000));
-    $("progress-time").textContent = seconds < 60 ? `${seconds} sn` : `${Math.floor(seconds / 60)} dk ${seconds % 60} sn`;
-  };
-  tick();
-  show("progress");
-  state.pollTimer = setInterval(async () => {
-    tick();
-    try {
-      const latest = await api(`/api/cases/${caseId}`);
-      if (latest.status === "done" || latest.status === "failed") openCase(caseId);
-    } catch { /* server briefly busy: keep waiting */ }
-  }, 1000);
+  if (current.status === "done") showCase(current);
+  else if (current.status === "failed") showFailed(current);
+  else showProgress(current);
 }
 
+// Ready: fill the panel and load the images.
 async function showCase(current) {
+  $("case-title").textContent = caseLabel(current);
   show("case");
+  document.querySelector(".panel").scrollTop = 0;
+  Object.assign(state, { sequence: "flair", view: "multi", visible: { 1: true, 2: true, 4: true }, maskOff: false });
+  for (const box of $("layers").querySelectorAll("input")) box.checked = true;
   renderPanel(current);
-  state.sequence = "flair";
-  state.view = "multi";
-  state.visible = { 1: true, 2: true, 4: true };
-  state.maskOff = false;
-  for (const box of document.querySelectorAll("#layers input")) box.checked = true;
-  closeCompare();
-  $("compare-select").replaceChildren();          // a new case starts with the default pick
-  fillCompareOptions();
-  syncControls();
-  await viewer.load(current.id, state.sequence, { jumpTo: current.analysis.key_mm });
+  renderModel();
+  renderStability();
+  renderFollowup();
+  V.syncControls();
+  showOpacity();
+  await V.viewer.load(current.id, state.sequence, { jumpTo: effectiveAnalysis(current).key_mm });
 }
 
-// ---- right-hand panel ----------------------------------------------------
-function renderPanel(current) {
-  const analysis = current.analysis;
-  const volumes = analysis.volumes_cm3;
-  $("demo-banner").hidden = !current.model?.is_demo;
-  renderWarnings(current.warnings ?? []);
-  renderMeta(current);
-  $("summary").textContent = current.summary;
-  $("vol-wt").textContent = number(volumes.WT);
-  $("vol-tc").textContent = number(volumes.TC);
-  $("vol-et").textContent = number(volumes.ET);
-
-  // Composition of the whole tumour: edema = WT - TC, necrotic core = TC - ET, enhancing = ET.
-  const parts = [
-    { layer: LAYERS[0], value: volumes.WT - volumes.TC },
-    { layer: LAYERS[1], value: volumes.TC - volumes.ET },
-    { layer: LAYERS[2], value: volumes.ET },
-  ];
-  const bar = $("composition");
-  bar.replaceChildren();
-  const described = [];
-  for (const part of parts) {
-    const share = volumes.WT > 0 ? Math.max(0, part.value) / volumes.WT : 0;
-    const segment = document.createElement("span");
-    segment.style.width = `${share * 100}%`;
-    segment.style.background = `rgb(${part.layer.rgb.join(",")})`;
-    segment.title = `${part.layer.name}: %${number(share * 100, 0)}`;
-    bar.append(segment);
-    described.push(`${part.layer.name} %${number(share * 100, 0)}`);
-  }
-  bar.setAttribute("aria-label", `Tümör bileşimi: ${described.join(", ")}`);
-
-  if (analysis.has_tumor) {
-    const d = analysis.diameters_mm;
-    $("fact-diameter").textContent = `${number(d.long, 0)} × ${number(d.short, 0)} mm · kesit ${d.slice_index + 1}/${d.num_slices}`;
-    $("fact-side").textContent = analysis.side === "left" ? "Sol" : "Sağ";
-    $("fact-midline").textContent = analysis.crosses_midline ? "Geçiyor" : "Geçmiyor";
-  } else {
-    for (const id of ["fact-diameter", "fact-side", "fact-midline"]) $(id).textContent = "–";
-  }
-  $("jump-button").hidden = !analysis.has_tumor;
-  $("model-line").textContent = modelLine(current.model);
-
-  state.verdict = current.review?.verdict ?? null;
-  $("review-note").value = current.review?.note ?? "";
-  $("review-status").textContent = current.review ? `Kaydedildi · ${timeOf(current.review.saved_at)}` : "";
+// The viewer saved (or undid) a mask correction: same case, new measurements.
+async function caseUpdated(updated) {
+  if (screen !== "case" || updated?.id !== state.caseId) return;
+  state.current = updated;
+  renderPanel(updated, { keepDraft: true });
+  renderStability();
+  await renderFollowup();
 }
 
-// Input quality warnings from the upload (backend/quality.py). Amber, plain text.
-function renderWarnings(warnings) {
-  const list = $("warning-list");
-  list.replaceChildren();
-  for (const warning of warnings) {
-    const item = document.createElement("li");
-    item.dataset.level = warning.level;
-    item.textContent = (warning.level === "strong" ? "Önemli: " : "") + warning.message;
-    list.append(item);
-  }
-  $("warnings").hidden = warnings.length === 0;
-}
+// ---- progress and failure ------------------------------------------------------------
+const POLL_MS = 1000;
+const retryKey = (id) => `neurascan-retry-${id}`;
 
-// ---- study info (patient label, study date) --------------------------------
-function renderMeta(current) {
-  $("case-patient").value = current.patient ?? "";
-  $("case-date").value = current.study_date ?? "";
-  $("meta-status").textContent = "";
-}
+function showProgress(current) {
+  const caseId = current.id;
+  // A retried case was uploaded long ago; then the clock starts at the retry.
+  const retried = Number(sessionStorage.getItem(retryKey(caseId)));
+  const since = retried || new Date(current.created_at).getTime();
+  $("progress-name").textContent = caseLabel(current);
+  $("progress-since").textContent = retried ? "Yeniden denemeden bu yana" : "Yüklemeden bu yana";
+  $("progress-offline").hidden = true;
+  let misses = 0, announced = "";
 
-async function saveMeta() {
-  try {
-    const saved = await api(`/api/cases/${state.caseId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ patient: $("case-patient").value, study_date: $("case-date").value }),
-    });
-    state.current = saved;
-    $("meta-status").textContent = "Kaydedildi";
-    await refreshCaseList();
-    fillCompareOptions();
-    if (state.compare) runCompare();              // the dates decide order and interval
-  } catch (error) {
-    $("meta-status").textContent = error.message;
-  }
-}
-
-// ---- follow-up comparison ----------------------------------------------------
-// Which case is the earlier one. Same rule as backend/compare.py order_pair, so the
-// screen and the PDF agree: both dates known -> dates decide; else the other case is earlier.
-function orderPair(current, other) {
-  if (current.study_date && other.study_date && current.study_date < other.study_date) return [current, other];
-  return [other, current];
-}
-
-// Finished cases other than the open one: same patient first, newest study first.
-function compareCandidates(current) {
-  const byDate = (a, b) =>
-    (b.study_date ?? "").localeCompare(a.study_date ?? "") || b.created_at.localeCompare(a.created_at);
-  const others = state.cases.filter((c) => c.id !== current.id && c.status === "done").sort(byDate);
-  const samePatient = current.patient ? others.filter((c) => c.patient === current.patient) : [];
-  return { samePatient, rest: others.filter((c) => !samePatient.includes(c)) };
-}
-
-function fillCompareOptions() {
-  const current = state.current;
-  const select = $("compare-select");
-  const previous = select.value;                  // keep the user's pick when the list is rebuilt
-  select.replaceChildren();
-  const { samePatient, rest } = compareCandidates(current);
-  const groups = [[`Aynı hasta (${current.patient})`, samePatient], ["Diğer vakalar", rest]];
-  for (const [title, items] of groups) {
-    if (!items.length) continue;
-    const group = Object.assign(document.createElement("optgroup"), { label: title });
-    for (const item of items) group.append(new Option(caseLabel(item), item.id));
-    select.append(group);
-  }
-  // Preselect the most recent same-patient study that is older than this one, if any.
-  const earlier = samePatient.find((c) => c.study_date && current.study_date && c.study_date < current.study_date);
-  const first = earlier ?? samePatient[0] ?? rest[0];
-  const keep = [...samePatient, ...rest].some((c) => c.id === previous);
-  if (first) select.value = keep ? previous : first.id;
-  const empty = !first;
-  select.disabled = $("compare-button").disabled = empty;
-  $("compare-status").textContent = empty ? "Karşılaştırılacak başka tamamlanmış vaka yok." : "";
-}
-
-async function runCompare() {
-  const otherId = $("compare-select").value;
-  const other = state.cases.find((c) => c.id === otherId);
-  if (!other) return;
-  const caseId = state.caseId;
-  const [earlier, later] = orderPair(state.current, other);
-  $("compare-status").textContent = "Karşılaştırılıyor";
-  try {
-    const result = await api(`/api/compare?a=${encodeURIComponent(earlier.id)}&b=${encodeURIComponent(later.id)}`);
-    if (state.caseId !== caseId) return;            // the user opened another case meanwhile
-    state.compare = result;
-    renderCompare(result);
-    $("compare-status").textContent = "";
-  } catch (error) {
-    closeCompare();
-    $("compare-status").textContent = error.message;
-  }
-}
-
-function renderCompare(result) {
-  const { earlier, later, days } = result;
-  const side = (c) => `${c.name} (${c.study_date ? dateTr(c.study_date) : "tarih yok"})`;
-  $("compare-heading").textContent =
-    `Önceki: ${side(earlier)} → Sonraki: ${side(later)}` + (days !== null ? ` · ${days} gün` : "");
-
-  const names = { WT: "Tüm tümör", TC: "Çekirdek", ET: "Kontrast tutan" };
-  const rows = $("compare-rows");
-  rows.replaceChildren();
-  const addRow = (cells) => {
-    const tr = document.createElement("tr");
-    for (const text of cells) tr.append(Object.assign(document.createElement("td"), { textContent: text }));
-    rows.append(tr);
+  const draw = (c) => {
+    $("progress-time").textContent = duration((Date.now() - since) / 1000);
+    const steps = stageSteps(c.status, c.progress?.stage);
+    $("progress-steps").replaceChildren(...steps.map((s) =>
+      el("li", { "data-state": s.state, ...(s.state === "now" ? { "aria-current": "step" } : {}) }, s.name)));
+    const now = steps.find((s) => s.state === "now").name;
+    if (now !== announced) $("progress-live").textContent = announced = now;     // spoken once per step
   };
-  for (const region of ["WT", "TC", "ET"]) {
-    const v = result.volumes_cm3[region];
-    addRow([names[region], number(v.before), number(v.after), signed(v.change), percentText(v)]);
+  const poll = async () => {
+    let latest = null;
+    try {
+      latest = await api(`/api/cases/${caseId}`);
+      misses = 0;
+    } catch (error) {
+      if (state.caseId !== caseId) return;
+      if (error.status === 404) return backToStart("Vaka silinmiş.");
+      misses += 1;
+    }
+    if (state.caseId !== caseId) return;
+    if (latest) state.current = latest;
+    $("progress-offline").hidden = misses < 3;
+    if (["done", "failed"].includes(latest?.status)) return openCase(caseId);
+    draw(state.current);
+    state.pollTimer = setTimeout(poll, POLL_MS);
+  };
+  draw(current);
+  show("progress");
+  state.pollTimer = setTimeout(poll, POLL_MS);
+}
+
+function showFailed(current) {
+  $("failed-title").textContent = current.broken ? "Vaka kaydı bozuk" : "Analiz tamamlanamadı";
+  $("failed-name").textContent = caseLabel(current);
+  $("failed-message").textContent = current.error || "Neden kaydedilmedi.";
+  $("retry-button").hidden = $("failed-hint").hidden = Boolean(current.broken);
+  say("retry-error", "");
+  show("failed");
+}
+
+async function retry(event) {
+  const caseId = state.caseId;
+  say("retry-error", "");
+  try {
+    await busy(event.currentTarget, () => api(`/api/cases/${caseId}/analyze`, { method: "POST" }));
+    sessionStorage.setItem(retryKey(caseId), Date.now());
+    if (state.caseId === caseId) openCase(caseId);
+  } catch (error) {
+    say("retry-error", error.message);
   }
-  const d = result.diameters_mm;
-  if (d.change) {
-    // Diameters are given as long × short, so the change column shows the long diameter.
-    addRow(["Aksiyel çap (mm)", `${number(d.before.long, 0)}×${number(d.before.short, 0)}`,
-            `${number(d.after.long, 0)}×${number(d.after.short, 0)}`, signed(d.change.long, 0), ""]);
+}
+
+// ---- report -----------------------------------------------------------------------------
+async function openReport() {
+  say("report-status", "");
+  // The report is made from what is stored, so store the review first. If it cannot be stored, say so
+  // instead of printing a report without the radiologist's note.
+  if (reviewIsDirty() && !state.verdict) {
+    say("report-status", "Notun henüz kaydedilmedi. Rapora girmesi için Uygun, Kısmen ya da Hatalı seç.");
+    $("verdict-control").scrollIntoView({ block: "center" });
+    $("verdict-control").querySelector("button").focus({ preventScroll: true });
+    return;
   }
-  // U+2060 (word joiner) keeps "−" and "%20" on the same line when the sentence wraps.
-  $("compare-sentence").textContent = result.sentence.replace(/([+−])%/g, "$1\u2060%");
-  $("compare-note").textContent = result.note + (result.same_model ? ""
-    : " İki çalışma farklı model dosyalarıyla analiz edildi; farkın bir kısmı modelden gelebilir.");
-  $("compare-result").hidden = false;
+  if (V.hasUnsavedCorrection?.()) {
+    const go = await ask({
+      title: "Maske düzeltmesi kaydedilmedi",
+      text: "Rapor, son kaydedilen maskenin ölçümleriyle oluşturulur.",
+      ok: "Yine de oluştur", cancel: "Vazgeç",
+    });
+    if (!go) return;
+  }
+  // Open the tab first (inside the click) so pop-up blockers allow it, then point it at the PDF.
+  const tab = window.open("", "_blank");
+  if (reviewIsDirty() && !(await saveReview())) {
+    tab?.close();
+    say("report-status", "Değerlendirme kaydedilemediği için rapor oluşturulmadı.");
+    return;
+  }
+  const other = comparedCaseId();
+  const url = `/api/cases/${state.caseId}/report.pdf?t=${Date.now()}` + (other ? `&compare=${encodeURIComponent(other)}` : "");
+  if (tab) tab.location = url;
+  else say("report-status", "Tarayıcı yeni sekmeyi engelledi. Bu sayfa için açılır pencerelere izin ver.");
 }
 
-// Same wording as backend/compare.py percent_text.
-function percentText(v) {
-  if (v.percent === null) return v.note === "yeni" ? "yeni" : "—";
-  const pct = Math.round(v.percent);
-  return `${pct === 0 ? "" : pct > 0 ? "+" : "−"}%${Math.abs(pct)}`;
-}
-
-function closeCompare() {
-  state.compare = null;
-  $("compare-result").hidden = true;
-  $("compare-status").textContent = "";
-}
-
-// ---- deleting a case ------------------------------------------------------------
+// ---- deleting a case ------------------------------------------------------------------------
 function askDelete() {
   if (!state.current) return;
-  for (const open of document.querySelectorAll("dialog[open]")) open.close();   // never two dialogs at once
+  for (const open of document.querySelectorAll("dialog[open]")) open.close();
   $("delete-name").textContent = caseLabel(state.current);
-  $("delete-error").hidden = true;
+  say("delete-error", "");
   $("delete-dialog").showModal();
 }
 
-async function confirmDelete() {
-  const button = $("delete-confirm");
-  button.setAttribute("aria-busy", "true");
+async function confirmDelete(event) {
   try {
-    await api(`/api/cases/${state.caseId}`, { method: "DELETE" });
+    await busy(event.currentTarget, () => api(`/api/cases/${state.caseId}`, { method: "DELETE" }));
+    V.discardCorrection?.();                            // drawn on a case that no longer exists; if deleting failed, it stays
     $("delete-dialog").close();
-    openUpload();
-    await refreshCaseList();
+    backToStart("");
   } catch (error) {
-    $("delete-error").textContent = error.message;
-    $("delete-error").hidden = false;
-  } finally {
-    button.removeAttribute("aria-busy");
+    say("delete-error", error.message);
   }
 }
 
-const timeOf = (iso) => new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-
-function syncControls() {
-  for (const button of document.querySelectorAll("#sequence-control button"))
-    button.setAttribute("aria-pressed", String(button.dataset.sequence === state.sequence));
-  for (const button of document.querySelectorAll("#view-control button"))
-    button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
-  for (const button of document.querySelectorAll("#verdict-control button"))
-    button.setAttribute("aria-pressed", String(button.dataset.verdict === state.verdict));
-  $("opacity").value = Math.round(state.opacity * 100);
-  $("opacity-value").textContent = `${Math.round(state.opacity * 100)}%`;
-}
-
-async function saveReview() {
-  if (!state.verdict) {
-    $("review-status").textContent = "Önce Uygun, Kısmen ya da Hatalı seç.";
-    return false;
-  }
-  try {
-    const saved = await api(`/api/cases/${state.caseId}/review`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ verdict: state.verdict, note: $("review-note").value }),
-    });
-    state.current = saved;
-    $("review-status").textContent = `Kaydedildi · ${timeOf(saved.review.saved_at)}`;
-    return true;
-  } catch (error) {
-    $("review-status").textContent = error.message;
-    return false;
-  }
-}
-
-function reviewIsDirty() {
-  const saved = state.current?.review;
-  const note = $("review-note").value.trim();
-  if (!saved) return Boolean(state.verdict);
-  return saved.verdict !== state.verdict || saved.note !== note;
-}
-
-// ---- viewer (NiiVue) -----------------------------------------------------
-const viewer = {
-  nv: null,
-  ready: null,
-
-  message(text) {
-    $("viewer-message").textContent = text;
-    $("viewer-message").hidden = !text;
-  },
-
-  init() {
-    if (this.ready) return this.ready;
-    const probe = document.createElement("canvas").getContext("webgl2");
-    if (!probe) {
-      this.message("Bu tarayıcıda WebGL2 kapalı; görüntüler gösterilemiyor. Ölçümler sağdaki panelde.");
-      return (this.ready = Promise.reject(new Error("WebGL2 yok")));
-    }
-    this.nv = new Niivue({
-      backColor: [0, 0, 0, 1],
-      crosshairColor: [0.93, 0.94, 0.94, 0.6],
-      crosshairWidthUnit: "percent",
-      crosshairWidth: 0.3,
-      crosshairGap: 8,
-      isRadiologicalConvention: true,     // patient's right on the left of the picture
-      isColorbar: false,
-      isOrientCube: false,
-      multiplanarLayout: MULTIPLANAR_TYPE.GRID,
-      multiplanarShowRender: SHOW_RENDER.NEVER,
-      show3Dcrosshair: false,
-      // NiiVue's own hotkeys (V: cycle views, C/P: clip planes) would fight ours; "" never matches.
-      viewModeHotKey: "",
-      clipPlaneHotKey: "",
-      cycleClipPlaneHotKey: "",
-    });
-    this.nv.onLocationChange = (location) => this.readout(location);
-    return (this.ready = this.nv.attachToCanvas($("gl")));
-  },
-
-  // Load one sequence plus the mask. `jumpTo` (mm) moves the crosshair after loading;
-  // without it the current position is kept, so switching sequence stays on the same slice.
-  async load(caseId, sequence, { jumpTo = null } = {}) {
-    const token = ++state.loadToken;
-    try { await this.init(); } catch { return; }
-    this.message(`${SEQUENCE_LABEL[sequence]} yükleniyor`);
-    const keep = jumpTo ? null : Array.from(this.nv.scene.crosshairPos);
-    try {
-      await this.nv.loadVolumes([
-        { url: `/api/cases/${caseId}/volumes/${sequence}.nii.gz` },
-        { url: `/api/cases/${caseId}/volumes/seg.nii.gz`, opacity: state.opacity },
-      ]);
-    } catch (error) {
-      if (token === state.loadToken) this.message(`Görüntü yüklenemedi: ${error.message ?? error}`);
-      return;
-    }
-    if (token !== state.loadToken) return;        // a newer load superseded this one
-    this.applyLayers();
-    this.setView(state.view);
-    if (jumpTo) this.jump(jumpTo);
-    else { this.nv.scene.crosshairPos = keep; this.nv.drawScene(); }
-    this.message("");
-  },
-
-  // Colours per label value. A hidden layer gets alpha 0.
-  applyLayers() {
-    const mask = this.nv?.volumes[1];
-    if (!mask) return;
-    const table = { R: [0, 0, 0, 0, 0], G: [0, 0, 0, 0, 0], B: [0, 0, 0, 0, 0], A: [0, 0, 0, 0, 0], I: [0, 1, 2, 3, 4], labels: ["", "", "", "", ""] };
-    for (const layer of LAYERS) {
-      [table.R[layer.value], table.G[layer.value], table.B[layer.value]] = layer.rgb;
-      table.A[layer.value] = state.visible[layer.value] && !state.maskOff ? 255 : 0;
-      table.labels[layer.value] = layer.name;
-    }
-    mask.setColormapLabel(table);
-    this.nv.updateGLVolume();
-    $("mask-off-note").hidden = !state.maskOff;
-  },
-
-  setOpacity(value) {
-    if (this.nv?.volumes[1]) this.nv.setOpacity(1, value);
-  },
-
-  setView(view) {
-    if (!this.nv) return;
-    const types = { multi: SLICE_TYPE.MULTIPLANAR, axial: SLICE_TYPE.AXIAL, coronal: SLICE_TYPE.CORONAL, sagittal: SLICE_TYPE.SAGITTAL };
-    if (view === "multi") {
-      // Big axial view on the left, coronal and sagittal stacked on the right.
-      this.nv.setCustomLayout([
-        { sliceType: SLICE_TYPE.AXIAL, position: [0, 0, 0.62, 1] },
-        { sliceType: SLICE_TYPE.CORONAL, position: [0.62, 0, 0.38, 0.5] },
-        { sliceType: SLICE_TYPE.SAGITTAL, position: [0.62, 0.5, 0.38, 0.5] },
-      ]);
-    } else {
-      this.nv.clearCustomLayout();
-    }
-    this.nv.setSliceType(types[view]);
-  },
-
-  jump(mm) {
-    if (!this.nv?.volumes.length) return;
-    this.nv.scene.crosshairPos = this.nv.mm2frac(mm);
-    this.nv.drawScene();
-    this.nv.createOnLocationChange();             // refresh the readout for the new position
-  },
-
-  readout(location) {
-    const base = this.nv.volumes[0];
-    if (!base || !location) return;
-    const slices = base.dimsRAS[3];
-    const slice = Math.min(slices, Math.max(1, Math.round(location.frac[2] * (slices - 1)) + 1));
-    $("readout-slice").textContent = `Aksiyel ${slice}/${slices}`;
-    $("readout-mm").textContent = `${number(location.mm[0], 0)}, ${number(location.mm[1], 0)}, ${number(location.mm[2], 0)} mm`;
-    const value = Math.round(location.values?.[1]?.value ?? 0);
-    const layer = LAYERS.find((l) => l.value === value);
-    const label = $("readout-label");
-    label.textContent = layer ? layer.name : "";
-    label.style.setProperty("--c", layer && state.visible[value] && !state.maskOff ? `rgb(${layer.rgb.join(",")})` : "transparent");
-  },
-};
-
-// ---- viewer actions (shared by buttons and keyboard) ------------------------
-function setSequence(sequence) {
-  if (!sequence || sequence === state.sequence) return;
-  state.sequence = sequence;
-  syncControls();
-  viewer.load(state.caseId, sequence);
-}
-
-function setView(view) {
-  if (!view) return;
-  state.view = view;
-  syncControls();
-  viewer.setView(state.view);
-}
-
-function toggleMask() {
-  state.maskOff = !state.maskOff;
-  viewer.applyLayers();
-}
-
-function jumpToLargest() {
-  if (state.current?.analysis?.has_tumor) viewer.jump(state.current.analysis.key_mm);
-}
-
-// ---- keyboard shortcuts ------------------------------------------------------
+// ---- keyboard shortcuts ------------------------------------------------------------------------
 const VIEW_KEYS = { a: "axial", c: "coronal", s: "sagittal" };
+const SLIDER_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"];
 
 // Typing into a text box must never switch sequences. Checkboxes, sliders and buttons
 // keep shortcuts working, otherwise one click on a layer box would silently disable them.
@@ -722,15 +310,19 @@ function toggleHelp() {
 }
 
 function onKey(event) {
-  if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
-  if (event.key === "?") { stop(event); return toggleHelp(); }
+  if (isTyping(event.target)) return;
+  const modified = event.ctrlKey || event.metaKey || event.altKey;
+  if (event.key === "?" && !modified) { stop(event); return toggleHelp(); }
   // Viewer keys only when a finished case is on screen and no dialog is open.
   if ($("view-case").hidden || document.querySelector("dialog[open]")) return;
+  if (event.target.type === "range" && SLIDER_KEYS.includes(event.key)) return;     // these move the slider itself
+  if (V.viewerKey?.(event)) return stop(event);
+  if (modified) return;
   const key = event.key.toLowerCase();
-  if (["1", "2", "3", "4"].includes(key)) setSequence(SEQUENCES[Number(key) - 1]);
-  else if (VIEW_KEYS[key]) setView(state.view === VIEW_KEYS[key] ? "multi" : VIEW_KEYS[key]);   // again: back to three
-  else if (key === "m") toggleMask();
-  else if (key === "g") jumpToLargest();
+  if (["1", "2", "3", "4"].includes(key)) V.setSequence(SEQUENCES[Number(key) - 1]);
+  else if (VIEW_KEYS[key]) V.setView(state.view === VIEW_KEYS[key] ? "multi" : VIEW_KEYS[key]);   // again: back to three
+  else if (key === "m") V.toggleMask();
+  else if (key === "g") V.jumpToLargest();
   else return;
   stop(event);
 }
@@ -743,100 +335,106 @@ function stop(event) {
   event.stopPropagation();
 }
 
-// ---- wiring --------------------------------------------------------------
-function route() {
-  const match = location.hash.match(/^#\/vaka\/([a-z0-9-]+)$/);
-  if (match) openCase(match[1]);
-  else openUpload();
+// ---- wiring --------------------------------------------------------------------------------------
+function showOpacity() {
+  const percent = Math.round(state.opacity * 100);
+  $("opacity").value = percent;
+  $("opacity-value").textContent = `%${percent}`;
 }
 
-function wire() {
-  $("upload-form").addEventListener("submit", submitUpload);
-  $("demo-button").addEventListener("click", (e) => startCase(() => api("/api/cases/demo", { method: "POST" }), e.currentTarget));
-
-  const dropzone = $("dropzone");
-  const multi = $("multi-input");
-  dropzone.addEventListener("click", () => multi.click());
-  dropzone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); multi.click(); } });
-  multi.addEventListener("change", () => { assignFiles(multi.files); multi.value = ""; });
-  for (const type of ["dragenter", "dragover"])
-    dropzone.addEventListener(type, (e) => { e.preventDefault(); dropzone.classList.add("is-over"); });
-  for (const type of ["dragleave", "drop"])
-    dropzone.addEventListener(type, (e) => { e.preventDefault(); dropzone.classList.remove("is-over"); });
-  dropzone.addEventListener("drop", (e) => assignFiles(e.dataTransfer.files));
-  // Dropping a file outside the zone must not make the browser navigate away to it.
-  for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => e.preventDefault());
-
-  $("new-case").addEventListener("click", openUpload);
-  document.querySelector('[data-action="new-case"]').addEventListener("click", openUpload);
-  $("case-select").addEventListener("change", (e) => {
-    if (e.target.value) location.hash = `#/vaka/${e.target.value}`;
-    e.target.blur();      // a focused <select> swallows shortcut keys (and type-ahead would switch case)
-  });
-
-  $("sequence-control").addEventListener("click", (e) => setSequence(e.target.dataset.sequence));
-  $("view-control").addEventListener("click", (e) => setView(e.target.dataset.view));
-  $("jump-button").addEventListener("click", jumpToLargest);
-
+function wireViewerControls() {
+  $("sequence-control").addEventListener("click", (e) => V.setSequence(e.target.dataset.sequence));
+  $("view-control").addEventListener("click", (e) => V.setView(e.target.dataset.view));
+  $("jump-button").addEventListener("click", V.jumpToLargest);
+  $("shortcut-button").addEventListener("click", toggleHelp);
   $("layers").addEventListener("change", (e) => {
     state.visible[Number(e.target.dataset.label)] = e.target.checked;
-    viewer.applyLayers();
+    V.viewer.applyLayers();
   });
   $("opacity").addEventListener("input", (e) => {
     state.opacity = Number(e.target.value) / 100;
-    $("opacity-value").textContent = `${e.target.value}%`;
-    viewer.setOpacity(state.opacity);
+    V.viewer.setOpacity(state.opacity);
+    showOpacity();
   });
+}
 
-  $("verdict-control").addEventListener("click", (e) => {
-    if (!e.target.dataset.verdict) return;
-    state.verdict = e.target.dataset.verdict;
-    syncControls();
-    $("review-status").textContent = "Kaydedilmedi";
+function wirePanel() {
+  $("verdict-control").addEventListener("click", (e) => { if (e.target.dataset.verdict) setVerdict(e.target.dataset.verdict); });
+  $("review-note").addEventListener("input", showReviewStatus);
+  $("save-review").addEventListener("click", (e) => busy(e.currentTarget, saveReview));
+  $("report-button").addEventListener("click", openReport);
+  $("review-link").addEventListener("click", () => {
+    $("review-title").scrollIntoView({ block: "center" });
+    $("verdict-control").querySelector("button").focus({ preventScroll: true });
   });
-  $("review-note").addEventListener("input", () => { $("review-status").textContent = "Kaydedilmedi"; });
-  $("save-review").addEventListener("click", saveReview);
-  $("report-button").addEventListener("click", async () => {
-    // Open the tab first (inside the click) so pop-up blockers allow it, then point it at the PDF.
-    const tab = window.open("", "_blank");
-    if (reviewIsDirty()) await saveReview();
-    let url = `/api/cases/${state.caseId}/report.pdf?t=${Date.now()}`;
-    if (state.compare && $("compare-in-report").checked) {
-      const other = state.compare.earlier.id === state.caseId ? state.compare.later : state.compare.earlier;
-      url += `&compare=${encodeURIComponent(other.id)}`;
-    }
-    if (tab) tab.location = url; else location.href = url;
+  $("save-meta").addEventListener("click", async (e) => {
+    if (!(await busy(e.currentTarget, saveMeta))) return;
+    await refreshCaseList().catch(() => {});
+    document.title = `${caseLabel(state.current)} – NeuraScan`;
+    renderFollowup();                                     // the dates decide order and interval
   });
-
-  $("save-meta").addEventListener("click", saveMeta);
   for (const id of ["case-patient", "case-date"])
-    $(id).addEventListener("input", () => { $("meta-status").textContent = "Kaydedilmedi"; });
-  $("compare-button").addEventListener("click", runCompare);
-  $("compare-close").addEventListener("click", closeCompare);
+    $(id).addEventListener("input", () => { $("meta-status").textContent = metaIsDirty() ? "Kaydedilmedi." : ""; });
+}
 
+// With the mouse a case opens at once. With the keyboard a closed <select> changes on every arrow key, so there
+// the choice only counts on Enter or when the focus leaves; Esc goes back to the open case.
+function wireCaseSelect() {
+  const select = $("case-select");
+  let keyDown = false;              // a change while a key is held comes from that key
+  const commit = () => { if (select.value && select.value !== state.caseId) location.hash = `#/vaka/${select.value}`; };
+  select.addEventListener("keydown", (e) => {
+    keyDown = !["Enter", "Tab", "Escape"].includes(e.key);
+    if (e.key === "Escape") select.value = state.caseId ?? "";
+    if (e.key !== "Enter" || !select.value || select.value === state.caseId) return;
+    e.preventDefault();             // or the list would drop down
+    commit();
+  });
+  select.addEventListener("keyup", () => { keyDown = false; });
+  select.addEventListener("change", () => { if (!keyDown) commit(); });
+  select.addEventListener("blur", () => {
+    keyDown = false;
+    if (document.activeElement !== select) commit();        // still active: only the window lost the focus
+  });
+}
+
+function wire() {
+  wireStart();
+  wireFollowup();
+  wireViewerControls();
+  wirePanel();
+  $("new-case").addEventListener("click", newCase);
+  document.querySelector('[data-action="new-case"]').addEventListener("click", newCase);
+  wireCaseSelect();
+  $("model-chip").addEventListener("click", () => {
+    if (screen !== "case") return;
+    $("model-title").focus({ preventScroll: true });
+    $("model-block").scrollIntoView({ block: "start" });
+  });
+  $("retry-button").addEventListener("click", retry);
   for (const button of document.querySelectorAll('[data-action="delete-case"]')) button.addEventListener("click", askDelete);
   $("delete-confirm").addEventListener("click", confirmDelete);
 
-  $("shortcut-button").addEventListener("click", toggleHelp);
+  document.addEventListener("neurascan:case-updated", (e) => caseUpdated(e.detail));
   window.addEventListener("keydown", onKey, true);    // true = capture phase, before NiiVue
-
   window.addEventListener("hashchange", route);
+  window.addEventListener("beforeunload", (e) => { if (unsavedWork().length) e.preventDefault(); });
 }
 
 async function start() {
   wire();
-  renderSlots();
   try {
-    await refreshModel();
+    showModelState(await refreshModel());
     await refreshCaseList();
   } catch (error) {
-    show("upload");
+    shownHash = location.hash || "#/";
+    show("start");
     return showUploadError(error.message);
   }
-  route();
+  return route();
 }
 
 // Handy when debugging from the browser console.
-window.neurascan = { state, viewer };
+window.neurascan = { state, viewer: V.viewer };
 
 start();

@@ -1,26 +1,22 @@
-# Brain MRI Decision Support System - Local-only PoC
-# 100% local execution (AMD RX 9060 XT via ROCm/DirectML, or CPU). No external APIs.
+# NeuraScan: what the program needs to run. Python 3.11 or newer.
+# Ranges, not exact versions: newest tested release up to the next one that may break something.
+# Python 3.11 gets the last numpy/scipy that still supports it; pip picks that by itself.
 
-# --- Deep Learning ---
-torch
-torchvision
-monai              # 3D SegResNet, medical transforms, sliding-window inference
+# Model
+torch>=2.8,<2.16        # 2.16 removed torch.jit.interface, which monai 1.6.2 still needs at import
+monai>=1.6,<1.7
+numpy>=2.0,<3
+scipy>=1.13,<2          # connected components, HD95, the sample patient's follow-up
 
-# --- Medical / Image I/O ---
-nibabel            # NIfTI (.nii / .nii.gz) MRI volume loading
-opencv-python      # Image processing & heatmap overlay
-Pillow             # Basic image handling
-scikit-image       # Slice normalization / preprocessing
+# MR files and images
+nibabel>=5.3,<6
+Pillow>=11,<14
 
-# --- Numerics ---
-numpy
-scipy              # Connected components (post-processing); also needed by MONAI for HD95
+# Local web server
+fastapi>=0.160,<0.200
+starlette>=1.0,<2
+uvicorn>=0.40,<1
+python-multipart>=0.0.20,<0.1
 
-# --- Local web app ---
-fastapi            # API server for the radiologist workstation
-uvicorn            # Runs the server
-python-multipart   # File uploads
-matplotlib         # Training curves in the Kaggle notebook
-
-# --- Reporting ---
-fpdf2              # Local PDF medical report generation (no external service)
+# PDF report
+fpdf2>=2.8.1,<3

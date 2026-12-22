@@ -1,0 +1,4 @@
+# Windows runs .bat files reliably only with CRLF line ends; the shell needs LF.
+*.bat text eol=crlf
+*.sh text eol=lf
+*.nii.gz binary

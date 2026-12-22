@@ -79,6 +79,11 @@ def test_evaluate_scores_only_held_out_patients(trained, fake_brats_dir, tmp_pat
         stats = summary["hd95"][region]
         assert stats["num_finite"] + stats["num_undefined"] == len(rows)
         assert stats["num_undefined"] == sum(math.isnan(v) for v in hd)
+        # Predicted and true volume per patient, and the error summary built from them.
+        errors = [float(r[f"pred_cm3_{region}"]) - float(r[f"true_cm3_{region}"]) for r in rows]
+        assert summary["volume_error_cm3"][region]["mean_error"] == pytest.approx(sum(errors) / len(errors))
+        assert all(float(r[f"true_cm3_{region}"]) > 0 for r in rows)
+    assert list(rows[0])[:7] == ["case_id", "dice_TC", "dice_WT", "dice_ET", "hd95_TC", "hd95_WT", "hd95_ET"]
     assert summary["tta"] is False and summary["min_component_voxels"] == 0
     assert "hd95_convention" in summary
     assert json.loads((tmp_path / "test_summary.json").read_text()) == summary

@@ -1,0 +1,193 @@
+/* Styles of the image side: toolbar, tools, slice rail, picture, two scans side by side. Panel styles are in
+   app.css. Sizes follow the width of the viewer itself (container queries), not of the window, because the
+   panel beside it takes its share. */
+
+.viewer { display: flex; flex-direction: column; container: viewer / inline-size; min-width: 0; min-height: 0; }
+.viewer button:disabled { opacity: 0.38; cursor: default; pointer-events: none; }
+.viewer .segmented button { padding: 6px 11px; white-space: nowrap; }
+.viewer .segmented button:focus-visible { outline-offset: -3px; }
+.viewer .segmented button[aria-pressed="true"]:focus-visible { outline-color: var(--ink); }
+.btn-small { height: 28px; padding: 0 10px; font-size: 12.5px; }
+
+/* ---- top row: what am I looking at ------------------------------------- */
+.viewer .viewer-bar { flex: none; flex-wrap: nowrap; gap: 10px; padding: 9px 12px; }
+.viewer .viewer-bar .btn { height: 32px; margin-left: auto; padding: 0 12px; font-size: 13px; }
+
+/* ---- the row of the tool in use --------------------------------------------- */
+.context-bar {
+  flex: none; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap;
+  padding: 7px 12px; min-height: 44px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 13px;
+}
+.context-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.context-note { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.context-note:empty { display: none; }
+.context-note.is-error { color: var(--danger); white-space: normal; }
+.context-bar .segmented button { padding: 4px 10px; font-size: 12.5px; }
+.context-bar .segmented i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--c); }
+
+/* Correcting changes the measurements, so the mode must be impossible to miss: amber row, amber frame. */
+.context-bar.is-correcting { background: var(--warn-bg); border-bottom-color: #5a4720; justify-content: space-between; }
+.mode-name { color: var(--warn); font-weight: 600; white-space: nowrap; }
+.is-correcting .context-note { color: var(--text); }
+.is-correcting .context-note.is-error { color: var(--danger); }
+.viewer.is-correcting .canvas-wrap::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--warn); pointer-events: none; z-index: 3; }
+.brush-size { display: inline-flex; align-items: center; gap: 8px; }
+.brush-size input { width: 92px; accent-color: var(--paper); }
+.brush-size .num { width: 42px; font-size: 12px; }
+
+.chips { display: inline-flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.chips:empty { display: none; }
+.chips > button, .chip-ruler {
+  font: 500 12px/1 var(--mono); color: var(--text); white-space: nowrap; flex: none;
+  height: 26px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: 4px;
+}
+.chips > button { padding: 0 8px; cursor: pointer; font-family: var(--sans); }
+.chip-ruler { display: inline-flex; }
+.chip-ruler button { font: inherit; color: inherit; background: none; border: 0; padding: 0 8px; cursor: pointer; }
+.chip-ruler button + button { padding: 0 7px; border-left: 1px solid var(--line-strong); color: var(--text-2); }
+.chips button:hover { color: #fff; background: #242a30; }
+.chip-ruler.is-selected { border-color: var(--paper); }
+#measure-bar { flex-wrap: nowrap; }
+#measure-close { margin-left: auto; }
+#diameter-toggle { white-space: nowrap; }
+
+/* ---- tools beside the picture -------------------------------------------------- */
+.viewer-body { flex: 1; display: flex; min-height: 0; }
+.viewer-tools { flex: none; width: 122px; padding: 10px 8px; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid var(--line); overflow-y: auto; }
+.tool-group { display: grid; gap: 1px; }
+.tool-group h3 { margin: 0 0 4px 8px; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.tool {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px;
+  font: inherit; font-size: 12.5px; color: var(--text-2); text-align: left; white-space: nowrap;
+  background: none; border: 0; border-radius: 5px; cursor: pointer;
+}
+.tool:hover { color: var(--text); background: var(--raised); }
+.tool:active { background: #242a30; }
+.tool[aria-pressed="true"] { color: var(--ink); background: var(--paper); font-weight: 600; }
+.tool:focus-visible { outline-offset: -2px; }
+.tool svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+#tool-correct[aria-pressed="true"] { background: var(--warn); }
+
+/* ---- the picture ------------------------------------------------------------ */
+.viewer .canvas-wrap { flex: 1; min-width: 0; overflow: hidden; }
+.pane { position: absolute; inset: 0; display: flex; background: #000; }
+.pane-view { position: relative; flex: 1; min-width: 0; }
+.viewer .canvas-wrap canvas.marks { pointer-events: none; }
+.viewer .canvas-wrap canvas.scan { touch-action: none; cursor: default; }
+.pane[data-tool="measure"] canvas.scan { cursor: crosshair; }
+.pane[data-tool="draw"] canvas.scan { cursor: none; }
+/* The frame sits above the picture: an outline of the canvas itself would be hidden under the marks. */
+.pane-view:has(canvas:focus-visible)::after, .view-3d:has(canvas:focus-visible)::after {
+  content: ""; position: absolute; inset: 0; border: 2px solid var(--paper); pointer-events: none;
+}
+
+.rail { position: relative; z-index: 1; flex: none; width: 24px; margin: 8px 0 8px 6px; cursor: ns-resize; touch-action: none; }
+.viewer .canvas-wrap .rail canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pane[data-layout="multi"][data-tall="true"] .rail { height: calc(64% - 12px); }
+/* It moves axial slices; in the other single views it would move nothing the user sees. */
+.pane[data-layout="coronal"] .rail, .pane[data-layout="sagittal"] .rail { visibility: hidden; }
+
+.viewer .viewer-message {
+  inset: auto; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 7px 14px; z-index: 4;
+  color: var(--text); background: rgba(23, 27, 31, 0.95); border: 1px solid var(--line-strong); border-radius: var(--radius); font-size: 13px;
+}
+.mask-source { position: absolute; left: 40px; top: 10px; z-index: 2; background: var(--bg); border-radius: var(--radius); }
+.mask-source .segmented button { padding: 4px 10px; font-size: 12.5px; }
+.stability-legend {
+  position: absolute; left: 40px; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px;
+  font-size: 12px; color: var(--text-2); background: rgba(9, 11, 13, 0.88); border: 1px solid var(--line-strong); border-radius: var(--radius);
+}
+.stability-legend strong { color: var(--text); font-weight: 600; }
+.stability-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--c); }
+
+.view-3d { position: absolute; inset: 0; background: #000; }
+.viewer .view-3d canvas { cursor: grab; touch-action: none; }
+.viewer .view-3d canvas:active { cursor: grabbing; }
+.letters i { position: absolute; transform: translate(-50%, -50%); font: 500 12px var(--mono); color: var(--text-2); pointer-events: none; }
+.note-3d { position: absolute; left: 0; right: 0; bottom: 10px; padding: 0 16px; text-align: center; font-size: 12px; color: var(--text-3); pointer-events: none; }
+
+/* ---- two scans side by side ----------------------------------------------------- */
+.side-by-side { position: absolute; inset: 0; display: flex; flex-direction: column; background: #000; }
+.compare-head { flex: none; display: flex; align-items: center; gap: 16px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 13px; }
+.compare-head strong { color: var(--warn); font-weight: 600; }
+.compare-head .btn { margin-left: auto; }
+.compare-row { flex: 1; display: flex; min-height: 0; }
+.compare-side { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.compare-side + .compare-side { border-left: 1px solid var(--line-strong); }
+.compare-side header { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 8px 12px 4px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+.compare-side header strong { font-size: 15px; font-weight: 600; color: var(--text); }
+.compare-side header .role { overflow: hidden; text-overflow: ellipsis; }
+.compare-side header .slice { margin-left: auto; font-size: 12px; }
+.compare-side .pane { position: relative; inset: auto; flex: 1; min-height: 0; }
+
+/* ---- bottom row -------------------------------------------------------------------- */
+.viewer .viewer-foot { flex: none; gap: 16px; padding: 6px 12px; white-space: nowrap; }
+.viewer-foot .link-button { flex: none; }
+.viewer-foot .hint { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- narrower viewers ---------------------------------------------------------------- */
+@container viewer (max-width: 900px) {
+  .viewer-foot .hint { display: none; }
+  .viewer .viewer-foot .link-button { margin-left: auto; }
+}
+@container viewer (max-width: 800px) {
+  .viewer-tools { width: 48px; padding: 10px 6px; gap: 10px; }
+  .tool-group + .tool-group { padding-top: 10px; border-top: 1px solid var(--line); }
+  .tool-group h3 { display: none; }
+  .tool { justify-content: center; height: 36px; padding: 0; }
+  .tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tool svg { width: 18px; height: 18px; }
+}
+@container viewer (max-width: 700px) {
+  .viewer .viewer-bar { gap: 8px; padding: 9px 10px; }
+  .viewer .viewer-bar .segmented button { padding: 6px 9px; font-size: 12.5px; }
+  .viewer .viewer-bar .btn { padding: 0 10px; font-size: 12.5px; }
+}
+/* Two scans here: the role gets its own line on both sides, so nothing is cut off and the pictures stay level. */
+@container viewer (max-width: 800px) {
+  .compare-side header { flex-wrap: wrap; gap: 0 10px; }
+  .compare-side header .role { order: 1; flex: 1 0 100%; }
+}
+@container viewer (max-width: 380px) {
+  .context-bar.is-correcting .segmented button { padding: 6px 5px; font-size: 12px; }
+  .context-bar.is-correcting .segmented i { margin-right: 4px; }
+}
+/* Phones: everything in one column, the tools become a row under the picture. */
+@container viewer (max-width: 560px) {
+  .viewer .viewer-bar { flex-wrap: wrap; }
+  .viewer .viewer-bar .segmented { flex: 1 0 100%; }
+  .viewer .viewer-bar .segmented button { flex: 1; padding: 8px 4px; }
+  .viewer .viewer-bar .btn { flex: 1; margin: 0; }
+  .viewer-body { flex-direction: column-reverse; }
+  .viewer-tools { width: auto; flex-direction: row; gap: 0; padding: 4px; border-right: 0; border-top: 1px solid var(--line); }
+  .tool-group { display: flex; flex: 3; }
+  .tool-group:nth-child(2) { flex: 4; }
+  .tool-group + .tool-group { padding-top: 0; border-top: 0; border-left: 1px solid var(--line); margin-left: 3px; padding-left: 3px; }
+  .tool { height: 42px; }
+  .rail { width: 32px; margin-left: 4px; }
+  .context-note { white-space: normal; }
+  /* Correcting: three rows, so the picture keeps its place. State; buttons and brush size; brush and region. */
+  .context-bar.is-correcting { gap: 8px; justify-content: flex-start; }
+  .context-bar.is-correcting .context-group { display: contents; }
+  .context-bar.is-correcting .context-note { flex: 1 0 calc(100% - 120px); min-width: 0; }
+  .context-bar.is-correcting .btn { height: 34px; }
+  .brush-size { order: 1; flex: 1 1 96px; min-width: 0; }
+  .brush-size input { flex: 1; min-width: 0; width: 0; }
+  .context-bar.is-correcting .segmented { order: 2; flex: 1 1 auto; }
+  .context-bar.is-correcting .segmented button { flex: 1; padding: 6px 7px; }
+  /* "Modele dön" and "Geri al" share one place: the first makes sense before drawing, the second after it. */
+  .context-group:has(#correct-save:not(:disabled)) #correct-revert { display: none; }
+  .context-group:has(#correct-revert:not([hidden])) #correct-undo:disabled { display: none; }
+  #measure-bar { flex-wrap: wrap; }
+  .compare-row { flex-direction: column; }
+  .compare-side + .compare-side { border-left: 0; border-top: 1px solid var(--line-strong); }
+  .viewer .viewer-foot { flex-wrap: wrap; gap: 2px 14px; }
+  .mask-source, .stability-legend { left: 44px; }
+}
+#readout-label:empty { display: none; }
+@media (max-width: 980px) {
+  .viewer { height: max(560px, 82vh); }
+}
+@media (max-width: 600px) {
+  .viewer:has(.side-by-side:not([hidden])) { height: 1000px; }     /* two pictures below each other */
+}

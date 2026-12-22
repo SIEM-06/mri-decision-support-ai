@@ -128,7 +128,7 @@ def test_case_keeps_test_hd95_and_its_report_still_builds(client, fake_brats_dir
 
 
 def test_frontend_shows_hd95_next_to_test_dice(client):
-    script = client.get("/app.js").text
+    script = client.get("/format.js").text
     assert "test_hd95" in script and "HD95 (mm)" in script
 
 

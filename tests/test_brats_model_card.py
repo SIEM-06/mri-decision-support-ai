@@ -116,3 +116,41 @@ def test_command_line_refuses_with_a_clear_message(tmp_path):
     assert result.returncode != 0
     assert "Model card NOT written" in result.stderr
     assert not (tmp_path / "card.md").exists()
+
+
+# ---- per-patient file and model.json ------------------------------------------
+PER_CASE = """case_id,dice_TC,dice_WT,dice_ET,hd95_TC,hd95_WT,hd95_ET
+f,0.1,0.3,0.5678,1,2,nan
+g,0.1234,0.4,0.6678,1,2,nan
+h,0.1468,0.3368,0.4678,1,2,nan
+"""
+
+
+def test_card_adds_spread_and_poor_results_from_the_per_patient_file(files):
+    (files / "eval" / "test_per_case.csv").write_text(PER_CASE)
+    (files / "eval" / "model.json").write_text(json.dumps({"sha256": "abc123", "dataset": "Set X", "dataset_note": "Not Y."}))
+    text = write_model_card(files / "eval" / "test_summary.json", files / "history.json",
+                            files / "card.md").read_text(encoding="utf-8")
+    assert "%95 güven aralığı" in text and "tek bir hastadaki sonucun güveni değildir" in text
+    tc_row = next(line for line in text.splitlines() if line.startswith("| Tümör çekirdeği (TC) | 0.123 |"))
+    assert "3 / 3 hasta" in tc_row
+    assert "abc123" in text and "Veri seti: Set X" in text and "Not Y." in text
+
+
+def test_card_says_when_undefined_hd95_values_make_the_average_look_better():
+    text = build_model_card(SUMMARY, HISTORY, SPLIT)
+    assert "Dikkat:** Tüm tümör (WT) için HD95 ortalaması ve medyanı 3 hastanın 2 tanesinden" in text
+    assert "Dikkat:** Tümör çekirdeği" not in text
+
+
+def test_per_patient_file_of_another_evaluation_is_refused(files):
+    (files / "eval" / "test_per_case.csv").write_text(PER_CASE.replace("0.1234", "0.9"))
+    with pytest.raises(ModelCardError, match="different evaluations"):
+        write_model_card(files / "eval" / "test_summary.json", files / "history.json", files / "card.md")
+
+
+def test_the_card_in_the_repository_is_up_to_date(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    results = root / "results" / "segresnet_brats2020"
+    fresh = write_model_card(results / "test_summary.json", results / "history.json", tmp_path / "card.md")
+    assert fresh.read_text(encoding="utf-8") == (root / "docs" / "MODEL_KARTI.md").read_text(encoding="utf-8")
