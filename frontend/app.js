@@ -27,7 +27,8 @@ let screen = null;
 function show(name) {
   const changed = screen !== name;
   for (const other of Object.keys(TITLE)) $(`view-${other}`).hidden = other !== name;
-  if (changed && screen !== null) $(TITLE[name]).focus({ preventScroll: true });
+  // The case selector must not keep the focus either: it would swallow the shortcut keys.
+  if ((changed && screen !== null) || document.activeElement === $("case-select")) $(TITLE[name]).focus({ preventScroll: true });
   if (changed) scrollTo(0, 0);
   screen = name;
   const c = name === "start" ? null : state.current;
@@ -170,9 +171,7 @@ async function caseUpdated(updated) {
   state.current = updated;
   renderPanel(updated, { keepDraft: true });
   renderStability();
-  const hadCompare = Boolean(state.compare);
-  if (hadCompare) document.querySelector("#compare-button").click();
-  else await renderFollowup();
+  await renderFollowup();
 }
 
 // ---- progress and failure ------------------------------------------------------------
@@ -284,6 +283,7 @@ function askDelete() {
 async function confirmDelete(event) {
   try {
     await busy(event.currentTarget, () => api(`/api/cases/${state.caseId}`, { method: "DELETE" }));
+    V.discardCorrection?.();                            // drawn on a case that no longer exists; if deleting failed, it stays
     $("delete-dialog").close();
     backToStart("");
   } catch (error) {
@@ -371,11 +371,31 @@ function wirePanel() {
     if (!(await busy(e.currentTarget, saveMeta))) return;
     await refreshCaseList().catch(() => {});
     document.title = `${caseLabel(state.current)} – NeuraScan`;
-    if (state.compare) $("compare-button").click();       // the dates decide order and interval
-    renderFollowup();
+    renderFollowup();                                     // the dates decide order and interval
   });
   for (const id of ["case-patient", "case-date"])
     $(id).addEventListener("input", () => { $("meta-status").textContent = metaIsDirty() ? "Kaydedilmedi." : ""; });
+}
+
+// With the mouse a case opens at once. With the keyboard a closed <select> changes on every arrow key, so there
+// the choice only counts on Enter or when the focus leaves; Esc goes back to the open case.
+function wireCaseSelect() {
+  const select = $("case-select");
+  let keyDown = false;              // a change while a key is held comes from that key
+  const commit = () => { if (select.value && select.value !== state.caseId) location.hash = `#/vaka/${select.value}`; };
+  select.addEventListener("keydown", (e) => {
+    keyDown = !["Enter", "Tab", "Escape"].includes(e.key);
+    if (e.key === "Escape") select.value = state.caseId ?? "";
+    if (e.key !== "Enter" || !select.value || select.value === state.caseId) return;
+    e.preventDefault();             // or the list would drop down
+    commit();
+  });
+  select.addEventListener("keyup", () => { keyDown = false; });
+  select.addEventListener("change", () => { if (!keyDown) commit(); });
+  select.addEventListener("blur", () => {
+    keyDown = false;
+    if (document.activeElement !== select) commit();        // still active: only the window lost the focus
+  });
 }
 
 function wire() {
@@ -385,10 +405,7 @@ function wire() {
   wirePanel();
   $("new-case").addEventListener("click", newCase);
   document.querySelector('[data-action="new-case"]').addEventListener("click", newCase);
-  $("case-select").addEventListener("change", (e) => {
-    if (e.target.value) location.hash = `#/vaka/${e.target.value}`;
-    e.target.blur();      // a focused <select> swallows shortcut keys (and type-ahead would switch case)
-  });
+  wireCaseSelect();
   $("model-chip").addEventListener("click", () => {
     if (screen !== "case") return;
     $("model-title").focus({ preventScroll: true });

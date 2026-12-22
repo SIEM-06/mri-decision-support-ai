@@ -3,7 +3,7 @@
 //   the stability    - does the model draw this scan the same way when it is mirrored? Not a confidence value.
 
 import { $, api, el, state } from "./common.js";
-import { REGIONS, REGION_NAME, hd95Text, isCorrected, modelChip, number, numberOr, suffix } from "./format.js";
+import { REGIONS, REGION_NAME, hd95Text, isCorrected, modelChip, number, numberOr, suffix, volumeText } from "./format.js";
 import { stripPlot } from "./charts.js";
 import * as V from "./viewer.js";
 
@@ -109,8 +109,8 @@ export function renderStability() {
       el("table", { className: "table" },
         el("thead", {}, el("tr", {}, el("th", { scope: "col" }, `${stability.views} görünüm, cm³`), el("th", { scope: "col" }, "En az"), el("th", { scope: "col" }, "En çok"))),
         el("tbody", {}, ...REGIONS.map((r) => el("tr", {}, el("th", { scope: "row" }, REGION_NAME[r]),
-          el("td", {}, numberOr(v[r]?.min)), el("td", {}, numberOr(v[r]?.max)))))),
-      ...(Number.isFinite(stability.disagree_cm3) ? [el("p", {}, "Görünümlerin ayrıldığı hacim: ", el("span", { className: "num" }, `${number(stability.disagree_cm3)} cm³`))] : []),
+          el("td", {}, volumeText(v[r]?.min)), el("td", {}, volumeText(v[r]?.max)))))),
+      ...(Number.isFinite(stability.disagree_cm3) ? [el("p", {}, "Görünümlerin ayrıldığı hacim: ", el("span", { className: "num" }, `${volumeText(stability.disagree_cm3)} cm³`))] : []),
       ...(V.setStabilityVisible ? [mapToggle()] : []),
       about,
       ...(isCorrected(state.current) ? [el("p", { className: "fine" }, "Modelin kendi çizimi için hesaplandı; düzeltmeni kapsamaz.")] : []));

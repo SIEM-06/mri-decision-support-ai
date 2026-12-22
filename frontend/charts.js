@@ -5,7 +5,7 @@
 // edema and necrosis layers, so giving them those colours would say something wrong.
 
 import { $, el } from "./common.js";
-import { REGION_NAME, dateTr, number, stripOffsets, timelineGeometry, visibleLabels } from "./format.js";
+import { REGION_NAME, dateTr, number, stripOffsets, tickText, timelineGeometry, visibleLabels, volumeText } from "./format.js";
 
 function svg(tag, attributes = {}, ...children) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -48,7 +48,7 @@ export function timelineChart(studies, currentId, width) {
       svg("text", { x: GRID_LEFT, y: row.top - 24, class: "chart-title" }, REGION_NAME[row.region]),
       svg("line", { x1: GRID_LEFT, x2: width - SCALE_WIDTH, y1: row.top, y2: row.top, class: "grid" }),
       svg("line", { x1: GRID_LEFT, x2: width - SCALE_WIDTH, y1: row.bottom, y2: row.bottom, class: "axis" }),
-      svg("text", { x: width - SCALE_WIDTH + 6, y: row.top + 4, class: "tick" }, number(row.max, row.max < 1 ? 1 : row.max % 1 ? 1 : 0)),
+      svg("text", { x: width - SCALE_WIDTH + 6, y: row.top + 4, class: "tick" }, tickText(row.max)),
       svg("text", { x: width - SCALE_WIDTH + 6, y: row.bottom + 4, class: "tick" }, "0"),
     );
   }
@@ -69,7 +69,7 @@ export function timelineChart(studies, currentId, width) {
     const isCurrent = study.id === currentId;
     // Each study is a link, so it can be reached and opened with the keyboard as well.
     const group = svg("a", { href: `#/vaka/${study.id}`, class: isCurrent ? "study is-current" : "study",
-      "aria-label": `${dateTr(study.study_date)}, ${study.name}: ` + g.rows.map((r) => `${REGION_NAME[r.region]} ${number(study.volumes_cm3[r.region])} cm³`).join(", ") });
+      "aria-label": `${dateTr(study.study_date)}, ${study.name}: ` + g.rows.map((r) => `${REGION_NAME[r.region]} ${volumeText(study.volumes_cm3[r.region])} cm³`).join(", ") });
     const near = g.x.map((x) => Math.abs(x - g.x[i])).filter((d) => d > 0);
     const reach = Math.max(12, Math.min(24, ...near.map((d) => d / 2)));      // easy to hit, without covering a neighbour
     group.append(svg("rect", { x: g.x[i] - reach, y: SIZE.top - 8, width: reach * 2, height: g.bottom - SIZE.top + 30, class: "hit" }),
@@ -79,7 +79,7 @@ export function timelineChart(studies, currentId, width) {
       // Only the ends carry numbers; the tooltip and the table have the rest.
       if (i === 0 || (i === last && g.x[last] - g.x[0] >= 60)) {
         const anchor = i === 0 ? "start" : "end";
-        group.append(svg("text", { x: g.x[i] + (i === 0 ? -5 : 5), y: row.y[i] - 9, class: "value", "text-anchor": anchor }, number(study.volumes_cm3[row.region])));
+        group.append(svg("text", { x: g.x[i] + (i === 0 ? -5 : 5), y: row.y[i] - 9, class: "value", "text-anchor": anchor }, volumeText(study.volumes_cm3[row.region])));
       }
     }
     if (labels.includes(i)) {
@@ -92,7 +92,7 @@ export function timelineChart(studies, currentId, width) {
       group.append(svg("text", { x: g.x[i], y: g.bottom + 33, class: "date", "text-anchor": "middle" }, "△"));
     }
     const open = () => showTooltip(group.querySelector(".hit"), `${dateTr(study.study_date)} · ${study.name}`, [
-      ...g.rows.map((r) => [REGION_NAME[r.region], `${number(study.volumes_cm3[r.region])} cm³`]),
+      ...g.rows.map((r) => [REGION_NAME[r.region], `${volumeText(study.volumes_cm3[r.region])} cm³`]),
     ]);
     for (const type of ["pointerenter", "focus"]) group.addEventListener(type, open);
     for (const type of ["pointerleave", "blur", "click"]) group.addEventListener(type, hideTooltip);

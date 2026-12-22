@@ -12,6 +12,9 @@ export const number = (value, digits = 1) =>
 // Same, but "–" for a value that does not exist. A missing number must never look like 0.
 export const numberOr = (value, digits = 1) => (Number.isFinite(value) ? number(value, digits) : "–");
 
+// Volume in cm³. A tiny but real volume must not read as zero. Same rule as _volume in backend/report.py.
+export const volumeText = (value) => (value > 0 && value < 0.05 ? "<0,1" : numberOr(value));
+
 // +1,2 / −1,2 with a real minus sign, like the PDF.
 export function signed(value, digits = 1) {
   const text = number(Math.abs(value), digits);
@@ -159,6 +162,13 @@ export function patientCaution(a, b) {
   return "Hasta etiketi eksik. Çekimlerin aynı hastaya ait olduğunu kontrol et.";
 }
 
+// Everything to be careful about. The server says it when the patient labels differ or are missing; the check
+// here only fills in for a server that does not.
+export function cautionTexts({ earlier, later, cautions = [] }) {
+  const told = cautions.some((c) => ["patient_differs", "patient_unknown"].includes(c.code));
+  return [told ? "" : patientCaution(earlier, later), ...cautions.map((c) => c.message)].filter(Boolean);
+}
+
 // ---- model --------------------------------------------------------------------------------
 // Mean HD95 on the test patients, e.g. "WT 4,3 · TC 6,5 · ET yok", or "" when the summary has
 // none (older summaries, or HD95 undefined in every case). Same rule as backend/report.py hd95_line.
@@ -215,7 +225,8 @@ export function timelineGeometry(studies, { width, left, right, rowHeight, rowGa
   // All on one day (or a single study): in the middle, there is no time to spread them over.
   const x = days.map((d) => left + (span ? ((d - first) / span) * plot : plot / 2));
   const rows = REGIONS.map((region, row) => {
-    const max = niceCeil(Math.max(...studies.map((s) => s.volumes_cm3[region])));
+    const largest = Math.max(...studies.map((s) => s.volumes_cm3[region]));
+    const max = niceCeil(largest > 0 ? Math.max(largest, 0.1) : 0);     // no scale finer than the numbers we print
     const bottom = top + row * (rowHeight + rowGap) + rowHeight;
     return { region, max, top: bottom - rowHeight, bottom,
       y: studies.map((s) => bottom - (s.volumes_cm3[region] / max) * rowHeight) };
@@ -225,6 +236,9 @@ export function timelineGeometry(studies, { width, left, right, rowHeight, rowGa
     (sameModel(studies[i], s) === false ? [{ after: i, x: (x[i] + x[i + 1]) / 2 }] : []));
   return { x, rows, modelBreaks, bottom: rows.at(-1).bottom };
 }
+
+// The top of an axis exactly as it is: 20, 1,5, 0,15.
+export const tickText = (value) => number(value, String(value).split(".")[1]?.length ?? 0);
 
 // Which date labels fit under the axis: the ends and the open study first, then others while there is room.
 export function visibleLabels(x, labelWidth, important = []) {

@@ -4,24 +4,29 @@
 
 import { $, api, el, say, state } from "./common.js";
 import {
-  REGIONS, REGION_NAME, caseLabel, compareCandidates, dateTr, number, orderPair, patientCaution, percentText, sameModel, signed, sizeText,
+  REGIONS, REGION_NAME, caseLabel, cautionTexts, compareCandidates, dateTr, orderPair, percentText, sameModel, signed, sizeText, volumeText,
 } from "./format.js";
 import { hideTooltip, timelineChart } from "./charts.js";
 import * as V from "./viewer.js";
 
 let timeline = null;                // the last /api/timeline answer, kept to redraw on resize
 
-// Everything for a newly opened (or newly measured) case.
+let dismissed = false;              // the user closed the comparison of this case: do not open it again by itself
+let request = 0;                    // number of the latest comparison asked for; an older answer is ignored
+
+// Everything for a case that was just opened, measured again, or given another date or patient label.
 export async function renderFollowup() {
+  const open = otherCase()?.id;                   // before the list below is rebuilt
   const { earlier } = fillCompareOptions();
   await Promise.all([
     renderTimeline(),
     // The question is nearly always "what changed since last time?", so that comparison is ready at once.
-    earlier && !state.compare ? runCompare() : null,
+    open ? runCompare(open) : earlier && !dismissed ? runCompare() : null,
   ]);
 }
 
 export function resetFollowup() {
+  dismissed = false;
   closeCompare();
   $("compare-select").replaceChildren();          // a new case starts with the default pick
   $("compare-in-report").checked = true;
@@ -48,23 +53,23 @@ function fillCompareOptions() {
   return { earlier };
 }
 
-export async function runCompare() {
-  const other = state.cases.find((c) => c.id === $("compare-select").value);
+async function runCompare(otherId = $("compare-select").value) {
+  const mine = ++request;
+  const other = state.cases.find((c) => c.id === otherId);
   if (!other) {
     $("compare-status").textContent = "Önce bir çalışma seç.";
     return;
   }
-  const caseId = state.caseId;
   const [earlier, later] = orderPair(state.current, other);
   $("compare-status").textContent = "Karşılaştırılıyor";
   try {
     const result = await api(`/api/compare?a=${encodeURIComponent(earlier.id)}&b=${encodeURIComponent(later.id)}`);
-    if (state.caseId !== caseId) return;            // the user opened another case meanwhile
+    if (mine !== request) return;                   // closed, asked again, or another case is open by now
     state.compare = result;
     renderCompare(result);
     $("compare-status").textContent = "";
   } catch (error) {
-    if (state.caseId !== caseId) return;
+    if (mine !== request) return;
     closeCompare();
     $("compare-status").textContent = error.message;
   }
@@ -78,7 +83,7 @@ function renderCompare(result) {
   const row = (name, ...cells) => el("tr", {}, el("th", { scope: "row" }, name), ...cells.map((c) => el("td", {}, c)));
   const rows = REGIONS.map((r) => {
     const v = result.volumes_cm3[r];
-    return row(REGION_NAME[r], number(v.before), number(v.after), signed(v.change), percentText(v));
+    return row(REGION_NAME[r], volumeText(v.before), volumeText(v.after), signed(v.change), percentText(v));
   });
   const d = result.diameters_mm;
   if (d.before || d.after) {
@@ -88,7 +93,7 @@ function renderCompare(result) {
   }
   $("compare-rows").replaceChildren(...rows);
 
-  const cautions = [patientCaution(earlier, later), ...(result.cautions ?? []).map((c) => c.message)].filter(Boolean);
+  const cautions = cautionTexts(result);
   $("compare-cautions").hidden = !cautions.length;
   $("compare-cautions").replaceChildren(...cautions.map((text) => el("li", {}, text)));
 
@@ -103,7 +108,8 @@ function renderCompare(result) {
   showReportPlan();
 }
 
-export function closeCompare() {
+function closeCompare() {
+  request += 1;                    // an answer still on its way must not open it again
   state.compare = null;
   $("compare-result").hidden = true;
   $("compare-status").textContent = "";
@@ -125,14 +131,14 @@ async function openSideBySide() {
   }
 }
 
-// Said next to the PDF button, so nobody is surprised by what is (not) in the report. Empty: no comparison.
-export const comparedCaseId = () => {
-  if (!state.compare || !$("compare-in-report").checked) return null;
-  return state.compare.earlier.id === state.caseId ? state.compare.later.id : state.compare.earlier.id;
-};
+// The study the open case is compared with, or null.
+const otherCase = () => (state.compare ? [state.compare.earlier, state.compare.later].find((c) => c.id !== state.caseId) : null);
 
+export const comparedCaseId = () => ($("compare-in-report").checked ? otherCase()?.id ?? null : null);
+
+// Said next to the PDF button, so nobody is surprised by what is (not) in the report. Empty: no comparison.
 function showReportPlan() {
-  const other = comparedCaseId() && [state.compare.earlier, state.compare.later].find((c) => c.id === comparedCaseId());
+  const other = comparedCaseId() && otherCase();
   $("report-plan").textContent = other ? `Karşılaştırma: ${other.study_date ? dateTr(other.study_date) : other.name}` : "";
 }
 
@@ -181,13 +187,17 @@ export function drawTimeline() {
     el("thead", {}, el("tr", {}, ...["Tarih", "Tüm", "Çekirdek", "Kontrast", "Not"].map((t) => el("th", { scope: "col" }, t)))),
     el("tbody", {}, ...studies.map((s, i) => el("tr", {},
       el("th", { scope: "row" }, s.id === state.caseId ? el("strong", {}, dateTr(s.study_date)) : el("a", { href: `#/vaka/${s.id}` }, dateTr(s.study_date))),
-      ...REGIONS.map((r) => el("td", {}, number(s.volumes_cm3[r]))),
+      ...REGIONS.map((r) => el("td", {}, volumeText(s.volumes_cm3[r]))),
       el("td", { className: "words" }, remarks(s, i))))));
 }
 
 export function wireFollowup() {
-  $("compare-button").addEventListener("click", runCompare);
-  $("compare-close").addEventListener("click", () => { closeCompare(); $("compare-button").focus(); });
+  $("compare-button").addEventListener("click", () => runCompare());
+  $("compare-close").addEventListener("click", () => {
+    dismissed = true;
+    closeCompare();
+    $("compare-button").focus();
+  });
   $("compare-in-report").addEventListener("change", showReportPlan);
   $("side-by-side-button").addEventListener("click", openSideBySide);
   let width = 0;                    // redraw only when the width really changed, or this would loop
