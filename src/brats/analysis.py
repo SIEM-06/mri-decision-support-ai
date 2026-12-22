@@ -115,12 +115,11 @@ def _diameters(mask: np.ndarray, inside: np.ndarray, spacing: np.ndarray) -> dic
 class _Grid:
     """Translates positions on the LPS working grid back to the scan as it is stored."""
 
-    def __init__(self, stored_shape: tuple[int, ...], affine: np.ndarray, lps_affine: np.ndarray):
+    def __init__(self, affine: np.ndarray, lps_affine: np.ndarray, num_slices: int):
         self.lps_affine = lps_affine
         self.spacing = voxel_sizes(lps_affine)
         self._to_stored = np.linalg.solve(affine, lps_affine)       # LPS index -> stored index
-        self.slice_axis = int(np.argmax(np.abs(self._to_stored[:3, 2])))
-        self.num_slices = int(stored_shape[self.slice_axis])
+        self.num_slices = int(num_slices)
 
     def voxel(self, lps_index) -> list[int]:
         return [int(v) for v in np.rint(apply_affine(self._to_stored, np.asarray(lps_index, dtype=float)))]
@@ -158,7 +157,8 @@ def _measure(mask: np.ndarray, inside: np.ndarray, offset: np.ndarray, grid: _Gr
 
     diameters = {
         "long": found["long"], "short": found["short"],
-        "slice_index": key_voxel[grid.slice_axis], "num_slices": grid.num_slices,
+        # The LPS grid runs from the feet up, so this is the number the viewer shows, however the file is stored.
+        "slice_index": int(point[2]), "num_slices": grid.num_slices,
         "line_long_mm": [to_mm(p) for p in found["line_long"]],
         "line_short_mm": [to_mm(p) for p in found["line_short"]],
     }
@@ -245,23 +245,25 @@ def analyze_segmentation(
                           diameters_mm, et_diameters_mm, key_voxel, key_mm}
         specks           {"count", "volume_cm3"}: pieces too small to list
         diameters_mm     {"long", "short", "slice_index", "num_slices", "line_long_mm",
-                          "line_short_mm"} of the largest focus, or None
+                          "line_short_mm"} of the largest focus, or None. slice_index is
+                         0-based and counts from the feet up, not as the file is stored.
         et_diameters_mm  the same for the largest enhancing piece, plus "product_mm2"
                          and "measurable" (both >= 10 mm), or None. Not a RANO assessment.
         side             "left" | "right" | None   (largest focus; patient's side, approximate)
         crosses_midline  bool | None               (any focus; approximate)
         bilateral        separate foci on both sides, none of them crossing the midline
-        key_voxel        [i, j, k] inside the largest focus on its largest axial slice, or None
+        key_voxel        [i, j, k] in the stored file, inside the largest focus on its largest axial slice, or None
         key_mm           the same point in scanner millimetres, or None
         slice_profile    area per axial slice: {"edema_cm2", "necrosis_cm2", "enhancing_cm2",
-                         "inferior_first"}, always from the feet up (slice_index counts as stored)
+                         "inferior_first"}, always from the feet up
+        inferior_first   True: every slice_index here counts from the feet (absent in older results)
     """
     stored = np.asarray(labels)
     affine = np.asarray(affine, dtype=np.float64)
     # Work in one fixed layout (index 0 toward Left, 1 toward Posterior, 2 toward
     # Superior), so the result cannot depend on how the file is stored.
     labels, lps_affine = to_lps(stored, affine)
-    grid = _Grid(stored.shape, affine, lps_affine)
+    grid = _Grid(affine, lps_affine, labels.shape[2])
     regions = brats_labels_to_regions(labels).astype(bool)
     whole = regions[1]
     voxel_cm3 = float(np.prod(grid.spacing)) / 1000.0
@@ -275,7 +277,7 @@ def analyze_segmentation(
         "diameters_mm": None, "et_diameters_mm": None,
         "side": None, "crosses_midline": None, "bilateral": False,
         "key_voxel": None, "key_mm": None,
-        "slice_profile": _slice_profile(labels, grid.spacing),
+        "slice_profile": _slice_profile(labels, grid.spacing), "inferior_first": True,
     }
     if not result["has_tumor"]:
         return result

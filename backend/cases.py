@@ -13,6 +13,7 @@ holding status, measurements and the radiologist's review.
 
 from __future__ import annotations
 
+import copy
 import errno
 import json
 import os
@@ -160,6 +161,42 @@ def _require_one_grid(folder: Path) -> None:
                               "Hizasız çekimlerde çizim yanlış olacağı için analiz yapılmadı.")
 
 
+def _count_from_feet(analysis: dict, summary: str) -> tuple[dict, str]:
+    """An older analysis of a head-first scan with its slice numbers turned around, and the summary to match."""
+    analysis = copy.deepcopy(analysis)
+    whole = analysis.get("diameters_mm")
+    if whole:
+        old, count = whole["slice_index"], whole["num_slices"]
+        summary = (summary or "").replace(f"(kesit {old + 1}/{count})", f"(kesit {count - old}/{count})")
+    for part in (analysis, *analysis.get("lesions", [])):
+        for diameters in (part.get("diameters_mm"), part.get("et_diameters_mm")):
+            if diameters:
+                diameters["slice_index"] = diameters["num_slices"] - 1 - diameters["slice_index"]
+    return analysis | {"inferior_first": True}, summary
+
+
+def modernized(case: dict, flair_path: Path) -> dict:
+    """The fields of a case saved by an older version that would mislead today; {} for nearly every case.
+
+    Two things changed: slices were numbered in file order, which is upside down for a head-first scan
+    (the viewer always counted from the feet), and the summary of a correction could say "Model ...".
+    """
+    correction = case["correction"] or {}
+    changed = {}
+    if correction.get("analysis") and (correction.get("summary") or "").startswith("Model "):
+        correction = correction | {"summary": summary_sentence(correction["analysis"], "corrected")}
+        changed["correction"] = correction
+    old = [part for part in (case, correction) if part.get("analysis") and not part["analysis"].get("inferior_first")]
+    if old and "I" in nib.aff2axcodes(nib.load(flair_path, mmap=False).affine):
+        for part in old:
+            analysis, summary = _count_from_feet(part["analysis"], part.get("summary"))
+            if part is case:
+                changed |= {"analysis": analysis, "summary": summary}
+            else:
+                changed["correction"] = correction | {"analysis": analysis, "summary": summary}
+    return changed
+
+
 def _corrected_labels(scan: Scan, shape: tuple[int, ...], affine: np.ndarray) -> np.ndarray:
     """The drawing as a uint8 label map on the case's grid, or CaseError."""
     try:
@@ -204,6 +241,12 @@ class CaseStore:
         if case.get("broken"):
             return
         self._drop_unused_masks(case_id)
+        try:
+            changed = modernized(case, self.cases_dir / case_id / "flair.nii.gz")
+            if changed:
+                case = self._update(case_id, **changed)
+        except Exception:  # noqa: BLE001 - an unreadable scan or a full disk must not stop the program from starting
+            pass
         fields = {}
         if case["status"] in ("queued", "running"):
             fields |= {"status": "failed", "error": INTERRUPTED, "progress": None}

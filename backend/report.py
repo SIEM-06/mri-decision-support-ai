@@ -351,9 +351,8 @@ def _to_display(plane: np.ndarray) -> np.ndarray:
 def load_key_slice(case: dict, case_dir: Path, sequences: tuple[str, ...] = ("flair", "t1ce")) -> KeySlice | None:
     """The slice where the reported diameter was measured; the middle slice when nothing is marked."""
     original = nib.load(case_dir / "flair.nii.gz")
-    superior_axis = next(a for a, code in enumerate(nib.aff2axcodes(original.affine)) if code in "SI")
-    grows_down = nib.aff2axcodes(original.affine)[superior_axis] == "I"
-    # Reorienting to RAS makes the display code independent of how the file was stored.
+    # Reorienting to RAS makes the display code independent of how the file was stored. Its slices count
+    # from the feet, and so does slice_index.
     flair = nib.as_closest_canonical(original)
     count = flair.shape[2]
 
@@ -367,7 +366,7 @@ def load_key_slice(case: dict, case_dir: Path, sequences: tuple[str, ...] = ("fl
 
     diameters = (effective_analysis(case) or {}).get("diameters_mm")
     if diameters and 0 <= diameters["slice_index"] < count:
-        k = count - 1 - diameters["slice_index"] if grows_down else diameters["slice_index"]
+        k = diameters["slice_index"]
     else:
         areas = brats_labels_to_regions(labels)[1].sum(axis=(0, 1)) if labels is not None else np.zeros(1)
         k = int(np.argmax(areas)) if areas.any() else count // 2
@@ -391,8 +390,7 @@ def load_key_slice(case: dict, case_dir: Path, sequences: tuple[str, ...] = ("fl
     if not inside.any():
         inside[:] = True
     rows, columns = np.flatnonzero(inside.any(axis=1)), np.flatnonzero(inside.any(axis=0))
-    shown = count - 1 - k if grows_down else k
-    return KeySlice(planes, label_plane, (dy, dx), f"kesit {shown + 1}/{count}",
+    return KeySlice(planes, label_plane, (dy, dx), f"kesit {k + 1}/{count}",
                     (rows[0] * dy, (rows[-1] + 1) * dy, columns[0] * dx, (columns[-1] + 1) * dx))
 
 

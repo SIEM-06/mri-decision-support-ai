@@ -251,7 +251,7 @@ def test_slice_profile_adds_up_to_the_volumes_and_starts_at_the_bottom():
     assert empty["slice_profile"]["edema_cm2"] == [0.0] * 8 and empty["lesions"] == []
 
 
-@pytest.mark.parametrize("codes", ["RAS", "SAR", "PIL"])
+@pytest.mark.parametrize("codes", ["RAS", "SAR", "PIL", "LPI", "RAI", "IAL"])
 def test_measurements_do_not_depend_on_how_the_mask_is_stored(codes):
     import nibabel as nib
     from nibabel.orientations import axcodes2ornt, io_orientation, ornt_transform
@@ -262,16 +262,18 @@ def test_measurements_do_not_depend_on_how_the_mask_is_stored(codes):
     copy = image.as_reoriented(ornt_transform(io_orientation(image.affine), axcodes2ornt(codes)))
     a = analyze_segmentation(labels, image.affine)
     b = analyze_segmentation(np.asarray(copy.dataobj), copy.affine)
-    for key in ("volumes_cm3", "side", "crosses_midline", "bilateral", "slice_profile", "specks"):
+    for key in ("volumes_cm3", "side", "crosses_midline", "bilateral", "slice_profile", "specks", "inferior_first"):
         assert a[key] == b[key]
     for key in ("long", "short", "line_long_mm", "line_short_mm"):
         assert np.allclose(a["diameters_mm"][key], b["diameters_mm"][key])
     assert np.allclose(a["key_mm"], b["key_mm"])
-    # Voxel and slice numbers belong to the stored grid.
+    # Voxel numbers belong to the stored file; slice numbers always count from the feet, as the viewer does.
     assert np.asarray(copy.dataobj)[tuple(b["key_voxel"])] > 0
-    axis = [i for i, code in enumerate(codes) if code in "SI"][0]
-    assert b["diameters_mm"]["slice_index"] == b["key_voxel"][axis]
-    assert b["diameters_mm"]["num_slices"] == copy.shape[axis] == 40
+    for name in ("slice_index", "num_slices"):
+        assert b["diameters_mm"][name] == a["diameters_mm"][name]
+        assert b["et_diameters_mm"][name] == a["et_diameters_mm"][name]
+        assert [f["diameters_mm"][name] for f in b["lesions"]] == [f["diameters_mm"][name] for f in a["lesions"]]
+    assert a["diameters_mm"]["num_slices"] == 40
 
 
 def test_result_is_plain_json():

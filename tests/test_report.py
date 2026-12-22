@@ -184,16 +184,16 @@ def test_key_slice_is_the_measured_one_and_left_right_are_radiological(tmp_path)
     assert columns.min() > key.labels.shape[1] / 2                 # patient's left is on the right
 
 
-def test_key_slice_follows_the_files_own_numbering_when_slices_run_downwards(tmp_path):
+def test_key_slice_is_the_measured_one_when_slices_run_downwards(tmp_path):
     folder = tmp_path / "vaka-1"
     affine = np.diag([1.0, 1.0, -1.0, 1.0])
     _write_study(folder, affine=affine)
     labels = np.zeros(SHAPE, np.uint8)
     labels[14:24, 30:44, 10] = 2                                   # stored index 10, the 30th from the feet
     nib.save(nib.Nifti1Image(labels, affine), folder / "seg.nii.gz")
-    diameters = {"long": 10.0, "short": 9.0, "slice_index": 10, "num_slices": 40}
+    diameters = {"long": 10.0, "short": 9.0, "slice_index": 29, "num_slices": 40}       # counted from the feet
     key = pdf_report.load_key_slice(_old_case(analysis=_analysis(diameters_mm=diameters)), folder)
-    assert key.caption == "kesit 11/40" and (key.labels > 0).any()
+    assert key.caption == "kesit 30/40" and (key.labels > 0).any()
 
 
 def test_panel_keeps_true_proportions_and_draws_an_outline_not_a_fill(tmp_path):
@@ -283,3 +283,42 @@ def test_an_unchanged_diameter_has_a_unit(tmp_path, printed):
     _write_study(tmp_path / "sonra")
     pdf_report.build_report(later, tmp_path / "sonra", comparison=compare_cases(earlier, later))
     assert "0 / 0 mm" in [text for _, _, text in printed]
+
+
+# ---- left and right, spelled out ------------------------------------------------------------------
+@pytest.mark.parametrize("side, word, other", [("left", "Sol", "Sağ"), ("right", "Sağ", "Sol")])
+def test_tables_name_the_patients_side(side, word, other):
+    facts = dict((label, (value, remark)) for label, value, remark in pdf_report.measurement_facts(_analysis(side=side)))
+    assert facts["Taraf ve orta hat (yaklaşık)"][0] == f"{word}, orta hattı geçmiyor"
+    both = pdf_report.measurement_facts(_analysis(side=side, bilateral=True))
+    assert any(remark == f"ayrı odaklar; en büyüğü {word.lower()} tarafta" for _, _, remark in both)
+    opposite = {"left": "right", "right": "left"}[side]
+    lesions = [_lesion(8.0) | {"side": side, "crosses_midline": False}, _lesion(4.0) | {"side": opposite}]
+    _, rows, _ = pdf_report.lesion_table(_analysis(lesions=lesions))
+    assert [row[1] for row in rows] == [word, f"{other}, orta hattı geçiyor"]
+
+
+def test_picture_labels_stand_on_the_side_where_the_anatomy_is(tmp_path, monkeypatch):
+    """The patient's left focus is drawn on the right half of the picture, and "Sol" is written there."""
+    folder = tmp_path / "vaka-1"
+    _write_study(folder, side="left")
+    key = pdf_report.load_key_slice(_old_case(), folder)
+    fov = pdf_report.field_of_view([key])
+    picture = pdf_report.render_panel(key, "flair", fov, outline=True)
+    coloured = (np.asarray(picture).astype(int) == pdf_report.LABEL_COLORS[2]).all(axis=2)
+    assert np.flatnonzero(coloured.any(axis=0)).min() > picture.width / 2
+
+    placed = {}
+    real = pdf_report._Report.cell
+
+    def cell(self, w=None, h=None, text="", *args, **kwargs):
+        if text in ("Sol", "Sağ"):
+            room = w - self.get_string_width(text)
+            placed[text] = self.x + {"L": 0, "C": room / 2, "R": room}[kwargs["align"]]
+        return real(self, w, h, text, *args, **kwargs)
+
+    monkeypatch.setattr(pdf_report._Report, "cell", cell)
+    pdf = pdf_report._Report()
+    pdf.add_page()
+    pdf.panel(pdf_report.Panel("FLAIR", picture), 20, 20, 60, fov)
+    assert 20 <= placed["Sağ"] < 30 and 70 < placed["Sol"] < 80
