@@ -2,9 +2,9 @@
 
 Bu rehber, projenin **bütün kodunu** baştan sona okumak isteyen, Python'u bilen ama derin öğrenmeye ya da tıbbi görüntülemeye yeni başlayan biri için yazıldı. Her dosya için şunları bulacaksın: ne işe yaradığı, önemli fonksiyonları (ne girer, ne çıkar), bir iki "neden böyle?" tasarım kararı ve testlerinin nerede olduğu. Bir kavram (Dice, sliding window, affine...) ilk kez geçtiği yerde kısaca açıklanır.
 
-> **Tıbbi cihaz değildir.** NeuraScan bir öğrenci araştırma projesidir. Teşhis ya da tedavi kararı için kullanılamaz. Repoda eğitilmiş gerçek model ağırlığı yoktur; bu rehberde hiçbir başarı sayısı verilmez, çünkü henüz ölçülmüş bir sayı yoktur.
+> **Tıbbi cihaz değildir.** NeuraScan bir öğrenci araştırma projesidir. Teşhis ya da tedavi kararı için kullanılamaz. Eğitilmiş modelin ağırlığı repoda yoktur; ölçülen sonuçları [`MODEL_KARTI.md`](MODEL_KARTI.md) dosyasındadır.
 
-Okurken kodu yanında açık tut. Rehberdeki her fonksiyon adı koddadır; `grep -n "def ad" -r src backend` ile bulabilirsin.
+Okurken kodu yanında açık tut. Rehberdeki her fonksiyon adı koddadır; Python tarafında `grep -n "def ad" -r src backend`, arayüzde `grep -n "ad" -r frontend/*.js` ile bulabilirsin.
 
 İçindekiler
 
@@ -14,11 +14,10 @@ Okurken kodu yanında açık tut. Rehberdeki her fonksiyon adı koddadır; `grep
 3. [Sunucu: `backend/`](#3-sunucu-backend)
 4. [Arayüz: `frontend/`](#4-arayüz-frontend)
 5. [Testler](#5-testler)
-6. [Kaggle defteri](#6-kaggle-defteri)
+6. [Kaggle defterleri](#6-kaggle-defterleri)
 7. [CI (GitHub Actions)](#7-ci-github-actions)
-8. [Eski 2D deneme dosyaları](#8-eski-2d-deneme-dosyaları)
-9. [Kendini sına](#9-kendini-sına)
-10. [Nereden başlamalı](#10-nereden-başlamalı)
+8. [Kendini sına](#8-kendini-sına)
+9. [Nereden başlamalı](#9-nereden-başlamalı)
 
 ---
 
@@ -31,48 +30,46 @@ Projenin iki ayrı yarısı var:
 
 ### Dört NIfTI dosyasından PDF'e: adım adım
 
-1. **Dosya seçimi (tarayıcı).** Kullanıcı dört dosyayı bırakır. `frontend/app.js` içindeki `assignFiles` her dosyanın hangi sekans olduğunu `sequenceFromName` ile dosya adından çıkarır (`_seg` dosyalarını atlar). `submitUpload` dört dosyayı ve isteğe bağlı hasta etiketi / tarihi `FormData` ile `POST /api/cases` adresine gönderir.
-2. **Kabul ve doğrulama (sunucu).** `backend/app.py` içindeki `upload_case` önce `require_model` ile bir model dosyası olduğunu kontrol eder, sonra `create_and_start` → `CaseStore.create` çağrılır (`backend/cases.py`). `create` her dosyayı nibabel ile okur, 3 boyutlu olduğunu ve dördünün aynı boyutta olduğunu denetler. Bunlar *hata*dır: vaka oluşmaz, kullanıcı 400 yanıtı alır.
-3. **Girdi uyarıları.** Aynı sırada `backend/quality.py` içindeki `sequence_facts` her sekansın voksel boyutunu, yönelimini, affine'ini ve boş/sabit olup olmadığını toplar; `quality_warnings` bunları *uyarı* listesine çevirir. Uyarılar analizi durdurmaz, `case.json` içine yazılır.
-4. **Vaka klasörü.** Dosyalar önce gizli bir `.yukleme-...` klasörüne yazılır, her şey yolundaysa klasör tek hamlede `data/cases/<vaka no>/` adına taşınır. `case.json` durumu `queued` olur.
-5. **Analiz işi.** `start_analysis` vakayı "meşgul" işaretler (`CaseStore.reserve`) ve arka planda bir thread açar: `CaseStore.analyze` → `_run_model`. Aynı anda yalnızca bir analiz çalışır (`_analysis_lock`).
-6. **Model.** `_run_model` önce `find_model` ile hangi checkpoint'in kullanılacağını bulur, sonra `src/brats/predict.py` içindeki `predict_case` çağrılır:
-   - `load_checkpoint` ağı yeniden kurar ve ağırlıkları yükler;
-   - `eval_transforms` dört dosyayı okur, kanal kanal normalize eder → `(4, H, W, D)` tensör;
-   - `predict_regions` ağı hacim üzerinde pencere pencere kaydırır (sliding window), sigmoid ile olasılığa çevirir, 0,5 eşiğiyle evet/hayır maskesi yapar (isteğe bağlı TTA ile);
+1. **Dosya seçimi (tarayıcı).** `frontend/start.js` içindeki `assignFiles`, her dosyanın hangi sekans olduğunu adından çıkarır (`sequenceFromName`, `format.js`). `submitUpload` dört dosyayı `POST /api/cases` adresine gönderir.
+2. **Kapı kontrolü (sunucu).** `backend/security.py` isteğin gerçekten bizim sayfamızdan geldiğini denetler. Sonra `backend/app.py` içindeki `upload_case` bir model dosyası olduğuna bakar ve `CaseStore.create` çağrılır (`backend/cases.py`).
+3. **Dosyaları okuma.** `backend/scans.py` içindeki `read_scan` dosyaya güvenmeden okur: önce boyut, sonra başlık, sonra veri. `clean_image` başlıktaki serbest metni (hasta adı olabilir) atar. Bozuk dosya, farklı boyut ya da NaN *hata*dır: vaka oluşmaz.
+4. **Girdi uyarıları.** `backend/quality.py` içindeki `sequence_facts` ve `quality_warnings` olağan dışı durumları *uyarı* olarak listeler. Uyarı analizi durdurmaz.
+5. **Vaka klasörü.** Her şey önce gizli bir `.yukleme-...` klasörüne yazılır, sonra tek hamlede `data/cases/<vaka no>/` adını alır. Durum: `queued`.
+6. **Analiz işi.** `create_and_start` vakayı "meşgul" işaretler (`CaseStore.reserve`) ve arka planda bir thread açar: `CaseStore.analyze` → `_run_model`. Aynı anda tek analiz çalışır.
+7. **Kaynak kaydı.** `_run_model` model dosyasının SHA-256 özetini alır ve `describe_run` ile kod sürümünü, kütüphaneleri ve girdi dosyalarının özetlerini kaydeder (`backend/provenance.py`).
+8. **Model.** `src/brats/predict.py` içindeki `predict_case`:
+   - `load_case` dört dosyayı okur, LPS düzenine çevirir ve normalize eder → `(4, H, W, D)` tensör;
+   - `predict_regions` ağı hacim üzerinde pencere pencere kaydırır, sigmoid ile olasılığa çevirir, 0,5 eşiğiyle maske yapar;
    - `postprocess_regions` bölgeleri iç içe yapar (ET ⊂ TC ⊂ WT);
-   - `regions_to_brats_labels` üç maskeyi tek etiket haritasına (0, 1, 2, 4) çevirir ve `seg.nii.gz` olarak **girdi taramasının affine'iyle** kaydedilir.
-7. **Ölçüm.** `src/brats/analysis.py` içindeki `analyze_segmentation` maskeden hacimleri, en geniş aksiyel çapı, tarafı, orta hat geçişini ve "atlanacak nokta"yı (`key_mm`) hesaplar. `summary_sentence` bunlardan sabit şablonlu bir Türkçe cümle kurar. Bu adımda yapay zekâ yoktur; her sayı elle kontrol edilebilir.
-8. **Kayıt.** Sonuçlar, o anki model bilgisiyle (`describe_model`) birlikte `case.json` içine yazılır, durum `done` olur. Hata olursa durum `failed` olur ve hata metni saklanır.
-9. **Ekran.** Tarayıcı bu sırada `openCase` içinde saniyede bir `GET /api/cases/<id>` sorar. Durum `done` olunca `showCase` sağ paneli (`renderPanel`) doldurur ve `viewer.load` ile NiiVue görüntüleyicisine sekansı ve maskeyi yükler.
-10. **Değerlendirme ve karşılaştırma.** Radyolog "Uygun / Kısmen / Hatalı" seçip not yazar (`saveReview` → `PUT /review`). İsterse aynı hastanın eski bir çekimiyle karşılaştırır (`runCompare` → `GET /api/compare` → `backend/compare.py` içindeki `compare_cases`).
-11. **PDF.** "PDF rapor oluştur" → `GET /api/cases/<id>/report.pdf` → `backend/report.py` içindeki `build_report`. Rapor; uyarıları, özeti, ölçümleri, varsa karşılaştırmayı, `render_key_slice` ile çizilen en büyük kesit görüntüsünü, model bilgisini (test Dice ve varsa HD95), radyolog değerlendirmesini ve sorumluluk notunu içerir.
+   - `save_on_grid_of` maskeyi dosyanın **kendi** düzenine geri çevirip `seg.nii.gz` olarak yazar.
+9. **Ölçüm.** `src/brats/analysis.py` içindeki `analyze_segmentation` odakları ayırır; hacim, çap, taraf ve orta hattı hesaplar. `summary_sentence` bunlardan sabit şablonlu bir cümle kurar. Bu adımda yapay zekâ yoktur.
+10. **Kayıt.** Sonuçlar `case.json` içine yazılır, durum `done` olur. Hata olursa durum `failed` olur, nedeni saklanır ve "Yeniden dene" çalışır.
+11. **Ekran.** `frontend/app.js` içindeki `openCase` bitene kadar saniyede bir sorar. Bitince `showCase` paneli (`panel.js`), takibi (`followup.js`), model bölümünü (`quality.js`) ve görüntüyü (`viewer.js`) doldurur.
+12. **Radyolog.** Çizimi değerlendirir (`PUT /review`) ya da fırçayla düzeltir (`PUT /correction`). Düzeltme varsa bundan sonra her yerde düzeltilmiş ölçüm geçerlidir (`backend/effective.py`); modelin maskesi saklı kalır.
+13. **PDF.** `GET /api/cases/<id>/report.pdf` → `backend/report.py` içindeki `build_report`.
 
 ```mermaid
 flowchart TD
-    subgraph Tarayıcı["Tarayıcı (frontend/app.js)"]
-        A[4 NIfTI dosyası<br/>assignFiles / submitUpload]
-        P[Saniyede bir sor<br/>openCase]
-        V[showCase<br/>renderPanel + NiiVue]
-        R[Değerlendirme / Karşılaştır / PDF]
+    subgraph Tarayıcı["Tarayıcı (frontend/)"]
+        A[4 NIfTI dosyası<br/>start.js]
+        V[Vaka ekranı<br/>app.js, panel.js, viewer.js]
     end
     subgraph Sunucu["Sunucu (backend/)"]
-        B[upload_case → CaseStore.create<br/>doğrulama + quality_warnings]
-        C[start_analysis → thread<br/>CaseStore.analyze]
+        S[security.py<br/>yalnızca bizim sayfamız]
+        B[CaseStore.create<br/>scans.py + quality.py]
+        C[CaseStore.analyze<br/>provenance.py]
         D[(data/cases/&lt;id&gt;/<br/>case.json, seg.nii.gz)]
-        E[build_report → PDF]
-        F[compare_cases]
+        F[compare.py, report.py, exports.py]
     end
     subgraph Model["Model (src/brats/)"]
-        G[predict_case<br/>load_checkpoint → eval_transforms<br/>→ predict_regions → postprocess_regions]
+        G[predict_case<br/>LPS'ye çevir → ağ → geri çevir]
         H[analyze_segmentation<br/>summary_sentence]
     end
-    A -->|POST /api/cases| B --> C --> G -->|seg.nii.gz| H --> D
-    P -->|GET /api/cases/id| D
-    D --> V --> R
-    R -->|GET /api/compare| F
-    R -->|GET report.pdf| E
-    K[[Kaggle: train → evaluate<br/>best_model.pt + test_summary.json]] -.->|models/ klasörü| G
+    A -->|POST /api/cases| S --> B --> C --> G -->|maske| H --> D
+    D -->|GET /api/cases/id| V
+    V -->|düzeltme, değerlendirme| S
+    D --> F -->|karşılaştırma, PDF, JSON| V
+    K[[Kaggle: train → evaluate<br/>best_model.pt]] -.->|models/ klasörü| G
 ```
 
 ---
@@ -81,42 +78,48 @@ flowchart TD
 
 ```
 mri-decision-support-ai/
-├── src/brats/            Model tarafı: veri, ön işleme, ağ, eğitim, ölçüm, tahmin
-│   ├── data.py           Hasta klasörlerini bulma, train/val/test ayrımı, etiket ↔ bölge
+├── NeuraScan-Baslat.bat  Windows: çift tıkla başlat (ilk açılışta kurar)
+├── baslat.sh             Linux / macOS için aynısı
+├── src/brats/            Model tarafı
+│   ├── data.py           Hasta klasörleri, train/val/test ayrımı, etiket ↔ bölge
+│   ├── orientation.py    Eksen sırasını LPS'ye çevirme ve geri alma
 │   ├── transforms.py     Dosyadan tensöre: okuma, normalize, veri çoğaltma
-│   ├── model.py          SegResNet, checkpoint, sliding-window tahmin, TTA
-│   ├── train.py          Eğitim döngüsü (komut satırı: python -m src.brats.train)
+│   ├── model.py          SegResNet, checkpoint, kayan pencere, aynalı görünümler
+│   ├── train.py          Eğitim döngüsü
 │   ├── metrics.py        Dice, HD95, hacim
-│   ├── evaluate.py       Test hastalarında ölçüm (python -m src.brats.evaluate)
+│   ├── evaluate.py       Test hastalarında ölçüm
+│   ├── test_stats.py     Test sonuçlarının güven aralığı (bootstrap)
 │   ├── model_card.py     Sonuç dosyalarından Türkçe model kartı
 │   ├── postprocess.py    İç içe yapma, küçük parçaları silme
-│   ├── predict.py        Tek hastada tahmin (python -m src.brats.predict)
-│   ├── analysis.py       Maskeden hacim, çap, taraf, orta hat, özet cümle
+│   ├── predict.py        Tek hastada tahmin
+│   ├── stability.py      Model kararsızlığı haritası
+│   ├── analysis.py       Maskeden odak, hacim, çap, taraf, özet cümle
 │   └── synthetic.py      Test ve demo için sahte BraTS verisi
 ├── backend/              FastAPI sunucusu (python -m backend)
-│   ├── app.py            HTTP uçları
-│   ├── cases.py          Vaka klasörleri, yükleme, analiz işi, silme
-│   ├── quality.py        Yüklemede girdi uyarıları
-│   ├── compare.py        İki çalışmanın ölçüm karşılaştırması
-│   ├── model_info.py     Hangi model, arayüze ne söylenecek
-│   ├── report.py         PDF rapor
-│   ├── make_demo.py      Sahte veriyle demo model + örnek vaka
 │   ├── __main__.py       Sunucuyu başlatan komut
-│   └── assets/fonts/     PDF için DejaVu yazı tipleri (Türkçe karakterler)
-├── frontend/             Düz HTML/CSS/JS, derleme adımı yok
-│   ├── index.html        Dört ekran + iki diyalog
-│   ├── app.js            Bütün davranış
-│   ├── app.css           Görünüm
-│   ├── vendor/niivue.js  NIfTI görüntüleyici (yerel kopya)
-│   └── fonts/            Yerel yazı tipleri (dışarıya istek yok)
-├── tests/                pytest testleri
-├── notebooks/            Kaggle eğitim defteri
-├── docs/                 Türkçe rehberler (bu dosya dahil)
-├── .github/workflows/    CI: her push/PR'da testler
-├── src/inference.py, src/image_utils.py, src/report_generator.py, test_poc.py
-│                         Eski 2D deneme (uygulama kullanmaz, bkz. bölüm 8)
-├── requirements.txt      Bağımlılıklar
-└── pytest.ini            Testler yalnızca tests/ altında aranır
+│   ├── app.py            HTTP uçları
+│   ├── security.py       Başka sitelerin isteklerini reddetme, güvenlik başlıkları
+│   ├── scans.py          Yüklenen NIfTI'yi güvenmeden okuma
+│   ├── quality.py        Girdi uyarıları
+│   ├── cases.py          Vaka klasörleri, analiz, düzeltme, değerlendirme, silme
+│   ├── provenance.py     Sonuç hangi model, kod ve dosyadan geldi
+│   ├── effective.py      Geçerli ölçüm: düzeltme varsa o, yoksa model
+│   ├── compare.py        İki çalışmanın karşılaştırması
+│   ├── exports.py        Zaman çizelgesi ve JSON
+│   ├── model_info.py     Hangi model, hangi test sonucu
+│   ├── report.py         PDF rapor
+│   ├── sample.py         Örnek hastayı açma
+│   ├── make_sample.py    Örnek hastayı yeniden üretme (normalde gerekmez)
+│   ├── make_demo.py      Sahte veriyle demo model
+│   └── assets/           PDF yazı tipleri; sample/ örnek hasta (CC BY-SA 4.0)
+├── frontend/             Düz HTML/CSS/JS, derleme adımı yok (bölüm 4)
+├── results/              Yayımlanan modelin sonuç dosyaları (ağırlık yok)
+├── tests/                pytest testleri; tests/js/ arayüz hesaplarının testleri
+├── notebooks/            Kaggle: eğitim ve yeniden ölçme defterleri
+├── docs/                 Türkçe rehberler
+├── .github/workflows/    CI
+├── requirements.txt      Programın çalışması için gerekenler
+└── requirements-dev.txt  Bunlara ek olarak test araçları
 ```
 
 Çalışırken oluşan ama repoda olmayan klasörler: `models/` (model dosyaları), `data/cases/` (vakalar), `data/demo_case/` (örnek vaka), `runs/` (eğitim çıktıları).
@@ -125,13 +128,13 @@ mri-decision-support-ai/
 
 ## 2. Model tarafı: `src/brats/`
 
-Önerilen okuma sırası: `data.py` → `transforms.py` → `model.py` → `train.py` → `metrics.py` / `evaluate.py` / `model_card.py` → `postprocess.py` → `predict.py` → `analysis.py`. `synthetic.py` küçük bir yan dosyadır, istediğin zaman bakabilirsin.
+Önerilen okuma sırası: `data.py` → `orientation.py` → `transforms.py` → `model.py` → `train.py` → `metrics.py` / `evaluate.py` / `model_card.py` → `test_stats.py` → `postprocess.py` → `predict.py` → `analysis.py` → `stability.py`. `synthetic.py` küçük bir yan dosyadır, istediğin zaman bakabilirsin.
 
 ### 2.1 `data.py`: hastaları bulmak ve ayırmak
 
 **Ne için?** Diskteki BraTS klasörlerini bulur, hastaları eğitim / doğrulama / test gruplarına ayırır ve maskedeki sayıları modelin öğrendiği üç bölgeye çevirir.
 
-> **Kavram: NIfTI, voksel, voksel boyutu (spacing), affine.** MR çekimi 3 boyutlu bir sayı dizisidir; her hücresine **voksel** (3D piksel) denir. `.nii` / `.nii.gz` (NIfTI) dosyası bu diziyi ve bir başlığı saklar. Başlıktaki **voksel boyutu** bir vokselin milimetre cinsinden kenarlarıdır (BraTS'ta 1 × 1 × 1 mm). **Affine** 4×4'lük bir matristir: "dizideki (i, j, k) indeksi, tarayıcının koordinat sisteminde kaç milimetrede?" sorusunu cevaplar. Voksel boyutu da affine'in içindedir. **Yönelim (orientation)** ise dizinin eksenlerinin hastanın hangi yönüne doğru büyüdüğüdür; nibabel bunu `('L', 'P', 'S')` gibi üç harfle söyler: 0. eksen hastanın soluna (Left), 1. eksen arkasına (Posterior), 2. eksen yukarısına (Superior) doğru büyür.
+> **Kavram: NIfTI, voksel, voksel boyutu (spacing), affine.** MR çekimi 3 boyutlu bir sayı dizisidir; her hücresine **voksel** (3D piksel) denir. `.nii` / `.nii.gz` (NIfTI) dosyası bu diziyi ve bir başlığı saklar. Başlıktaki **voksel boyutu** bir vokselin milimetre cinsinden kenarlarıdır (BraTS'ta 1 × 1 × 1 mm). **Affine** 4×4'lük bir matristir: "dizideki (i, j, k) indeksi, tarayıcının koordinat sisteminde kaç milimetrede?" sorusunu cevaplar. Voksel boyutu da affine'in içindedir. **Yönelim (orientation)** ise dizinin eksenlerinin hastanın hangi yönüne doğru büyüdüğüdür; nibabel bunu `('L', 'P', 'S')` gibi üç harfle söyler: 0. eksen hastanın soluna (Left), 1. eksen arkasına (Posterior), 2. eksen yukarısına (Superior) doğru büyür. Neden önemli olduğu 2.12'de.
 
 Önemli sabitler ve fonksiyonlar:
 
@@ -176,8 +179,9 @@ BraTS maskesindeki sayılar: 0 arka plan, 1 nekrotik çekirdek, 2 ödem, 4 kontr
 | Ad | Girdi → çıktı |
 |---|---|
 | `BratsLabelsToRegionsd` | sözlükteki `(1, H, W, D)` etiket → `(3, H, W, D)` bölge maskeleri (`brats_labels_to_regions` ile) |
-| `train_transforms(roi_size)` | eğitim zinciri: oku, kanalları öne al, normalize et, rastgele `roi_size` kesit al, üç eksende rastgele ayna, parlaklık oynat |
-| `eval_transforms(with_label=True)` | doğrulama / test / tahmin zinciri: oku, normalize et; **rastgelelik yok** |
+| `LoadLPSd` | dosya yolları → LPS düzeninde `(C, H, W, D)` dizi; NaN, sonsuz değer ya da farklı boyut varsa `InputError` |
+| `train_transforms(roi_size)` | eğitim zinciri: oku, normalize et, rastgele `roi_size` parça al, üç eksende rastgele ayna, parlaklık oynat |
+| `eval_transforms(with_label=True)` | doğrulama / test / tahmin zinciri: LPS olarak oku, normalize et; **rastgelelik yok** |
 
 `d` ile biten adlar (`LoadImaged`, `NormalizeIntensityd`...) MONAI'nin "sözlük" sürümleridir: `{"image": ..., "label": ...}` gibi bir sözlüğün belirtilen anahtarlarına uygulanırlar, böylece görüntü ve maske aynı rastgele kesiti / aynayı alır.
 
@@ -186,8 +190,9 @@ BraTS maskesindeki sayılar: 0 arka plan, 1 nekrotik çekirdek, 2 ödem, 4 kontr
 - **Normalize:** MR yoğunluklarının (CT'nin aksine) sabit bir birimi yoktur; aynı doku iki cihazda farklı sayı verir. `NormalizeIntensityd(nonzero=True, channel_wise=True)` her sekansı kendi içinde ortalama 0, standart sapma 1 yapar ve bunu **yalnızca beyin vokselleriyle** hesaplar (siyah arka planı saymaz).
 - **Rastgele 3D kesit:** Bütün hacim (240×240×155) eğitimde ekran kartı belleğine sığmaz; her adımda `roi_size` boyutunda (varsayılan 128³) bir parça kesilir.
 - **Ayna ve parlaklık:** Beyin kabaca simetriktir, aynalanmış beyin de geçerli bir beyindir. Az veriyle ezberlemeyi azaltır.
+- **NaN neden hata?** Tek bir NaN ("sayı değil") voksel, normalizasyonda bütün sekansı NaN yapar. `NaN > 0.5` her yerde yanlıştır, yani model sessizce "tümör yok" derdi. Böyle dosya baştan reddedilir.
 
-**Testler:** Ayrı bir test dosyası yok; `tests/test_brats_pipeline.py` eğitim ve tahmin yaparken bu zincirleri uçtan uca kullanır.
+**Testler:** `tests/test_brats_orientation.py` (okuma, bozuk voksel, farklı boyut); `tests/test_brats_pipeline.py` zincirleri uçtan uca kullanır.
 
 ### 2.4 `model.py`: ağ, checkpoint, tahmin
 
@@ -207,6 +212,7 @@ BraTS maskesindeki sayılar: 0 arka plan, 1 nekrotik çekirdek, 2 ödem, 4 kontr
 | `build_model(init_filters=16)` | eğitilmemiş SegResNet (4 giriş, 3 çıkış kanalı). 16 ile yaklaşık 4,7 milyon ağırlık, 8 ile küçük test sürümü |
 | `save_checkpoint(path, model, config, **extra)` | ağırlıklar + `config` (`init_filters`, `roi_size`...) + eğitim durumu → `.pt` dosyası |
 | `load_checkpoint(path, device)` | `.pt` → `(eval modunda model, checkpoint sözlüğü)` |
+| `mirrored_views(model, image, roi_size, device, ...)` | olasılıkları sırayla verir: önce çekimin kendisi, sonra 3 ayna görüntüsü (her biri geri aynalanmış). TTA ve kararsızlık haritası bunu kullanır |
 | `predict_probabilities(model, image, roi_size, device, overlap, tta)` | `(4, H, W, D)` → `(3, H, W, D)` olasılık, CPU'da |
 | `predict_regions(...)` | aynı, ama `> 0.5` ile evet/hayır maskesi |
 
@@ -267,15 +273,17 @@ Her epoch: eğitim hastalarından rastgele parçalar → `loss_fn(model(image), 
 
 | Ad | Girdi → çıktı |
 |---|---|
-| `evaluate(data_dir, checkpoint, split_file, out_dir, subset="test", num_workers, tta, min_component_voxels)` | `<subset>_per_case.csv` (hasta başına Dice ve HD95) ve `<subset>_summary.json` (bölge başına ortalama / medyan / std / min Dice, HD95 istatistikleri, kullanılan ayarlar) yazar; özeti döndürür |
+| `evaluate(data_dir, checkpoint, split_file, out_dir, subset="test", num_workers, tta, min_component_voxels)` | `<subset>_per_case.csv` (hasta başına Dice, HD95, tahmin edilen ve gerçek hacim) ve `<subset>_summary.json` (Dice, HD95 ve hacim hatası istatistikleri, kullanılan ayarlar) yazar; özeti döndürür |
 | `_dice_stats(values)` | liste → `{mean, median, std, min}` |
+| `_volume_error_stats(predicted, true)` | cm³ olarak işaretli ve mutlak hacim hatası |
 | `_hd95_stats(values)` | liste → yalnızca sonlu değerlerden istatistik + `num_finite`, `num_undefined` |
 
 **Neden böyle?**
 
 - Özet dosyası ayarları da kaydeder (`tta`, `min_component_voxels`, `hd95_convention`). Bir sayıyı okuyan kişi onun hangi koşulda ölçüldüğünü bilir.
 - Tanımlı HD95 değeri hiç yoksa ortalama `None` (JSON'da `null`) yazılır; JSON'da NaN yoktur ve uydurma bir sayı da yazılmaz.
-- Voksel boyutu dönüşümlerden değil, dosyanın kendisinden (`nib.load(...).header.get_zooms()`) okunur, çünkü transform zinciri başlık bilgisini düşürür.
+- Voksel boyutu dosyanın kendi affine'inden (`lps_spacing`) okunur, çünkü transform zinciri bu bilgiyi düşürür.
+- **Hacim hatası neden iki türlü?** İşaretli ortalamada fazla ve eksik çizimler birbirini götürebilir; mutlak hata her sapmayı sayar. Bu ölçüm yayımlanan sonuçtan sonra eklendi, bu yüzden henüz yayımlanmış bir hacim hatası sayısı yoktur. `notebooks/kaggle_degerlendirme.ipynb` bunu ölçmek içindir.
 
 **Testler:** `tests/test_brats_evaluate.py` (istatistik fonksiyonları), `tests/test_brats_pipeline.py` (yalnızca test hastalarının ölçülmesi, ayarların kaydedilmesi).
 
@@ -287,7 +295,7 @@ Her epoch: eğitim hastalarından rastgele parçalar → `loss_fn(model(image), 
 - `write_model_card(summary_path, history_path, out_path, split_path, dataset)` → dosya yolu.
 - `ModelCardError`: dosya eksik ya da bozuksa fırlatılır; kart yazılmaz.
 
-**Neden böyle?** Karttaki her sayı verilen dosyalardan kopyalanır. Özet `test` alt kümesine ait değilse (`_check_summary`) ya da eğitim geçmişi boşsa (`_check_history`) komut kartı yazmayı reddeder. HD95 olmayan eski bir özet için "HD95 yok" yazar, sayı uydurmaz. İlk eğitilen modelin kartı repoda `docs/MODEL_KARTI.md` olarak durur; kaynak dosyaları `results/segresnet_brats2020/` klasöründedir.
+**Neden böyle?** Karttaki her sayı verilen dosyalardan kopyalanır. Özet `test` alt kümesine ait değilse (`_check_summary`) ya da eğitim geçmişi boşsa (`_check_history`) komut kartı yazmayı reddeder. Hasta başına sonuç dosyası da varsa güven aralığını ve kötü sonuçlu hasta sayısını `test_stats` ile ekler. HD95 olmayan eski bir özet için "HD95 yok" yazar, sayı uydurmaz. İlk eğitilen modelin kartı repoda `docs/MODEL_KARTI.md` olarak durur; kaynak dosyaları `results/segresnet_brats2020/` klasöründedir.
 
 **Testler:** `tests/test_brats_model_card.py`.
 
@@ -312,286 +320,327 @@ Her epoch: eğitim hastalarından rastgele parçalar → `loss_fn(model(image), 
 
 **Ne için?** Bir hastanın dört dosyasını alıp maskeyi NIfTI olarak kaydeder. Hem komut satırından (`python -m src.brats.predict ...`) hem sunucudan (`backend/cases.py`) kullanılır.
 
-- `predict_case(checkpoint, image_paths, out_path, tta=False, min_component_voxels=0)` → `{"output": yol, "volumes_cm3": {...}}`. `image_paths` sırası `flair, t1, t1ce, t2` olmalı; 4 değilse `ValueError`.
+| Ad | Girdi → çıktı |
+|---|---|
+| `load_case(image_paths)` | dört yol (`flair, t1, t1ce, t2`) → LPS düzeninde normalize edilmiş tensör |
+| `save_on_grid_of(reference_path, lps_volume, out_path)` | LPS maskeyi referans çekimin düzenine çevirip kaydeder |
+| `predict_case(checkpoint, image_paths, out_path, tta, min_component_voxels, progress)` | `{"output": yol, "volumes_cm3": {...}}`; `progress` "prepare" ve "model" adımlarını bildirir |
 
-**Neden böyle?** Maske, girdi taramasının **kendi affine'iyle** kaydedilir. Tahmin aynı voksel ızgarasında olduğu için ITK-SNAP, 3D Slicer ya da NiiVue onu MR'ın tam üstüne oturtur. Bunu `test_predict_writes_mask_on_the_same_grid_as_the_scan` sınar. Dosyanın başındaki uyarı da önemlidir: girdi BraTS gibi hazırlanmamışsa (hizasız, kafatası çıkarılmamış) sonuç güvenilir değildir.
+**Neden böyle?** Maske, girdi taramasının **kendi affine'iyle** kaydedilir; ITK-SNAP, 3D Slicer ya da NiiVue onu MR'ın tam üstüne oturtur. Sunucu varsayılan ayarları kullanır: TTA ve küçük parça temizleme kapalıdır, çünkü yayımlanan sonuç böyle ölçüldü.
 
-Sunucu `predict_case`'i varsayılan ayarlarla çağırır: TTA ve küçük parça temizleme arayüzde kapalıdır.
-
-**Testler:** `tests/test_brats_pipeline.py`.
+**Testler:** `tests/test_brats_pipeline.py`, `tests/test_brats_orientation.py`.
 
 ### 2.11 `analysis.py`: maskeden ölçüme
 
 **Ne için?** Etiket haritasını radyoloğun kullanabileceği sayılara ve bir cümleye çevirir. Yalnızca sayma ve uzaklık ölçmedir; yapay zekâ yoktur.
 
+> **Kavram: bağlı bileşen (connected component).** Maskedeki tümör vokselleri birkaç ayrı küme oluşturabilir. Birbirine değen vokselleri aynı kümeye koyarsan her küme bir "bağlı bileşen" olur. Değme kuralını seçmek gerekir: burada yüz, kenar ya da köşe yeter (26-komşuluk: bir vokselin çevresindeki 26 voksel). `scipy.ndimage.label` her kümeye bir numara verir.
+
 | Ad | Girdi → çıktı |
 |---|---|
-| `analyze_segmentation(labels, affine, brain_mask=None)` | `(H, W, D)` etiket + affine → `{has_tumor, volumes_cm3, diameters_mm, side, crosses_midline, key_voxel, key_mm}` |
+| `analyze_segmentation(labels, affine, brain_mask=None)` | etiket + affine → hacimler, `lesions` (odaklar), `specks` (çok küçük parçalar), çaplar, taraf, orta hat, kesit profili |
 | `summary_sentence(analysis)` | bu sözlük → sabit şablonlu Türkçe cümle |
-| `_axis_toward(affine, letters)` | affine'den hangi dizi ekseninin istenen anatomik yöne (ör. `"SI"`) baktığını bulur |
-| `_diameters(mask2d, spacing)` | 2D bölge → en uzun çap ve ona dik genişlik (mm) |
-| `MIDLINE_FRACTION` | 0,05: küçük taraftaki pay bundan büyükse "orta hattı geçiyor" |
+| `_pieces(mask)` | bağlı bileşenler, büyükten küçüğe |
+| `_measure`, `_diameters`, `_longest_chord` | bir odağın en geniş aksiyel kesitinde çaplar |
+| `_side(mask, first_index, midline)` | (taraf, orta hattı geçiyor mu) |
+| `MIDLINE_FRACTION`, `MIN_LESION_CM3`, `MEASURABLE_MM` | 0,05 · 0,1 cm³ · 10 mm |
 
 **Neden böyle?**
 
-- **Taraf, dizinin sırasına göre değil, affine'e göre bulunur.** `_axis_toward` yönelim harflerine bakar; 'L' ise yüksek indeks hastanın soludur. Aynı beyin farklı yönelimde kaydedilse de taraf değişmez (`test_side_follows_patient_orientation_not_array_order`).
-- **Orta hat** beyin maskesi verilirse (sunucu FLAIR > 0 verir) beynin sol-sağ sınırlarının ortasıdır, verilmezse dizinin ortası. Kaba bir yaklaşımdır; arayüz bu yüzden "yaklaşık" yazar.
-- `_diameters` çok büyük sınırlarda noktaları seyreltir (1500 nokta üstü), çünkü bütün nokta çiftlerini karşılaştırmak karesel maliyetlidir.
-- `summary_sentence` sabit şablondur; sayıları ondalık virgülle (`_tr`) yazar. "Güven %" gibi ölçülmemiş bir skor üretmez.
+- **Çap neden odak başına?** İki ayrı odağın arasındaki boşluğu da ölçen bir "çap" anlamsızdır. Hacim bütün odakların toplamıdır; çap ve taraf en büyük odaktan gelir.
+- **Kısa çap bir kiriştir:** uzun çapa dik, bölgenin içinden hiç çıkmayan en uzun çizgi. Nekrozun çevresinde halka gibi parlayan tümörde halkanın dıştan dışa ölçülebilmesi için, içteki nekrozdan geçmesine izin verilir.
+- **0,1 cm³'ten küçük parçalar** odak olarak listelenmez ama silinmez: sayıları ve toplamları ekranda yazar, toplam hacimde kalırlar.
+- **Orta hat** beynin sol-sağ sınırlarının ortasıdır. Kitle beyni itmişse yanlış olabilir; bu yüzden her yerde "yaklaşık" yazar.
+- **Eski vakalar** `lesions` gibi yeni alanları içermez. Okuyan kod buna göre yazılmıştır.
 
 **Testler:** `tests/test_brats_analysis.py`.
+
+### 2.12 `orientation.py`: eksen sırası
+
+> **Kavram: yönelim ve LPS.** Aynı beyin dosyaya farklı eksen sırasıyla yazılabilir: bir programda ilk indeks sola, başka birinde sağa doğru büyür. Dosya bozuk değildir; affine doğru yönü söyler. Ama ağ affine'i görmez, yalnızca sayı dizisini görür. BraTS dosyalarının hepsi **LPS** düzenindedir (Left, Posterior, Superior). Başka düzendeki bir çekim ağa dönmüş ya da aynalanmış görünür ve daha kötü çizilir.
+
+- `to_lps(data, affine)` → LPS düzeninde dizi ve ona uyan affine.
+- `from_lps(data, affine)` → tersi: maskeyi dosyanın kendi düzenine getirir.
+- `lps_spacing(affine)` → LPS sırasıyla voksel boyutu.
+
+**Neden böyle?** Yalnızca eksen çevirme ve yer değiştirme yapılır; hiçbir voksel yeniden hesaplanmaz (interpolasyon yok). Bu yüzden işlem birebir geri alınabilir. Hizalama (registrasyon) bundan farklıdır: orada iki çekim döndürülüp kaydırılarak üst üste getirilir. Bu projede hizalama yoktur.
+
+**Testler:** `tests/test_brats_orientation.py` (gidip gelince aynı, sonuç kayıt düzeninden bağımsız).
+
+### 2.13 `test_stats.py`: ortalama ne kadar kesin?
+
+> **Kavram: bootstrap ve %95 güven aralığı.** 55 hastanın ortalama Dice'ı bir tahmindir; başka 55 hasta olsa biraz farklı çıkardı. Ne kadar farklı? Yeni hasta bulamayız, ama elimizdeki 55 sonuçtan **yerine koyarak** 55 tane çekebiliriz: bazı hastalar iki kez gelir, bazıları hiç gelmez. Bunun ortalamasını al, 20.000 kez tekrarla. Ortalamaların ortadaki %95'i güven aralığıdır.
+
+- `test_stats(csv_path)` → bölge başına ortalama, `ci95`, medyan, 0,5'in altındaki ve tam 0 olan hasta sayısı, tek tek değerler.
+
+**Neden böyle?** Tohum sabittir (`SEED = 2026`), aynı dosya her bilgisayarda aynı aralığı verir. Aralık **grup** hakkındadır: "bu hastada %x eminiz" demek değildir. Bu yüzden yanında kötü sonuç alan hasta sayısı da verilir.
+
+**Testler:** `tests/test_test_stats.py`.
+
+### 2.14 `stability.py`: model kararsızlığı
+
+> **Kavram: oylama.** Model aynı çekimi dört kez çizer: olduğu gibi ve üç eksende aynalanmış. Her voksel için dört "oy" vardır. Dördü aynıysa 0, biri farklıysa 1, ikiye ikiyse 2 yazılır.
+
+- `disagreement(views)` → 0/1/2 haritası.
+- `stability_map(checkpoint, image_paths, out_path, progress)` → haritayı kaydeder; bölge başına en az ve en çok hacmi döndürür.
+
+**Neden böyle?** Aynalanmış beyin yine aynı beyindir, yani çizimin değişmemesi gerekir. Değiştiği yer, modelin önemsiz bir şeye duyarlı olduğu yerdir. Ama bu bir **güven ölçüsü değildir**: model dört görünümde de aynı hatayı yapabilir. O yüzden ekranda "güven" değil "kararsızlık" yazar.
+
+**Testler:** `tests/test_brats_orientation.py` (`test_stability_map_describes_the_four_mirrored_views`, `test_disagreement_counts_the_minority_of_votes`).
 
 ---
 
 ## 3. Sunucu: `backend/`
 
-Önerilen okuma sırası: `model_info.py` → `quality.py` → `cases.py` → `compare.py` → `report.py` → `app.py` → `__main__.py` → `make_demo.py`.
+Önerilen okuma sırası: `model_info.py` → `provenance.py` → `scans.py` → `quality.py` → `cases.py` → `effective.py` → `compare.py` → `exports.py` → `report.py` → `security.py` → `app.py` → `__main__.py` → `sample.py`.
 
 ### 3.1 `model_info.py`: hangi model, ne söylenecek
 
 | Ad | Girdi → çıktı |
 |---|---|
 | `find_model(models_dir)` | sıra: `NEURASCAN_MODEL` ortam değişkeni → `best_model.pt` → `demo_model.pt`; yoksa `None` |
-| `describe_model(models_dir)` | `{available, is_demo, name, epoch, test_dice, test_hd95, test_cases}` |
-| `_hd95_means(summary)` | özetten bölge başına ortalama HD95; yoksa `None` |
+| `describe_model(models_dir)` | ad, epoch, `sha256`, demo mu, test sonuçları (`test_dice`, `test_hd95`, `test_stats`, `test_unverified`) |
+| `published_scores(sha256)` | `results/` altında bu özete ait sonuç varsa onu verir |
 
-**Neden böyle?** "Ölçülmemiş başarı iddia etme" kuralı burada uygulanır. `test_dice` yalnızca modelin yanında bir `test_summary.json` varsa ve model demo değilse dolar. Eski özetlerde HD95 yoksa `test_hd95` `None` olur; bir bölgenin HD95'i hiçbir vakada tanımlı değilse o bölge `None` olur. Arayüz ve PDF bu durumda HD95 satırını göstermez ya da bölgeye "yok" yazar.
+**Neden böyle?** "Ölçülmemiş başarı iddia etme" kuralı burada uygulanır. Bütün eğitilmiş modellerin adı `best_model.pt` olabilir, yani ad hiçbir şeyi kanıtlamaz. Sonuç, dosyanın **özetine** bağlıdır. Yanındaki özet dosyası hangi modelle ölçüldüğünü yazmıyorsa sonuç "doğrulanamadı" uyarısıyla görünür; başka bir modeli yazıyorsa hiç görünmez.
 
-`describe_model` her analizin sonunda çağrılır ve sonucu `case.json` içine kopyalanır. Böylece eski bir vaka, hangi modelle analiz edildiğini sonradan model değişse de hatırlar.
+**Testler:** `tests/test_model_info.py`, `tests/test_workflow.py`.
 
-**Testler:** `tests/test_model_info.py`, `tests/test_backend.py` (`test_demo_model_is_flagged_and_real_model_wins_over_it`, `test_model_info_reports_test_dice_when_the_evaluation_file_is_present`).
+### 3.2 `provenance.py`: sonuç nereden geldi?
 
-### 3.2 `quality.py`: girdi uyarıları
+> **Kavram: SHA-256 özeti (hash).** Bir dosyadan hesaplanan 64 karakterlik parmak izi. Dosyada tek bir bit değişse özet bambaşka olur. İki dosyanın aynı olduğunu, dosyaları göndermeden anlamanın yoludur.
 
-**Ne için?** Yüklemede, analizi durdurmayan ama sonucun güvenilirliğini etkileyen durumları bulur.
+- `sha256_file(path)` → dosyanın özeti.
+- `describe_run(case_dir, model_sha256, settings)` → modelin ve dört girdinin özeti, program sürümü, git commit'i, kütüphane sürümleri, cihaz, ayarlar.
+
+**Neden böyle?** PDF'teki bir sayıya altı ay sonra bakan biri "bunu hangi model, hangi kod, hangi dosyadan üretti?" diye sorabilmeli. `_run_model` özeti tahminden önce **ve** sonra alır: dosya o sırada değiştiyse sonuç kaydedilmez.
+
+**Testler:** `tests/test_workflow.py` (`test_provenance_names_weights_code_and_inputs`).
+
+### 3.3 `scans.py`: dosyayı güvenmeden okumak
+
+- `copy_limited` yüklemeyi parça parça diske yazar; en fazla 400 MB.
+- `read_scan(path, label)` → `Scan(data, affine)` ya da kullanıcıya gösterilecek `ScanError`.
+- `clean_image(scan)` → yepyeni başlıklı NIfTI.
+- `onto_grid(scan, shape, affine)` → düzeltme maskesini vakanın eksen düzenine çevirir; yeniden örnekleme gerekiyorsa reddeder.
+
+**Neden böyle?** Küçücük bir `.gz` dosyası açılınca gigabaytlarca veri çıkarabilir ("gzip bombası"). Bu yüzden önce başlık okunur, sonra başlığın söylediğinden fazla veri gelirse okuma durur. NIfTI başlığındaki serbest metin alanlarında hasta adı bulunabildiği için yalnızca vokseller ve konum saklanır.
+
+**Testler:** `tests/test_server_safety.py`.
+
+### 3.4 `quality.py`: girdi uyarıları
 
 | Ad | Girdi → çıktı |
 |---|---|
-| `sequence_facts(image, data)` | bir sekans → `{shape, spacing, axcodes, affine, all_zero, near_constant}` |
-| `quality_warnings(facts)` | `{sekans: facts}` → `[{"code", "level": "warn" \| "strong", "message"}]` |
-| `BRATS_SHAPE`, `BRATS_AXCODES`, `SPACING_TOLERANCE_MM`, `AFFINE_TOLERANCE`, `NEAR_CONSTANT_CV` | eşikler |
+| `input_problem(arrays)` | NaN, sonsuz değer ya da aynı görüntünün iki kez yüklenmesi → hata metni, yoksa `None` |
+| `sequence_facts(image, data)` | bir sekansın boyutu, voksel boyutu, affine'i, boş mu, sabit mi |
+| `quality_warnings(facts)` | `[{"code", "level": "warn" \| "strong", "message"}]` |
 
-Uyarı kodları: `affine_mismatch` (güçlü), `spacing`, `shape`, `orientation`, `empty` (güçlü), `constant` (güçlü).
+Uyarı kodları: `affine_mismatch`, `empty`, `constant` (güçlü); `spacing`, `shape` (normal).
 
-**Neden böyle?**
+**Neden böyle?** "Hata" ile "uyarı" bilerek ayrılmıştır. Hatada analiz yapılamaz. Uyarıda yapılır ama radyolog nedenini görür. Yönelim uyarısı yoktur, çünkü çekim modelden önce LPS'ye çevrilir. `_group` aynı uyarıyı paylaşan sekansları tek satırda toplar.
 
-- "Hata" ile "uyarı" bilerek ayrılmıştır. Okunamayan dosya, 3D olmayan hacim ve farklı boyutlar `cases.py` içinde **hata**dır (analiz yapılamaz). Buradakiler **uyarıdır**: analiz yapılır ama radyolog nedenini görür.
-- `affine_mismatch` "güçlü"dür: boyutlar aynı olsa da sekanslar hizasızsa model dört sekansı voksel voksel üst üste koyduğu için sonuç büyük olasılıkla yanlıştır.
-- `_group` aynı uyarıyı paylaşan sekansları tek satırda toplar ("FLAIR, T1, T1ce, T2: voksel boyutu ..."), dört kopya yerine.
-- Model görüntüyü yeniden yönlendirmeden okur; bu yüzden LPS dışı yönelim bir uyarıdır.
+**Testler:** `tests/test_quality.py`, `tests/test_followup.py`.
 
-**Testler:** `tests/test_followup.py` (`test_quality_warnings_for_spacing_orientation_and_empty_sequence`, `test_differing_affines_with_the_same_shape_is_a_strong_warning`, `test_near_constant_sequence_is_flagged`, `test_clean_brats_like_input_only_warns_about_the_small_test_grid`).
-
-### 3.3 `cases.py`: vakalar
+### 3.5 `cases.py`: vakalar
 
 **Ne için?** Her vaka bir klasördür; veritabanı yoktur. Bu dosya klasörleri oluşturur, okur, günceller, siler ve analizi yürütür.
 
-| Ad | Girdi → çıktı |
+| Ad | Ne yapar |
 |---|---|
-| `CaseStore(cases_dir, models_dir)` | vaka deposu |
-| `CaseStore.create(name, uploads, patient, study_date)` | dört dosyanın baytları → yeni vaka sözlüğü (`queued`); hatada `CaseError` |
-| `CaseStore.reserve(case_id)` / `analyze(case_id)` / `_run_model(case_id)` | analizi başlat / yürüt / model + ölçüm; `analyze` asla hata fırlatmaz, sonucu vakaya yazar |
-| `CaseStore.get`, `list`, `case_dir` | okuma; `case_dir` kimliği doğrular |
-| `CaseStore.set_meta(case_id, changes)` | hasta etiketi / çalışma tarihi değiştir |
-| `CaseStore.set_review(case_id, verdict, note)` | radyolog değerlendirmesi |
-| `CaseStore.delete(case_id)` | vakayı sil; analiz sürüyorsa `CaseBusy` |
-| `clean_patient`, `clean_study_date` | serbest metni ve `YYYY-AA-GG` tarihini doğrular |
+| `CaseStore.create(name, uploads, patient, study_date)` | dört dosya → yeni vaka (`queued`); sorun varsa `CaseError` |
+| `reserve`, `analyze`, `_run_model`, `requeue` | analizi başlat, yürüt, başarısızsa yeniden dene. `analyze` hata fırlatmaz, sonucu vakaya yazar |
+| `start_stability`, `compute_stability` | kararsızlık haritası |
+| `save_correction`, `delete_correction` | düzeltilmiş maskeyi kaydet ve ölç; modele dön |
+| `set_review`, `set_meta`, `delete` | değerlendirme, etiket ve tarih, silme |
+| `get`, `all`, `list`, `case_dir` | okuma; `case_dir` kimliği doğrular |
+| `measure(labels, affine, flair_path)` | maske → (ölçümler, özet cümle) |
 
 **Neden böyle?**
 
-- **Yarım vaka olmaz.** `create` her şeyi gizli bir `.yukleme-` klasörüne yazar, doğrulama geçince klasörü tek hamlede (`rename`) asıl adına taşır. Hata olursa gizli klasör silinir. Silme de tersini yapar: önce `.silinen-` adına taşı, sonra sil.
-- **Kimlik deseni** (`_ID_PATTERN`) yalnızca küçük harf, rakam ve tireye izin verir; `/` ya da `..` ile `cases_dir` dışına çıkılamaz. `delete` ayrıca sembolik bağlantıları izlemez.
-- **İki kilit.** `_analysis_lock`: aynı anda tek 3D çıkarım (ikisi belleği tüketir). `_write_lock`: `_update` `case.json`'u kilit içinde yeniden okuyup yazar; analiz sürerken radyoloğun kaydettiği hasta etiketi kaybolmaz.
-- **"Meşgul" bilgisi bellekte** (`_active`). Sunucu yeniden başlarsa `case.json`'daki eski "running" yazısı yanıltıcıdır; neyin gerçekten çalıştığını yalnızca bu küme bilir.
-- **Eski dosyalarla uyum.** Sonradan eklenen alanlar (`patient`, `study_date`, `warnings`) eski `case.json` dosyalarında yoktur; `_read` bunları `_DEFAULTS` ile tamamlar.
-- `nib.load` dosya türünü addan anladığı için yüklenen bayt önce `.nii.gz`, olmazsa `.nii` adıyla denenir. `np.asanyarray(image.dataobj)` bütün veriyi okur, böylece yarım inmiş dosya burada yakalanır.
+- **Yarım vaka olmaz.** `create` her şeyi gizli bir klasöre yazar ve sonunda tek hamlede adını değiştirir. Silme tersini yapar. `case.json` da geçici dosyaya yazılıp yer değiştirir.
+- **Çökmeden sonra toparlanma.** `_recover` açılışta yarım klasörleri temizler ve yarıda kalan analizi `failed` yapar; yoksa ekran sonsuza kadar beklerdi.
+- **Kimlik deseni** (`_ID_PATTERN`) yalnızca küçük harf, rakam ve tireye izin verir; `..` ile klasörün dışına çıkılamaz.
+- **İki kilit.** `_analysis_lock`: aynı anda tek 3D hesap (ikisi belleği tüketir). `_file_lock`: `_update`, `case.json`'u kilit içinde yeniden okuyup yazar; analiz sürerken radyoloğun yazdığı etiket kaybolmaz.
+- **İlerleme bellekte durur** (`_live`). Ekranda bir an görünecek bilgi için diske yazmaya gerek yoktur.
+- **Modelin maskesi hiç değişmez.** Düzeltme ayrı dosyadadır (`seg_corrected.nii.gz`). Eski değerlendirmeler de silinmez, `reviews` listesine geçer.
+- **Eski dosyalar.** Sonradan eklenen alanlar `_DEFAULTS` ile tamamlanır.
 
-**Testler:** `tests/test_backend.py` (yükleme, reddedilen girdiler, başarısız analiz), `tests/test_followup.py` (hasta/tarih, eski dosyalar, silme güvenliği, analiz sürerken silme).
+**Testler:** `tests/test_backend.py`, `tests/test_followup.py`, `tests/test_workflow.py`, `tests/test_server_safety.py`.
 
-### 3.4 `compare.py`: takip karşılaştırması
+### 3.6 `effective.py`: geçerli ölçüm
 
-**Ne için?** Tamamlanmış iki vakanın ölçümlerini yan yana koyar.
+Üç küçük fonksiyon: `effective_analysis`, `effective_summary`, `measurement_source`. Düzeltme varsa düzeltilmiş ölçümü, yoksa modelinkini verir.
 
-| Ad | Girdi → çıktı |
-|---|---|
-| `compare_cases(earlier, later)` | iki vaka sözlüğü → `{earlier, later, days, volumes_cm3, diameters_mm, same_model, note, sentence}`; uygun değilse `CompareError` |
-| `order_pair(current, other)` | `(önceki, sonraki)`: iki tarih de varsa tarihler karar verir, yoksa diğer vaka "önceki" sayılır |
-| `compare_sentence(result)` | şablonlu Türkçe cümle |
-| `signed`, `percent_text` | "+1,2" / "−1,2", "−%20" / "yeni" / "—" |
+**Neden ayrı dosya?** Karşılaştırma, zaman çizelgesi, PDF ve JSON aynı kuralı kullanmalı. Kural tek yerde durursa biri unutulamaz.
 
-**Neden böyle?**
-
-- İki tarama birbirine **hizalanmaz** (registrasyon yok). Bu yüzden yalnızca her taramada ayrı ölçülmüş sayılar karşılaştırılır; değişimin *yeri* ya da RANO gibi bir yanıt kategorisi çıkarılmaz. Bu not (`NOT_REGISTERED_NOTE`) her sonuçla birlikte gönderilir.
-- Önceki hacim 0 ise yüzde tanımsızdır: `percent` `None`, `note` "yeni" (bölge ortaya çıktı) ya da "yok" (iki çekimde de 0). Sıfıra bölme yerine dürüst bir etiket.
-- Aynı sıralama kuralı JavaScript'te de vardır (`orderPair` in `app.js`); ekran ile PDF hep aynı "önceki / sonraki" sırasını gösterir.
-- İki vaka farklı model dosyalarıyla analiz edildiyse `same_model` `False` olur; ekran ve PDF farkın bir kısmının modelden gelebileceğini yazar.
-
-**Testler:** `tests/test_followup.py` (yüzde ve mutlak değişim, sıfır taban, eksik tarih, ters tarih sırası, uç nokta ve PDF).
-
-### 3.5 `report.py`: PDF
+### 3.7 `compare.py`: takip karşılaştırması
 
 | Ad | Girdi → çıktı |
 |---|---|
-| `build_report(case, case_dir, comparison=None)` | vaka sözlüğü + klasör (+ karşılaştırma) → PDF baytları |
-| `render_key_slice(case_dir, with_overlay=True)` | FLAIR'in en büyük tümör kesiti → PIL görüntüsü (maskeli ya da maskesiz) |
-| `hd95_line(hd95)` | `test_hd95` → "Ortalama HD95 (mm): WT 4,3 · TC 6,5 · ET yok" ya da `None` |
-| `_comparison_section(...)` | karşılaştırma tablosu |
-| `DISCLAIMER` | her raporun sonundaki sorumluluk notu |
+| `compare_cases(earlier, later)` | iki vaka → hacim ve çap değişimleri, gün sayısı, `cautions`, şablon cümle; uygun değilse `CompareError` |
+| `order_pair(current, other)` | `(önceki, sonraki)`: iki tarih de varsa tarihler karar verir |
+| `compare_sentence(result)`, `signed`, `percent_text` | metinler |
 
 **Neden böyle?**
 
-- `render_key_slice` iki hacmi de `nib.as_closest_canonical` ile **RAS** yönelimine çevirir. Böylece çizim kodu dosyanın nasıl kaydedildiğinden bağımsızdır. Sonra görüntüyü **radyolojik gösterime** getirir: hastanın sağı görüntünün solunda (hastaya ayak ucundan bakıyormuş gibi). NiiVue de `isRadiologicalConvention: true` ile aynısını yapar.
-- Yazı tipi olarak repodaki DejaVu kullanılır: "ş, ğ, ı, ³, ×" gibi karakterler standart PDF yazı tiplerinde yoktur.
-- Demo model kullanıldıysa en üstte kırmızı bir uyarı kutusu çıkar. Test Dice yoksa "Bu modelin test başarısı ölçülmemiştir." yazar. HD95 satırı yalnızca özet dosyasında HD95 varsa eklenir.
+- İki tarama **hizalanmaz**. Bu yüzden değişimin *yeri* ya da RANO gibi bir kategori çıkarılmaz; bu not her sonuçla gönderilir.
+- Önceki hacim 0 ise yüzde tanımsızdır: "yeni" ya da "—" yazar, sıfıra bölünmez.
+- `cautions`, farkın gerçek olmayabileceği nedenleri listeler: taraf değişti, ölçüm kaynağı farklı, model farklı, fark küçük. "Küçük" sınırı klinik değildir: aynı çekimin aynalanmış kopyalarında gördüğümüz oynamanın biraz üstüdür.
+- `same_model` özetle karar verir. Özet yoksa emin olunamaz ve `None` döner.
 
-**Testler:** `tests/test_backend.py` (`test_report_is_a_pdf`, `test_case_keeps_test_hd95_and_its_report_still_builds`), `tests/test_followup.py` (karşılaştırmalı rapor, uyarılı rapor), `tests/test_model_info.py` (`hd95_line`). PDF içindeki metin sıkıştırılmış ve gömülü yazı tipiyle kodlanmış olduğu için testte kolayca aranamaz; bu yüzden metni üreten küçük fonksiyonlar (`hd95_line` gibi) ayrıca test edilir.
+**Testler:** `tests/test_compare.py`, `tests/test_followup.py`.
 
-### 3.6 `app.py`: HTTP uçları
+### 3.8 `exports.py`: zaman çizelgesi ve JSON
 
-**Ne için?** FastAPI uygulamasını kurar. Bütün uçlar `create_app` içinde tanımlanır.
+- `timeline(cases, patient)` → aynı etiketli bitmiş vakalar, tarihe göre; tarihsizler ayrı.
+- `export_case(case)` → ölçümler, modelin kendi ölçümü, kaynak bilgisi, değerlendirmeler.
 
-| Uç | Fonksiyon | Ne yapar |
-|---|---|---|
-| `GET /api/model` | `model` | `describe_model` + örnek vaka var mı |
-| `GET /api/cases` | `list_cases` | vaka listesi (yeniden eskiye) |
-| `POST /api/cases` | `upload_case` | dört dosya + ad/hasta/tarih → vaka, analiz başlar (201) |
-| `POST /api/cases/demo` | `demo_case` | örnek vakayı yükler |
-| `GET /api/cases/{id}` | `get_case` | `case.json` |
-| `PATCH /api/cases/{id}` | `update_meta` | hasta etiketi / tarih |
-| `DELETE /api/cases/{id}` | `delete_case` | sil (204), analiz sürüyorsa 409 |
-| `GET /api/compare?a=&b=` | `compare_endpoint` | a = önceki, b = sonraki |
-| `GET /api/cases/{id}/volumes/{dosya}` | `volume` | `flair/t1/t1ce/t2/seg.nii.gz` (başka ad 404) |
-| `PUT /api/cases/{id}/review` | `review` | değerlendirme |
-| `GET /api/cases/{id}/report.pdf?compare=` | `report` | PDF (yalnızca `done` vakalar) |
-| `/` | `StaticFiles` | `frontend/` klasörü |
+**Testler:** `tests/test_workflow.py`.
+
+### 3.9 `report.py`: PDF
+
+| Ad | Ne yapar |
+|---|---|
+| `build_report(case, case_dir, comparison=None)` | PDF baytları |
+| `load_key_slice`, `render_panel` | çapın ölçüldüğü kesit; FLAIR ve T1ce, sınırsız ve sınırlı |
+| `volume_table`, `lesion_table`, `model_table` | tablolar |
+| `source_sentence`, `model_sentences`, `provenance_line` | sayıların kaynağını ve sınırını söyleyen cümleler |
+| `_choose_layout` | blokları en az sayfaya, en büyük görüntüyle yerleştirir |
 
 **Neden böyle?**
 
-- `create_app(..., background=True)`: testler `background=False` verir, analiz aynı thread'de biter ve test sonucu hemen okuyabilir. Klasör yolları da parametredir; testler geçici klasör kullanır, gerçek verine dokunmaz.
-- `Review` ve `CaseMeta` Pydantic modelleridir. `verdict` yalnızca `"ok" | "partial" | "wrong"` olabilir; `CaseMeta` `extra="forbid"` ile bilinmeyen alanı 422 ile reddeder. `model_dump(exclude_unset=True)` sayesinde yalnızca gönderilen alan değişir.
-- Frontend **en son** bağlanır (`app.mount("/")`); `/api/*` yolları önce eşleşir.
-- `docs_url=None`: otomatik API sayfası kapalıdır; sunucu dışarıdan hiçbir şey yüklemez.
+- Rapor bir **blok** listesidir ve hiçbir blok ikiye bölünmez; tablo bir sayfada, başlığı öbüründe kalmaz.
+- Görüntü **radyolojik gösterimdedir**: hastanın sağı görüntünün solunda.
+- Repodaki DejaVu yazı tipi kullanılır, çünkü "ş, ğ, ı, ³, ×" standart PDF yazı tiplerinde yoktur. Çizilemeyen karakter kaybolmaz, "□" olur.
+- Test sonuçlarının yanında hep "grup sonucudur, bu hastanın güveni değildir" yazar.
 
-**Testler:** `tests/test_backend.py`, `tests/test_followup.py`.
+**Testler:** `tests/test_report.py`, `tests/test_model_info.py`.
 
-### 3.7 `__main__.py`: başlatma
+### 3.10 `security.py`: başka siteleri dışarıda tutmak
 
-`python -m backend [--port 8000] [--no-browser]`. Sunucuyu **yalnızca `127.0.0.1`** adresinde başlatır (ağdaki başka bilgisayarlar erişemez) ve 1,2 saniye sonra tarayıcıyı açar. Testi yoktur.
+> **Kavram: Host ve Origin.** Sunucu yalnızca `127.0.0.1`'i dinler, yani ağdan kimse ulaşamaz. Ama aynı tarayıcıda açık başka bir site, tarayıcına "127.0.0.1:8000'e istek at" diyebilir. İki tarayıcı başlığı bunu ele verir. **Host:** isteğin hangi ada yapıldığı. Kötü bir site kendi adını 127.0.0.1'e yönlendirse bile (DNS rebinding) Host'ta kendi adı yazar. **Origin:** isteği hangi sayfanın gönderdiği.
 
-### 3.8 `make_demo.py`: demo model
+- `ALLOWED_HOSTS` + `TrustedHostMiddleware`: yabancı Host reddedilir.
+- `LocalOnlyMiddleware`: yabancı Origin'den gelen yazma istekleri 403 alır; çok büyük gövde 413 alır; her yanıta güvenlik başlıkları eklenir.
+- `PAGE_POLICY` (Content-Security-Policy): sayfanın yalnızca kendi sunucumuzdan dosya yüklemesine izin verir.
 
-`python -m backend.make_demo`. `make_synthetic_dataset` ile 16 sahte hasta üretir, `train` ile küçük bir model eğitir (`init_filters=8`, 48³ parça), `models/demo_model.pt` olarak kopyalar ve modelin görmediği ayrı bir sahte hastayı `data/demo_case/` altına koyar. Bu model **hasta verisiyle eğitilmemiştir**; arayüz ve PDF bunu kırmızı uyarıyla belirtir. Testi yoktur (birkaç dakika sürer); aynı fonksiyonlar `conftest.py` içinde daha küçük ayarlarla sınanır.
+**Neden böyle?** Bu koruma olmasa, açık duran herhangi bir web sayfası vakaları okuyabilir ya da silebilirdi. Bu bir giriş sistemi değildir: bilgisayarı kullanan herkes vakaları görür.
+
+**Testler:** `tests/test_server_safety.py`, `tests/test_workflow.py` (`test_a_full_workflow_never_leaves_this_computer` bütün akışı çalıştırır ve dışarıya bağlantı denenirse hata verir).
+
+### 3.11 `app.py`: HTTP uçları
+
+FastAPI uygulamasını kurar; bütün uçlar `create_app` içindedir. Uçların listesi: [`ARAYUZ.md`](ARAYUZ.md#nasıl-çalışıyor).
+
+**Neden böyle?**
+
+- `create_app(..., background=False)`: testlerde analiz aynı thread'de biter ve sonuç hemen okunur. Klasörler de parametredir; testler gerçek verine dokunmaz.
+- Hatalar tek yerde HTTP koduna çevrilir: `CaseError` 400, `CaseNotFound` 404, `CaseBusy` 409, disk dolu 507.
+- `Review` ve `CaseMeta` Pydantic modelleridir: `verdict` yalnızca `"ok"`, `"partial"`, `"wrong"` olabilir; bilinmeyen alan 422 alır.
+- `frontend/` **en son** bağlanır; `/api/*` yolları önce eşleşir.
+
+**Testler:** `tests/test_backend.py`, `tests/test_workflow.py`.
+
+### 3.12 `__main__.py`: başlatma
+
+`python -m backend [--port 8000] [--no-browser]`. Sunucuyu yalnızca `127.0.0.1`'de başlatır, hazır olunca tarayıcıyı açar. Program zaten çalışıyorsa ikinci kopya açmaz: ikincisi, birincinin süren analizini "çökmeden kalma" sanıp başarısız işaretlerdi. Testi yoktur.
+
+### 3.13 `sample.py`, `make_sample.py`, `make_demo.py`
+
+- `sample.py`: `open_sample` örnek hastanın iki çekimini hazır maskelerle açar. İkinci çekim o anda üretilir: `shrink_lesion` tümör bölgesini düzgün biçimde büzer. Gerçek bir takip değildir ve adı bunu söyler. Ölçümler yine normal kodla yapılır.
+- `make_sample.py`: örnek dosyaları açık veriden ve gerçek modelle yeniden üretir. Kullanıcının çalıştırması gerekmez.
+- `make_demo.py`: `python -m backend.make_demo`, 16 sahte hastayla küçük bir model eğitir. Hasta verisiyle eğitilmemiştir; ekran ve PDF kırmızı uyarı gösterir.
+
+**Testler:** `tests/test_workflow.py` (örnek hasta). `make_demo` ve `make_sample` için test yoktur.
 
 ---
 
 ## 4. Arayüz: `frontend/`
 
-Derleme adımı yoktur: tarayıcı `index.html`'i açar, o da `app.css` ve `app.js`'i yükler. `app.js` bir ES modülüdür ve NiiVue'yu yerel `vendor/niivue.js` dosyasından içe aktarır.
+Derleme adımı yoktur: tarayıcı `index.html`'i açar, o da CSS dosyalarını ve `app.js`'i yükler. JavaScript dosyaları ES modülüdür; biri diğerini `import` ile çağırır.
 
-### 4.1 `index.html`
-
-Dört ekran (`<section>`) vardır; aynı anda yalnızca biri görünür:
-
-| id | Ekran |
+| Dosya | Görevi |
 |---|---|
-| `view-upload` | Yeni vaka formu (bırakma alanı, dört dosya yuvası, ad, hasta etiketi, tarih) |
-| `view-progress` | "Model çalışıyor" ve geçen süre |
-| `view-failed` | Analiz hatası |
-| `view-case` | Görüntüleyici (`<canvas id="gl">`) + sağ panel |
-
-Sağ paneldeki bölümler: demo uyarısı, girdi uyarıları (`warnings`), bulgu özeti, ölçümler ve bileşim çubuğu, karşılaştırma, katmanlar ve opaklık, model, radyolog değerlendirmesi, çalışma bilgisi, PDF ve silme. Ayrıca iki `<dialog>` vardır: silme onayı (`delete-dialog`) ve klavye kısayolları (`shortcut-help`).
-
-**Neden böyle?** Ekranlar `hidden` özniteliğiyle gizlenir, sayfa hiç yeniden yüklenmez. Bütün metinler Türkçedir; ekran okuyucular için `aria-label`, `role="status"` ve `sr-only` etiketler kullanılır.
-
-### 4.2 `app.js`: ana parçalar
-
-Dosyanın başındaki yorum düzeni anlatır: `api`, ekranlar, görüntüleyici, panel, karşılaştırma, kısayollar. Bütün durum tek bir `state` nesnesindedir.
-
-| Parça | Fonksiyonlar | Ne yapar |
-|---|---|---|
-| Sunucu | `api` | `fetch` sarmalayıcısı; sunucunun Türkçe `detail` mesajını `Error` olarak fırlatır |
-| Ekranlar | `show`, `stopPolling` | dört ekrandan birini göster |
-| Model durumu | `refreshModel`, `modelLine`, `hd95Parts` | sağ üstteki etiket ve paneldeki model satırı; test Dice ve varsa HD95 (mm) |
-| Vaka listesi | `refreshCaseList`, `caseLabel` | üstteki açılır liste: "hasta · tarih · ad" |
-| Yükleme | `renderSlots`, `sequenceFromName`, `assignFiles`, `openUpload`, `submitUpload`, `startCase` | dosyaları sekanslara eşle, gönder |
-| Vaka açma | `openCase`, `showCase` | vakayı getir; bitmemişse saniyede bir sor; bitince paneli ve görüntüleyiciyi doldur |
-| Panel | `renderPanel`, `renderWarnings`, `renderMeta`, `saveMeta` | ölçümler, bileşim çubuğu, uyarılar, hasta/tarih |
-| Karşılaştırma | `orderPair`, `compareCandidates`, `fillCompareOptions`, `runCompare`, `renderCompare`, `percentText`, `closeCompare` | aday vakaları listele (aynı hasta önce), karşılaştır, tabloyu çiz |
-| Silme | `askDelete`, `confirmDelete` | onay penceresi |
-| Değerlendirme | `saveReview`, `reviewIsDirty`, `syncControls` | kaydet; PDF'ten önce kaydedilmemiş değişiklik varsa kaydet |
-| Görüntüleyici | `viewer.init`, `viewer.load`, `viewer.applyLayers`, `viewer.setView`, `viewer.jump`, `viewer.readout` | NiiVue'yu kur, sekans + maske yükle, katman renkleri, görünüm, en büyük kesite atla, alt bilgi satırı |
-| Eylemler | `setSequence`, `setView`, `toggleMask`, `jumpToLargest` | düğmelerle kısayolların ortak kullandığı işlemler |
-| Kısayollar | `onKey`, `isTyping`, `toggleHelp`, `stop` | 1-4 sekans, A/C/S görünüm, M maske, G atla, ? yardım |
-| Başlangıç | `route`, `wire`, `start` | adres çubuğu (`#/vaka/<id>`), olay dinleyicileri |
+| `index.html` | Dört ekran (`view-start`, `view-progress`, `view-failed`, `view-case`) ve diyaloglar |
+| `app.js` | Hangi ekran açık, vakadan güvenle çıkma, rapor, silme, klavye |
+| `start.js` | Açılış ekranı: örnek hasta, yükleme, kayıtlı vakalar |
+| `panel.js` | Sağ panel: bulgular, ölçümler, uyarılar, değerlendirme, çalışma bilgisi |
+| `followup.js` | Karşılaştırma ve zaman çizelgesi |
+| `quality.js` | Model sonuçları ve kararsızlık |
+| `charts.js` | İki SVG grafik |
+| `format.js` | Ekrana dokunmayan küçük hesaplar: sayı, tarih, sıralama |
+| `common.js` | Ortak durum (`state`) ve sunucuyla konuşan `api` |
+| `viewer.js` | Görüntü tarafının yönetimi: maske, cetvel, düzeltme, yan yana görünüm |
+| `viewer-pane.js` | Tek görüntü alanı: çekimi NiiVue çizer, maske ve çizgiler üstteki 2D tuvaldedir |
+| `viewer-rail.js` | Kesit şeridi |
+| `viewer-3d.js` | 3B görünüm (kendi küçük WebGL2 çizicimiz) |
+| `viewer-volumes.js` | Açık vakanın çekimlerini bellekte tutar |
+| `viewer-core.js` | Ekransız görüntü hesapları: kesit alma, sınır çizgisi, fırça, yüzey |
+| `app.css`, `viewer.css` | Görünüm |
+| `vendor/niivue.js` | NIfTI görüntüleyici kütüphanesi (yerel kopya) |
 
 **Neden böyle?**
 
-- **Adres çubuğu durumu tutar.** Açık vaka `#/vaka/<id>` olarak yazılır; sayfayı yenileyince aynı vakaya dönülür. `startCase` yeni vakayı açmak için yalnızca `location.hash`'i değiştirir, `hashchange` olayı `route` → `openCase`'i çağırır.
-- **Yarış koşullarına karşı korumalar.** `openCase` ve `runCompare`, cevap gelene kadar kullanıcı başka vakaya geçtiyse sonucu atar (`state.caseId !== caseId`). `viewer.load` her yüklemeye bir numara verir (`state.loadToken`); yavaş kalan eski yükleme yenisinin üstüne yazamaz.
-- **Kısayollar capture aşamasında dinlenir** (`addEventListener("keydown", onKey, true)`). NiiVue'nun tuval üzerindeki kendi tuşları (ör. M) bizimkilerle çakışırdı; işlenen tuş `stop` ile durdurulur. Metin kutusuna yazarken kısayollar çalışmaz (`isTyping`).
-- **Tarih elle bölünür** (`dateTr`): `new Date("2026-02-21")` UTC gece yarısıdır ve bazı saat dilimlerinde bir önceki günü gösterebilir.
-- **Rapor sekmesi tıklama anında açılır** (`window.open("", "_blank")`), sonra PDF adresine yönlendirilir; aksi hâlde açılır pencere engelleyicisi sekmeyi durdurur.
-- **Maske renkleri** `viewer.applyLayers` içinde bir etiket tablosuyla verilir; gizli katmanın saydamlığı 0 olur. Aynı renkler `backend/report.py` içindeki `LABEL_COLORS` ile aynıdır.
+- **Hesap ve ekran ayrı.** `format.js` ve `viewer-core.js` sayfaya dokunmaz. Bu yüzden tarayıcı açmadan, düz Node ile test edilir.
+- **Adres çubuğu durumu tutar.** Açık vaka `#/vaka/<id>` olarak yazılır; sayfayı yenileyince aynı vakaya dönülür.
+- **Geç gelen cevap atılır.** Cevap gelene kadar başka vakaya geçildiyse sonuç kullanılmaz (`state.caseId !== caseId`, `state.loadToken`).
+- **Maske neden NiiVue katmanı değil?** Çizgiler ve fırça sık değişir. Ayrı 2D tuvalde çizmek hızlıdır, yakınlaştırınca çizgi keskin kalır.
+- **Kaydedilmemiş iş sorulur.** Değerlendirme ya da düzeltme kaydedilmeden vakadan çıkarken uyarı çıkar.
+- **Tarih elle bölünür** (`dateTr`): `new Date("2026-02-21")` bazı saat dilimlerinde bir önceki günü gösterebilir.
+- **Grafiklerde maske renkleri kullanılmaz:** "tüm tümör", "ödem katmanı" ile aynı şey değildir.
 
-### 4.3 `app.css`
-
-Koyu, düşük parlamalı bir okuma odası teması. Renkler `:root` içindeki CSS değişkenlerindedir (`--bg`, `--text`, `--warn`, `--edema`, `--core`, `--enhancing`...). Ekranda güçlü renk olarak yalnızca üç tümör katmanı ve uyarılar kullanılır, göz veriye gitsin diye. Yazı tipleri `@font-face` ile `fonts/` klasöründen yüklenir (dışarıya istek yok). `@media (max-width: 980px)` dar pencerede paneli görüntüleyicinin altına alır.
-
-**Testler:** Arayüzün tarayıcı testi yoktur. `tests/test_backend.py` içindeki `test_frontend_is_served_at_the_root` ve `test_frontend_shows_hd95_next_to_test_dice`, `tests/test_followup.py` içindeki `test_frontend_has_compare_delete_and_shortcut_help` yalnızca dosyaların sunulduğunu ve belirli öğelerin bulunduğunu denetler. JavaScript sözdizimini yerelde `node --check frontend/app.js` ile kontrol edebilirsin (CI bunu yapmaz).
+**Testler:** `tests/js/format.test.mjs`, `tests/js/viewer-core.test.mjs` (`node --test tests/js/*.mjs`). `tests/test_frontend.py` sayfanın dışarıdan bir şey yüklemediğini ve betiklerin aradığı öğelerin var olduğunu denetler. Tarayıcıda çalışan otomatik bir test yoktur.
 
 ---
 
 ## 5. Testler
 
-`pytest -q` ile çalışır; `pytest.ini` yalnızca `tests/` klasörüne bakar. Testlerin çoğu CPU'da saniyeler içinde biter, çünkü `tests/conftest.py` iki ortak fikstür (fixture) sağlar:
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+node --test tests/js/*.mjs
+```
 
-- `fake_brats_dir`: `make_synthetic_dataset` ile 8 sahte hasta, 32³ boyutunda.
-- `tiny_checkpoint`: bu veriyle 1 epoch eğitilmiş küçük bir model (`init_filters=8`). Neredeyse hiç öğrenmemiştir ama bütün hattı çalıştırmaya yeter.
+2.0.0 sürümünde 282 Python testi ve 33 JavaScript testi vardır. `models/` klasöründe model yoksa bir Python testi atlanır. Hepsi CPU'da yaklaşık bir dakikada biter, çünkü `tests/conftest.py` iki ortak fikstür (fixture) sağlar:
 
-İkisi de `scope="session"`dır: bütün test oturumunda bir kez üretilir.
+- `fake_brats_dir`: 8 sahte hasta, 32³ boyutunda.
+- `tiny_checkpoint`: bu veriyle 1 epoch eğitilmiş küçük bir model. Neredeyse hiç öğrenmemiştir ama bütün hattı çalıştırmaya yeter.
 
 | Test dosyası | Sınadığı kod |
 |---|---|
-| `test_brats_data.py` | `src/brats/data.py` |
-| `test_brats_model.py` | `src/brats/model.py` |
-| `test_brats_pipeline.py` | `train.py`, `evaluate.py`, `predict.py` (ve dolaylı olarak `transforms.py`) |
-| `test_brats_metrics.py` | `metrics.py` |
-| `test_brats_evaluate.py` | `evaluate.py` istatistikleri |
-| `test_brats_model_card.py` | `model_card.py` |
-| `test_brats_postprocess.py` | `postprocess.py` |
-| `test_brats_analysis.py` | `analysis.py` |
-| `test_model_info.py` | `backend/model_info.py`, `backend/report.py` içindeki `hd95_line` |
-| `test_backend.py` | sunucu: yükleme, analiz, değerlendirme, rapor, güvenlik |
-| `test_followup.py` | karşılaştırma, hasta/tarih, girdi uyarıları, silme, arayüz öğeleri |
-| `test_image_utils.py`, `test_report.py` | eski 2D deneme dosyaları (bölüm 8) |
+| `test_brats_data.py`, `test_brats_model.py`, `test_brats_metrics.py`, `test_brats_postprocess.py`, `test_brats_analysis.py`, `test_brats_model_card.py` | adındaki `src/brats/` dosyası |
+| `test_brats_orientation.py` | `orientation.py`, `transforms.py`, `stability.py` |
+| `test_brats_pipeline.py` | `train.py`, `evaluate.py`, `predict.py` uçtan uca |
+| `test_brats_evaluate.py`, `test_test_stats.py` | özet istatistikler, güven aralığı |
+| `test_backend.py` | yükleme, analiz, değerlendirme, rapor |
+| `test_followup.py`, `test_compare.py` | karşılaştırma, etiket ve tarih, silme |
+| `test_workflow.py` | düzeltme, kararsızlık, kaynak kaydı, zaman çizelgesi, örnek hasta, çevrimdışı çalışma |
+| `test_server_safety.py` | bozuk dosya, dolu disk, yeniden başlatma, yabancı siteler |
+| `test_quality.py`, `test_model_info.py`, `test_report.py` | adındaki `backend/` dosyası |
+| `test_frontend.py` | sayfanın tarayıcısız denetimi |
+| `js/*.test.mjs` | `format.js`, `viewer-core.js` |
 
 Testlerin adları birer cümledir (`test_training_never_touches_test_patients`). Bir testi okumak, kodun hangi davranışı *söz verdiğini* öğrenmenin en hızlı yoludur.
 
-Bağımlılık yoksa testler hata vermez, atlanır: dosyaların başındaki `pytest.importorskip("monai")` gibi satırlar bunu sağlar.
-
 ---
 
-## 6. Kaggle defteri
+## 6. Kaggle defterleri
 
-`notebooks/kaggle_egitim.ipynb`, eğitimi Kaggle'ın ücretsiz ekran kartında baştan sona yürütür. Hücreler sırayla: ekran kartı kontrolü → repoyu `main` dalından klonla, MONAI ve nibabel'i kur → `/kaggle/input` altında BraTS klasörünü bul (`DATA_DIR`) → önceki oturumun çıktısı varsa `last_model.pt` vb. kopyala → 40 hasta, 2 epoch'luk kısa deneme → asıl eğitim (`--epochs 100 --resume --max-hours 8`) → kayıp ve val Dice grafikleri → test ölçümü (`RUN_TEST = True` yapılmadan çalışmaz) → model kartı ve teslim dosyalarını tek bir zip'te toplama.
+- `notebooks/kaggle_egitim.ipynb` eğitimi yürütür: ekran kartı kontrolü → repoyu indir → veriyi bul → varsa önceki oturumdan devam → kısa deneme → asıl eğitim (`--epochs 100 --resume --max-hours 8`) → grafikler → test ölçümü → model kartı ve zip.
+- `notebooks/kaggle_degerlendirme.ipynb` eğitim yapmaz. Var olan modeli aynı hasta ayrımıyla yeniden ölçer: normal ve TTA, ayrıca hacim hatası. TTA kararı doğrulama hastalarına bakılarak verilir; test hücresi `RUN_TEST = True` yapılmadan çalışmaz. **Bu defterin sonucu henüz yok.**
 
-**Neden böyle?** Defter kod içermez, yalnızca `python -m src.brats.train` gibi komutları çağırır; eğitim mantığının tek kaynağı `src/brats/` kalır. Test hücresinin bir bayrakla kilitli olması, test hastalarına yanlışlıkla erken bakılmasını önler. Adım adım anlatım: [`KAGGLE_REHBERI.md`](KAGGLE_REHBERI.md).
+**Neden böyle?** Defterler `python -m src.brats...` komutlarını çağırır; mantığın tek kaynağı `src/brats/` kalır. Adım adım anlatım: [`KAGGLE_REHBERI.md`](KAGGLE_REHBERI.md).
 
 ---
 
 ## 7. CI (GitHub Actions)
 
-`.github/workflows/ci.yml`: `main` dalına her push'ta ve her pull request'te Ubuntu üzerinde Python 3.11 kurar, PyTorch'un **yalnızca CPU** sürümünü ve diğer bağımlılıkları yükler, `pytest -v` çalıştırır. CPU sürümü indirmeyi küçük tutar; testler zaten sahte veriyle CPU'da çalışacak şekilde yazılmıştır. README'deki "CI" rozeti bu işin sonucunu gösterir.
+`.github/workflows/ci.yml`: `main` dalına her push'ta ve her pull request'te testleri üç makinede çalıştırır: Linux'ta Python 3.11 ve 3.13, Windows'ta 3.13. PyTorch'un CPU sürümü önce kurulur; yoksa Linux'ta gigabaytlarca ekran kartı kütüphanesi inerdi. Linux'ta JavaScript testleri de çalışır.
 
 ---
 
-## 8. Eski 2D deneme dosyaları
-
-`src/inference.py`, `src/image_utils.py`, `src/report_generator.py` ve kökteki `test_poc.py` projenin ilk aşamasından kalmadır: tek bir 2D kesiti hazır eğitilmiş bir U-Net'e (torch.hub'dan indirilen) verip ısı haritası çıkaran bir denemeydi (`PHASE1_PLAN.md`). **Uygulama bu dosyaları kullanmaz.** `report_generator.py` içindeki "güven" ve "şiddet" skorları ölçülmüş bir şeye dayanmadığı için yeni arayüzde yoktur. Testleri (`tests/test_image_utils.py`, `tests/test_report.py`) hâlâ çalışır; dosyalar tarihçe olarak durmaktadır.
-
----
-
-## 9. Kendini sına
+## 8. Kendini sına
 
 Cevapların hepsi kodda. Önce kendin bul, sonra en alttaki cevaplara bak.
 
@@ -605,18 +654,22 @@ Cevapların hepsi kodda. Önce kendin bul, sonra en alttaki cevaplara bak.
 8. Analiz sonucunda "orta hattı geçiyor" demek için tümörün yüzde kaçının küçük tarafta olması gerekir? Taraf neden dizi sırasına göre değil de affine'e göre bulunur?
 9. Sunucu aynı anda neden iki analiz çalıştırmaz ve bunu hangi nesne sağlar? Analiz sürerken bir vakayı silmeye çalışırsan hangi HTTP kodunu alırsın?
 10. `find_model` model dosyasını hangi sırayla arar? Karşılaştırmada önceki hacim 0 ise yüzde sütununda ne yazar?
+11. Bir çekim RAS düzeninde kaydedilmişse model neden yine de doğru çalışır? Maske hangi düzende kaydedilir?
+12. Test sonucundaki "%95 GA 0,64-0,79" ne demektir, ne demek değildir?
+13. Kararsızlık haritasında 0 olan bir voksel kesin doğru mudur?
+14. Başka bir web sitesi `127.0.0.1:8000` adresine silme isteği gönderirse ne olur?
 
 ---
 
-## 10. Nereden başlamalı
+## 9. Nereden başlamalı
 
 Kodu değiştirerek öğrenmek okumaktan hızlıdır. Her değişiklikten sonra `pytest -q` çalıştır. Önerilen ilk adımlar, kolaydan zora:
 
 1. **Hattı kendi gözünle çalıştır.** `python -m src.brats.synthetic --out data/fake --num-cases 12`, sonra `python -m src.brats.train --data-dir data/fake --out-dir runs/deneme --epochs 2 --roi 32 32 32 --init-filters 8 --num-workers 0`. `runs/deneme/history.json` ve `split.json` dosyalarını aç, içlerinde ne olduğuna bak.
-2. **Bir eşiği değiştir, hangi testin kırıldığını gör.** `analysis.py` içindeki `MIDLINE_FRACTION`'ı 0,05'ten 0,6'ya çıkar ve `pytest tests/test_brats_analysis.py` çalıştır. İki orta hat testi kırılır. Neden? (İpucu: o testlerdeki kutu orta hattın iki yanına tam yarı yarıya düşer.) 0,5 yapınca neden hiçbir test kırılmaz? Sonra eski hâline getir.
-3. **Özet cümleye bir bilgi ekle.** `summary_sentence` içinde ödem hacmini (WT − TC) de yaz. `test_summary_sentence_states_the_measurements_in_turkish` testine yeni bir `assert` ekle.
+2. **Bir eşiği değiştir, hangi testin kırıldığını gör.** `analysis.py` içindeki `MIDLINE_FRACTION`'ı 0,05'ten 0,6'ya çıkar ve `pytest tests/test_brats_analysis.py` çalıştır. Üç orta hat testi kırılır. Neden? (İpucu: ikisindeki kutu orta hattın iki yanına tam yarı yarıya düşer.) 0,5 yapınca neden yalnızca biri kırılır? Sonra eski hâline getir.
+3. **Özet cümleye bir bilgi ekle.** `summary_sentence` içinde ödem hacmini (WT − TC) de yaz. `tests/test_brats_analysis.py` içindeki `test_summary_sentence_states_the_measurements_in_turkish` testine yeni bir `assert` ekle.
 4. **Yeni bir girdi uyarısı ekle.** `quality.py` içinde, örneğin negatif yoğunluk değeri içeren sekans için bir uyarı yaz (`sequence_facts`'e bir alan, `quality_warnings`'e bir kontrol). `tests/test_followup.py` içindeki `_variant` yardımcısını kullanarak bir test ekle.
-5. **Yeni bir klavye kısayolu ekle.** `app.js` içindeki `onKey`'e, örneğin opaklığı değiştiren bir tuş ekle ve `index.html`'deki kısayol tablosuna bir satır yaz. `node --check frontend/app.js` ile sözdizimini kontrol et, tarayıcıda dene.
+5. **Yeni bir klavye kısayolu ekle.** `app.js` içindeki `onKey`'e, örneğin opaklığı değiştiren bir tuş ekle ve `index.html`'deki kısayol tablosuna bir satır yaz. Tarayıcıda dene. Önce `viewer.js` içindeki `viewerKey`'e bak: seçtiğin tuş dolu olabilir.
 6. **Daha büyük bir adım: eğitimde HD95'i izle.** `train.py` içindeki `_validate` şu an yalnızca Dice ölçüyor. `hd95_per_region`'ı da ekleyip `history.json`'a yazmayı dene. Dikkat: HD95 yavaştır ve boş maske kuralları (NaN) ortalamayı bozabilir; `evaluate.py` içindeki `_hd95_stats` nasıl çözdüğünü gösterir.
 
 ---
@@ -630,6 +683,10 @@ Kodu değiştirerek öğrenmek okumaktan hızlıdır. Her değişiklikten sonra 
 5. 0,5 (`predict_regions`). TTA ile 4: orijinal + üç eksende ayna (`1 + len(_SPATIAL_AXES)`).
 6. Epoch'un ortalama val Dice'ı şimdiye kadarki en iyiden büyükse (`val_mean > best_dice`). `last_model.pt` ayrıca optimizer ve scaler durumunu ve `history`'yi saklar, `--resume` için.
 7. 26-komşuluk (`_CONNECTIVITY`, `connectivity=3`): yüz, kenar ya da köşeyle değmek yeter. Kapalıdır, çünkü gerçek ama küçük bir lezyonu da silebilir; yalnızca doğrulama hastalarında yararı görüldükten sonra açılmalıdır.
-8. %5 (`MIDLINE_FRACTION = 0.05`). Aynı beyin farklı eksen yönleriyle kaydedilebilir; affine'deki yönelim harfleri (`_axis_toward`) hangi indeksin hastanın soluna baktığını söyler.
+8. En az %5'i (`MIDLINE_FRACTION = 0.05`). Aynı beyin farklı eksen yönleriyle kaydedilebilir; `to_lps` affine'e bakıp diziyi LPS'ye çevirir, böylece yüksek indeks hep hastanın soludur.
 9. İki 3D çıkarım belleği tüketir; `CaseStore._analysis_lock` (bir `threading.Lock`). Silme denemesi 409 döner ("Analiz sürerken vaka silinemez").
 10. `NEURASCAN_MODEL` ortam değişkeni → `best_model.pt` → `demo_model.pt`. Önceki hacim 0 ise yüzde yerine "yeni" (sonraki > 0) ya da "—" (ikisi de 0) yazar (`_volume_change`, `percent_text`).
+11. `LoadLPSd` çekimi ağa vermeden LPS'ye çevirir (`to_lps`). Maske `from_lps` ile dosyanın kendi düzenine (RAS) döner ve onun affine'iyle kaydedilir.
+12. Benzer 55 hastayla ölçülen **ortalamanın** oynayabileceği aralığı gösterir. Tek bir hastadaki Dice'ın aralığı ya da modelin o hastadaki güveni değildir.
+13. Hayır. Dört görünümün aynı çizdiğini söyler; dördü de aynı hatayı yapmış olabilir.
+14. Tarayıcı isteğe o sitenin adını yazar (Origin); `LocalOnlyMiddleware` 403 döndürür ve hiçbir şey silinmez.
