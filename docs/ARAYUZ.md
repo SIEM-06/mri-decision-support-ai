@@ -1,190 +1,212 @@
 # Radyolog çalışma ekranı
 
-Tarayıcıda açılan, tamamen bu bilgisayarda çalışan arayüz. Dört MR sekansını yüklersin, model tümör bölgelerini çizer, ekran bunu ölçüme ve düz cümleye çevirir.
+Tarayıcıda açılan, tamamen bu bilgisayarda çalışan arayüz. Dört MR sekansını yüklersin, model tümör bölgelerini çizer, ekran bunu ölçüme ve düz cümleye çevirir. Çizimi radyolog kontrol eder ve gerekirse düzeltir.
 
 > Tıbbi cihaz değildir. Araştırma ve eğitim amaçlıdır; çıktıları teşhis için kullanılamaz.
 
-![Çalışma ekranı](img/arayuz.png)
+![Açılış ekranı](img/baslangic.png)
 
-*Görüntüdeki vaka sahte veridir ve demo modelle analiz edilmiştir.*
+![Vaka ekranı](img/vaka.png)
+
+![3B görünüm](img/3b.png)
+
+*Görüntüler programla gelen örnek hastadandır: açılıştaki kesit gerçek bir açık veri çekimi, alttaki iki ekran ondan bilgisayarla üretilmiş yapay takip çekimi. Kaynak: Medical Segmentation Decathlon, Task01 (`BRATS_306`), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.tr).*
 
 ## Çalıştırma
 
-```bash
-pip install -r requirements.txt
-python -m backend
-```
-
-Tarayıcı kendiliğinden `http://127.0.0.1:8000` adresini açar. Durdurmak için terminalde Ctrl+C. Node ya da derleme adımı yoktur.
-
-### Henüz eğitilmiş modelin yokken denemek
-
-```bash
-python -m backend.make_demo
-```
-
-Birkaç dakika sürer. Sahte veriyle küçük bir **demo model** (`models/demo_model.pt`) ve bir örnek vaka üretir. Arayüzde "Örnek vakayı aç" düğmesi belirir. Demo modelin sonuçlarının hiçbir tıbbi anlamı yoktur; arayüz ve PDF bunu kırmızı uyarıyla belirtir. Demo model küçük sahte hacimlerle eğitildiği için gerçek boyutlu bir çekimde anlamsız maske üretir; bu beklenen bir durumdur.
-
-### Kendi modelini bağlamak
-
-Kaggle'dan indirdiğin dosyaları `models/` klasörüne koy:
-
-| Dosya | Ne işe yarar |
+| Sistem | Nasıl |
 |---|---|
-| `models/best_model.pt` | Eğitilmiş model. Varsa demo modelin yerine bu kullanılır. |
-| `models/test_summary.json` | Test hastalarındaki Dice ve HD95 sonuçları (`eval/test_summary.json`). Koyarsan sağ üstte ve raporda görünür. HD95, dosyada varsa Dice'ın yanında "HD95 (mm)" olarak çıkar (sağ üstteki etiketin üzerine gelince ve Model bölümünde). |
+| **Windows** | `NeuraScan-Baslat.bat` dosyasına çift tıkla |
+| **Linux / macOS** | Terminalde `./baslat.sh` |
+| **Elle** | `pip install -r requirements.txt`, sonra `python -m backend` |
 
-Sayfayı yenilemen yeterli; kodda değişiklik gerekmez. Başka bir yoldaki modeli kullanmak için `NEURASCAN_MODEL` ortam değişkenini o dosyaya ayarla.
+Python 3.11 ya da daha yenisi gerekir. Başlatıcı ilk açılışta `.venv` klasöründe bir sanal ortam kurar ve paketleri indirir: internet gerekir ve birkaç dakika sürer. Sonraki açılışlarda internet gerekmez; paketler yalnızca `requirements.txt` değişirse yeniden yüklenir.
 
-Ekran kartı (CUDA) varsa analiz saniyeler sürer. Yoksa işlemcide çalışır; tam boyutlu bir çekimde birkaç dakika bekleyebilirsin.
+Tarayıcı kendiliğinden `http://127.0.0.1:8000` adresini açar. Durdurmak için siyah pencerede Ctrl+C. Port doluysa `python -m backend --port 8001` yaz. Tarayıcı açılmasın istersen `--no-browser` ekle. Program zaten çalışıyorsa ikinci kopya açılmaz, var olan sayfa gösterilir.
 
-## Ekranda ne var
+### Örnek hasta (model gerekmez)
 
-**Yeni vaka.** Dört dosyayı birlikte bırak; dosya adındaki `flair`, `t1`, `t1ce`, `t2` ifadesine göre kendiliğinden eşleşir (`_seg` dosyası atlanır). Girdi BraTS biçiminde hazırlanmış olmalı: hizalanmış, kafatası çıkarılmış, `.nii` ya da `.nii.gz`.
+Açılış ekranında **Örnek hastayı aç** düğmesine bas. Analizi hazır iki çekim gelir, model dosyası gerekmez:
 
-İsteğe bağlı iki bilgi daha girebilirsin: **hasta etiketi** (serbest metin, en fazla 80 karakter; hasta adı yerine bir kod kullan) ve **çalışma tarihi** (çekimin yapıldığı gün). İkisi de sonradan panelin altındaki *Çalışma bilgisi* bölümünden değiştirilebilir. Karşılaştırma bu iki bilgiyle aynı hastanın çekimlerini bulur ve aradaki gün sayısını hesaplar.
+- **Gerçek çekim (açık veri):** Medical Segmentation Decathlon, `BRATS_306`. Maske modelin kendi çizimidir.
+- **Yapay takip çekimi:** gerçek değildir. İlk çekimin tümör bölgesi bilgisayarla küçültülmüştür, çünkü bu hastanın açık veride ikinci çekimi yoktur. Tedavi yanıtını göstermez.
 
-Üstteki vaka listesinde her vaka `hasta etiketi · çalışma tarihi · vaka adı` olarak görünür. Tarih girilmemişse yerine yükleme zamanı yazar.
+Bu hasta modelin eğitim verisinde de bulunmuş olabilir. Örnek, aracın nasıl çalıştığını gösterir, ne kadar doğru olduğunu değil. Çalışma tarihleri temsilîdir. Görüntüler MIT değil **CC BY-SA 4.0** lisanslıdır; ayrıntı: [`backend/assets/sample/README.md`](../backend/assets/sample/README.md).
 
-**Girdi uyarıları.** Yükleme sırasında dosyalar kontrol edilir. Okunamayan dosya, 3 boyutlu olmayan hacim ya da dört sekansın boyutlarının farklı olması yine *hata*dır ve vaka oluşmaz. Aşağıdakiler ise *uyarı*dır: analiz yapılır, ama panelin en üstünde sarı bir kutuda ve PDF'te yazılır.
+### Modeli bağlamak
+
+`best_model.pt` dosyasını `models/` klasörüne koy ve sayfayı yenile. Model dosyası git'te yoktur.
+
+Test sonuçları model dosyasının özetine (SHA-256) göre gösterilir:
+
+| Durum | Ekranda |
+|---|---|
+| Dosya, `results/` klasöründe sonucu yayımlanan modelin aynısı | Test sonuçları kendiliğinden görünür |
+| Başka bir model, yanında `test_summary.json` var ama hangi dosyayla ölçüldüğü yazmıyor | Sonuç görünür, "doğrulanamadı" uyarısıyla |
+| Yanındaki özet başka bir modelin | Sonuç gösterilmez |
+| Sonuç dosyası yok | "Model test edilmedi" |
+
+Başka bir yoldaki modeli kullanmak için `NEURASCAN_MODEL` ortam değişkenini o dosyaya ayarla.
+
+CUDA destekli ekran kartı yoksa analiz işlemcide yapılır. 4 çekirdekli bir makinede tam boyutlu bir çekim yarım dakika ile bir dakika arasında sürdü; senin bilgisayarında farklı olabilir.
+
+### Sahte veriyle demo model
+
+`python -m backend.make_demo` küçük bir demo model ve sahte bir vaka üretir (birkaç dakika). Ekranları yükleme ve analiz dahil denemek içindir. Sonuçlarının tıbbi anlamı yoktur; ekran ve PDF bunu kırmızı uyarıyla yazar. `best_model.pt` varsa demo model kullanılmaz.
+
+## Yeni vaka
+
+Dört dosyayı birlikte bırak; adında `flair`, `t1`, `t1ce`, `t2` geçen dosyalar kendiliğinden eşleşir (`_seg` dosyası atlanır). Girdi BraTS biçiminde hazırlanmış olmalı: birbirine hizalı, kafatası çıkarılmış, `.nii` ya da `.nii.gz`.
+
+İsteğe bağlı üç bilgi: **hasta etiketi** (en fazla 80 karakter; hasta adı yerine bir kod yaz), **çalışma tarihi** ve **vaka adı**. Takip karşılaştırması ve zaman çizelgesi aynı etiketli çekimleri bulur. Etiket ve tarih sonradan *Çalışma bilgisi* bölümünden değişir.
+
+Analiz sürerken ekran hangi adımda olduğunu yazar: sırada, hazırlık, model, ölçüm. Sayfayı kapatsan da analiz sürer. Başarısız bir analiz **Yeniden dene** ile, dosyaları tekrar yüklemeden başlatılabilir. Program analiz sırasında kapanırsa vaka sonraki açılışta "yarıda kaldı" olarak işaretlenir.
+
+### Reddedilen girdiler
+
+Vaka hiç oluşmaz ya da analiz yapılmaz: okunamayan veya yarım inmiş dosya, 3 boyutlu olmayan hacim, farklı boyutlu sekanslar, NaN ya da sonsuz değer, aynı görüntünün iki sekansa yüklenmesi, bozuk konum bilgisi, 400 MB'tan büyük dosya. Dört sekansın konum bilgisi 0,01 mm'den fazla ayrılıyorsa vaka oluşur ama analiz hizasızlık hatasıyla durur.
+
+### Girdi uyarıları
+
+Analiz yapılır, ama ekranda ve PDF'te yazılır:
 
 | Uyarı | Ne zaman | Önem |
 |---|---|---|
-| Konum bilgisi farklı | Boyutlar aynı ama sekansların affine matrisi farklı: sekanslar birbirine hizalanmamış olabilir. Model dört sekansı voksel voksel üst üste koyduğu için sonuç büyük olasılıkla yanlıştır. | Önemli |
-| Boş sekans | Bir sekanstaki bütün değerler sıfır. | Önemli |
-| Neredeyse sabit sekans | Değerlerin yayılımı ortalamanın %1'inden az (standart sapma / ortalama < 0,01). Yanlış ya da bozuk dosya. | Önemli |
-| Voksel boyutu | Bir kenar 1 mm'den 0,2 mm'den fazla uzak (ör. 5 mm kesit kalınlığı). Hacimler gerçek voksel boyutuyla hesaplandığı için doğrudur; modelin çizimi daha az güvenilir olabilir. | Uyarı |
-| Hacim boyutu | 240 × 240 × 155 değil. Girdi BraTS biçiminde hazırlanmamış olabilir. | Uyarı |
-| Yönelim | Eksen kodları LPS değil (BraTS dosyaları LPS). Model görüntüyü yeniden yönlendirmeden okur. | Uyarı |
+| Konum bilgisi farklı | Sekansların konumları aynı değil (yukarıdaki sınırda analiz de durur) | Önemli |
+| Boş sekans | Bütün değerler sıfır | Önemli |
+| Neredeyse sabit sekans | Standart sapma, ortalamanın %1'inden az | Önemli |
+| Voksel boyutu | Bir kenar 1 mm'den 0,2 mm'den fazla uzak. Hacim gerçek voksel boyutuyla hesaplanır; modelin çizimi daha az güvenilir olabilir | Uyarı |
+| Hacim boyutu | 240 × 240 × 155 değil | Uyarı |
 
-Eşikler `backend/quality.py` dosyasının başındadır. Aynı uyarı birden çok sekansta varsa tek satırda toplanır. Bu özellikten önce oluşturulmuş vakalarda uyarı listesi boştur (dosyalar yeniden kontrol edilmez).
+Eksen sırası uyarı değildir: dosya hangi yönde kaydedilmiş olursa olsun, modelden önce eğitim düzenine (LPS) çevrilir ve maske dosyanın kendi düzenine geri döner. Eşikler `backend/quality.py` dosyasının başındadır.
 
-Not: demo vaka ve testlerdeki sahte veriler 64³ ve 32³ boyutundadır; bu yüzden "hacim boyutu" uyarısı görünür. Bu doğru bir uyarıdır.
+## Vaka ekranı: görüntü
 
-**Görüntüleyici (sol).** Solda büyük aksiyel, sağda koronal ve sagital. Radyolojik gösterim: hastanın sağı görüntünün solunda.
+Radyolojik gösterim: hastanın sağı görüntünün solundadır.
 
 | İşlem | Nasıl |
 |---|---|
-| Kesit değiştir | Fare tekerleği |
-| Konuma git | Tıkla (üç görünüm birlikte hareket eder) |
-| Parlaklık/kontrast | Sağ tık basılı sürükle |
-| Sekans değiştir | FLAIR / T1 / T1ce / T2 (aynı kesitte kalır) |
-| Tek görünüm | Aksiyel / Koronal / Sagital |
-| Tümörün en büyük kesiti | "En büyük kesite git" |
+| Kesit değiştir | Fare tekerleği ya da soldaki dikey şerit |
+| Konuma git | Tıkla; üç görünüm birlikte hareket eder |
+| Kontrast | Sağ tık basılı sürükle ya da Oto / Dar / Geniş / Sıfırla |
+| Maske | Kontur (çizgi), Dolgu, Kapalı |
+| Tümörün en büyük kesiti | "En büyük kesit" |
+| 3B | Yalnızca genel bakış içindir; ölçüm kesitlerde yapılır |
 
-Alt çubukta kesit numarası, konum (mm) ve imlecin üzerinde olduğu bölgenin adı yazar.
+Soldaki şerit, tümörün hangi kesitlerde ne kadar yer kapladığını gösterir. Alt çubukta kesit numarası, konum (mm), imlecin altındaki bölge ve kontrast penceresi yazar.
 
-**Klavye kısayolları.** <kbd>?</kbd> tuşu (ya da alt çubuktaki "Kısayollar") listeyi açar.
+**Ölç:** iki nokta arasına cetvel çizer; ölçülen çapların çizgilerini de gösterebilir. Cetveller kaydedilmez.
+
+**Düzelt:** fırça ve silgiyle maskeyi düzeltirsin. Kaydedince bütün ölçümler yeni maskeden yeniden hesaplanır. Modelin kendi maskesi değişmez; "Model / Düzeltilmiş" ile ikisine de bakılır, "Modele dön" düzeltmeyi siler. Tabloda iki çizimin örtüşmesi (Dice) ve değişen hacim yazar.
+
+### Klavye kısayolları
 
 | Tuş | İşlem |
 |---|---|
-| `1` `2` `3` `4` | FLAIR · T1 · T1ce · T2 |
-| `A` `C` `S` | Aksiyel · Koronal · Sagital tek görünüm. Aynı tuşa tekrar basınca üçlü görünüme döner. |
-| `M` | Maskeyi tümüyle gizle / göster (katman kutuları değişmez) |
-| `G` | Tümörün en büyük kesitine git |
-| `?` | Kısayol listesini aç / kapat |
+| `1` `2` `3` `4` | FLAIR, T1, T1ce, T2 |
+| `A` `C` `S` | Aksiyel, koronal, sagital; yeniden basınca üçlü |
+| `D` | 3B görünüm |
+| `G` | En büyük kesit |
+| `↑` `↓`, `PgUp` `PgDn`, `Home` `End` | Kesit değiştir (önce görüntüye tıkla) |
+| `M` / `O` | Maskeyi gizle, göster / maske biçimi |
+| `L` / `E` | Cetvel / maskeyi düzelt |
+| `X`, `+` `−`, `Ctrl+Z` | Düzeltmede silgi, kalem çapı, geri al |
+| `Esc` | Açık aracı kapat |
+| `?` | Kısayol listesi |
 
-Bir metin kutusuna, tarih alanına ya da açılır listeye yazarken kısayollar çalışmaz. Görüntüleyici kütüphanesinin (NiiVue) görünüm ve kesme düzlemi tuşları (V, C, P) kapatıldı; M ve ? tuşlarını NiiVue'dan önce biz yakalarız, böylece sağ tık sürükleme hep kontrast olarak kalır.
+Metin kutusuna yazarken kısayollar çalışmaz.
 
-**Panel (sağ).**
+## Vaka ekranı: panel
 
-- *Bulgu özeti:* Ölçümlerden sabit şablonla kurulan cümle. Yapay zekâ yazmaz; aynı ölçüm her zaman aynı cümleyi verir.
-- *Girdi uyarıları:* Yalnızca uyarı varsa görünür (sarı). Yukarıdaki tabloya bak.
-- *Ölçümler:* Üç bölgenin hacmi (cm³), tümörün bileşimini gösteren renkli çubuk, en geniş aksiyel çap ve dikine çapı (mm), taraf ve orta hat.
-- *Önceki çalışmayla karşılaştır:* Aşağıdaki "Takip karşılaştırması" bölümüne bak.
-- *Katmanlar:* Her bölgeyi ayrı ayrı aç/kapa, maskenin opaklığını ayarla. Maskeyi kapatıp altındaki görüntüye bakmak sınırı doğrulamanın en hızlı yoludur.
-- *Model:* Hangi model, kaç epoch, test Dice değerleri ve ortalama HD95 (ölçülmüşse) ve modelin sınırı.
-- *Radyolog değerlendirmesi:* Uygun / Kısmen / Hatalı ve not. Vakayla birlikte kaydedilir, rapora girer.
-- *Çalışma bilgisi:* Hasta etiketi ve çalışma tarihi; "Bilgiyi kaydet" ile değişir.
-- *PDF rapor:* Hasta etiketi ve tarih, girdi uyarıları, özet, ölçümler, (açıksa) karşılaştırma, en büyük kesitin maskeli ve maskesiz görüntüsü, model bilgisi, değerlendirme.
-- *Vakayı sil:* Onay penceresinden sonra vaka klasörünü (dört sekans, maske, ölçümler, değerlendirme) kalıcı olarak siler. Analiz sürerken silinemez. Başarısız analiz ekranında da "Bu vakayı sil" düğmesi vardır.
+- **Bulgular:** ölçümlerden sabit şablonla kurulan cümle. Yapay zekâ yazmaz; aynı ölçüm her zaman aynı cümleyi verir.
+- **Ölçümler:** üç bölgenin hacmi, tüm tümörün ve kontrast tutan bölgenin çapı, taraf, orta hat, varsa ayrı odaklar ve çok küçük parçalar. Başlıkta sayıların modelden mi düzeltmeden mi geldiği yazar.
+- **Radyolog değerlendirmesi:** Uygun / Kısmen / Hatalı ve not. Eski değerlendirmeler silinmez, listede kalır.
+- **Takip:** aşağıda.
+- **Katmanlar:** bölgeleri tek tek aç, kapat; dolgu opaklığı.
+- **Model kararsızlığı:** aşağıda.
+- **Model:** test hastalarının tek tek Dice değerleri, ortalama ve %95 güven aralığı. Bunlar grup sonucudur, bu hastanın güveni değildir.
+- **Çalışma bilgisi:** etiket, tarih, sonucun kaynağı (model özeti, sürüm) ve vakayı silme. Silme kalıcıdır; analiz sürerken yapılamaz.
+- **PDF rapor oluştur / JSON indir:** rapor uyarıları, ölçümleri, en büyük kesiti, varsa karşılaştırmayı, model bilgisini, değerlendirmeyi ve imza satırını içerir. Kaydedilmemiş değerlendirme önce kaydedilir.
 
-## Takip karşılaştırması
+## Takip
 
-Aynı hastanın iki çekimini **ölçümler üzerinden** karşılaştırır. Vaka ekranındaki listeden diğer çekimi seç ve "Karşılaştır"a bas. Liste yalnızca analizi tamamlanmış vakaları gösterir: aynı hasta etiketine sahip olanlar en üstte, en yeni tarih önce. Bu vakadan daha eski tarihli aynı hasta çekimi varsa o kendiliğinden seçilir.
+Aynı hastanın iki çekimini **ölçümler üzerinden** karşılaştırır. Aynı etiketli daha eski bir çekim varsa karşılaştırma kendiliğinden yapılır; istersen listeden başka vaka seçersin. "Yan yana aç" iki çekimi birlikte gösterir. Aynı etiketli, tarihli en az iki çekim varsa zaman çizelgesi çıkar.
 
-> **İki çekim birbirine hizalanmaz (registrasyon yok).** Her çekim kendi başına ölçülür, sonra sayılar yan yana konur. Ekran tümörün *nerede* büyüdüğünü ya da küçüldüğünü söylemez. RANO gibi bir yanıt kategorisi de çıkarılmaz; yalnızca ölçülen sayılar gösterilir.
+> **İki çekim birbirine hizalanmaz (registrasyon yok).** Ekran tümörün *nerede* büyüdüğünü ya da küçüldüğünü söylemez. RANO gibi bir yanıt kategorisi de çıkarılmaz.
 
-**Hangisi önceki?** İki vakanın da tarihi varsa tarihler karar verir. Tarihlerden biri eksikse seçtiğin diğer vaka "önceki", açık olan vaka "sonraki" sayılır. PDF de aynı kuralı kullanır.
+**Hangisi önceki?** İki tarih de varsa tarih karar verir. Biri eksikse seçtiğin vaka "önceki" sayılır. PDF aynı kuralı kullanır.
 
-**Gösterilenler:**
+**Hesap:** değişim = sonraki − önceki; yüzde = değişim / önceki × 100. Önceki 0 ise yüzde yerine "yeni", ikisi de 0 ise "—" yazar. Düzeltilmiş vakada düzeltilmiş ölçüm kullanılır.
 
-| Satır | Hesap |
+Karşılaştırmanın altında çıkabilecek uyarılar:
+
+| Uyarı | Neden |
 |---|---|
-| Önceki / Sonraki | Her çekimdeki hacim (cm³) |
-| Değişim | sonraki − önceki (cm³) |
-| % | (sonraki − önceki) / önceki × 100, tam sayıya yuvarlanır |
-| Aksiyel çap | En geniş aksiyel çap (uzun × kısa, mm); değişim sütununda uzun çaptaki fark |
-| Gün | sonraki tarih − önceki tarih; tarihlerden biri yoksa yazılmaz |
+| En büyük odağın tarafı değişti | Yanlış hasta ya da farklı odak olabilir |
+| Biri düzeltilmiş, biri model ölçümü | Farkın bir kısmı çizim yönteminden gelebilir |
+| Farklı modeller | Farkın bir kısmı modelden gelebilir |
+| Küçük fark | Tüm tümörde %25'ten, diğer bölgelerde %35'ten ya da 0,1 cm³'ten az |
 
-**Sıfır taban:** Önceki çekimde bir bölge hiç işaretlenmemişse (0 cm³) yüzde hesaplanamaz. O satırda yüzde yerine **"yeni"** yazar (API'de `percent: null`, `note: "yeni"`). İki çekimde de sıfırsa "—" yazar ve cümlede "iki çalışmada da işaretlenmedi" denir (`note: "yok"`).
+Son satırdaki sınırlar klinik eşik değildir. Denediğimiz birkaç vakada model, aynı çekimin ayna görüntülerinde bu düzeyde farklı ölçtü; sınırlar oradan geldi.
 
-**Cümle:** Yalnızca bu sayılardan sabit şablonla kurulur, ör. *"Önceki çalışmaya göre (42 gün) tüm tümör hacmi 12,3 → 9,8 cm³ (−%20); çekirdek 5,0 → 4,1 cm³ (−%18); kontrast tutan 0,0 → 0,7 cm³ (yeni). En geniş aksiyel çap 40 × 30 → 35 × 28 mm."*
+## Model kararsızlığı
 
-İki çekim farklı model dosyalarıyla analiz edildiyse ekran ve PDF bunu ayrıca yazar: farkın bir kısmı modelden gelebilir.
+"Kararsızlığı hesapla" modeli aynı çekimde dört kez çalıştırır: olduğu gibi ve üç eksende aynalanmış. Aynalanmış beyin yine aynı beyindir; çizimlerin ayrıldığı yerler görüntüde mor görünür. Bölge başına en az ve en çok hacim de yazar.
 
-"Rapora ekle" işaretliyken "PDF rapor oluştur" karşılaştırma bölümünü de rapora koyar.
+**Bu bir güven yüzdesi değildir.** Model dört görünümde de aynı hatayı yapabilir. Hesap, vakayı çizen model dosyasıyla yapılmak zorundadır ve normal analizden yaklaşık dört kat uzun sürer.
 
 ## Ölçümler nasıl hesaplanıyor (`src/brats/analysis.py`)
 
-- **Hacim:** bölgedeki voksel sayısı × bir vokselin hacmi.
-- **Çaplar:** Tüm tümörün en geniş alan kapladığı aksiyel kesit bulunur. O kesitte sınır pikselleri arasındaki en uzun mesafe "uzun çap"tır; ona dik yöndeki genişlik "kısa çap"tır.
-- **Taraf ve orta hat:** Beynin sol-sağ sınırlarının tam ortası orta hat kabul edilir; tümör voksellerinin çoğu hangi taraftaysa o taraf yazılır. Küçük taraftaki pay %5'i geçerse "orta hattı geçiyor" denir. Bu kaba bir yaklaşımdır (kitle etkisiyle orta hat kayabilir), o yüzden ekranda "yaklaşık" yazar.
-
-Eski arayüzdeki "güven %" ve "şiddet" skorları kaldırıldı: ikisi de ölçülmüş bir şeye dayanmıyordu.
+- **Hacim:** bölgedeki voksel sayısı × bir vokselin hacmi. Bütün odakların toplamıdır.
+- **Odak:** birbirine değen voksellerin oluşturduğu parça. 0,1 cm³ ve üstü listelenir; daha küçükler "çok küçük parça" olarak sayılır, toplam hacimden çıkarılmaz.
+- **Çap:** en büyük odağın en geniş aksiyel kesitinde en uzun mesafe; kısa çap ona dik en uzun **kiriştir**. Kontrast tutan bölge için ayrıca ölçülür. RANO değerlendirmesi değildir.
+- **Taraf ve orta hat:** beynin sol-sağ sınırlarının tam ortası orta hat kabul edilir. Bir odağın en az %5'i küçük taraftaysa "geçiyor" yazar. Kitle etkisi orta hattı kaydırabilir, bu yüzden "yaklaşık" yazar.
 
 ## Nasıl çalışıyor
 
 ```
-Tarayıcı (frontend/)                 Sunucu (backend/)                  Model (src/brats/)
-────────────────────                 ─────────────────                  ──────────────────
-4 dosya yükle  ───── POST /api/cases ─▶ doğrula, klasöre yaz
-                                        arka planda analiz başlat ────▶ predict_case → seg.nii.gz
-her saniye sor ───── GET /api/cases/id ─▶ durum: running / done         analyze_segmentation → ölçümler
-görüntüleri iste ─── GET .../volumes/* ─▶ NIfTI dosyaları
-NiiVue ile çiz
-değerlendirme ────── PUT .../review ───▶ case.json'a yaz
-hasta/tarih ──────── PATCH /api/cases/id ▶ case.json'a yaz
-karşılaştır ──────── GET /api/compare ──▶ iki vakanın ölçümleri yan yana
-rapor ────────────── GET .../report.pdf ▶ PDF üret (?compare=<id> ile karşılaştırmalı)
-sil ──────────────── DELETE /api/cases/id ▶ klasörü sil
+Tarayıcı (frontend/)                 Sunucu (backend/)                    Model (src/brats/)
+4 dosya yükle  ──── POST /api/cases ─▶ doğrula, klasöre yaz, analiz ────▶ predict_case → seg.nii.gz
+her saniye sor ──── GET /api/cases/id ▶ durum ve adım                     analyze_segmentation → ölçüm
+görüntüleri iste ── GET .../volumes/* ▶ NIfTI dosyaları
+düzeltme ────────── PUT .../correction ▶ yeni maske, yeniden ölçüm
+karşılaştır ─────── GET /api/compare ─▶ iki vakanın ölçümleri
+rapor ───────────── GET .../report.pdf ▶ PDF
 ```
-
-API uçları:
 
 | Uç | Ne yapar |
 |---|---|
-| `POST /api/cases` | Dört dosya + isteğe bağlı `name`, `patient`, `study_date` (YYYY-AA-GG). Geçersiz tarih 400. |
-| `PATCH /api/cases/{id}` | JSON: `{"patient": "...", "study_date": "2026-02-21"}`. Yalnızca gönderilen alan değişir; `""` ya da `null` alanı temizler. Geçersiz tarih ya da 80 karakterden uzun etiket 400, bilinmeyen alan 422. |
-| `GET /api/compare?a=<önceki>&b=<sonraki>` | İki vakanın karşılaştırması. Vakalardan biri tamamlanmamışsa, ikisi aynıysa ya da `a`'nın tarihi `b`'den yeniyse 400. |
-| `GET /api/cases/{id}/report.pdf?compare=<id>` | Karşılaştırma bölümlü rapor. |
-| `DELETE /api/cases/{id}` | Vakayı siler (204). Analiz sırada ya da çalışıyorsa 409. |
+| `GET /api/model` | Model, özeti ve varsa test sonuçları |
+| `GET /api/cases` | Vaka listesi |
+| `POST /api/cases` | Dört dosya + isteğe bağlı `name`, `patient`, `study_date` (YYYY-AA-GG) |
+| `POST /api/cases/sample` | Örnek hastayı açar |
+| `POST /api/cases/demo` | `make_demo` ile üretilen sahte vakayı yükler |
+| `GET`, `PATCH`, `DELETE /api/cases/{id}` | Oku; etiket ve tarihi değiştir; sil |
+| `POST /api/cases/{id}/analyze` | Başarısız analizi yeniden dener |
+| `POST /api/cases/{id}/stability` | Model kararsızlığını hesaplar |
+| `PUT`, `DELETE /api/cases/{id}/correction` | Düzeltilmiş maskeyi kaydet; modele dön |
+| `PUT /api/cases/{id}/review` | Değerlendirme (`ok`, `partial`, `wrong`) ve not |
+| `GET /api/cases/{id}/volumes/{dosya}` | `flair`, `t1`, `t1ce`, `t2`, `seg`, `seg_corrected`, `stability` (`.nii.gz`) |
+| `GET /api/cases/{id}/report.pdf?compare=<id>` | PDF rapor |
+| `GET /api/cases/{id}/export.json` | Ölçümler, kaynak bilgisi, değerlendirme |
+| `GET /api/compare?a=<önceki>&b=<sonraki>` | Karşılaştırma |
+| `GET /api/timeline?patient=<etiket>` | Hastanın çekimleri, tarih sırasıyla |
 
-Her vaka `data/cases/<vaka no>/` altında bir klasördür: dört sekans, `seg.nii.gz` ve her şeyin kaydı olan `case.json`. Veritabanı yoktur; klasörü silmek vakayı siler.
+Her vaka `data/cases/<vaka no>/` altında bir klasördür; veritabanı yoktur. Dosya dosya anlatım: [`KOD_REHBERI.md`](KOD_REHBERI.md).
 
-`case.json` yeni alanlar içerir: `patient`, `study_date`, `warnings`. Eski vakaların dosyalarında bu alanlar yoktur; okunurken boş değerle (`null`, `[]`) tamamlanır, dosya elle değiştirilmez.
+## Gizlilik
 
-Silme güvenliği: vaka numarası yalnızca küçük harf, rakam ve tire içerebilir (`/` ya da `..` olamaz); sembolik bağlantı izlenmez; klasör önce `.silinen-<no>` adına taşınır, sonra silinir, böylece yarım silinmiş bir vaka listede görünmez. Analiz sırada ya da çalışıyorsa silme reddedilir. Bu "meşgul" bilgisi sunucunun belleğindedir: sunucu analiz sırasında kapatılırsa `case.json`'da "running" kalır ve böyle bir vaka silinebilir.
-
-| Dosya | Görevi |
-|---|---|
-| `backend/app.py` | HTTP uçları ve statik dosyalar |
-| `backend/cases.py` | Vaka klasörleri, yükleme doğrulaması, hasta/tarih bilgisi, silme, analiz işi |
-| `backend/quality.py` | Yüklemede girdi uyarıları (voksel boyutu, yönelim, hizalama, boş sekans) |
-| `backend/compare.py` | İki vakanın ölçümlerini karşılaştırma ve şablon cümle |
-| `backend/model_info.py` | Hangi modelin kullanılacağı ve arayüze ne söyleneceği |
-| `backend/report.py` | PDF rapor |
-| `backend/make_demo.py` | Demo model ve örnek vaka |
-| `frontend/index.html`, `app.css`, `app.js` | Arayüzün tamamı (düz HTML/CSS/JS) |
-| `frontend/vendor/niivue.js` | NIfTI görüntüleyici kütüphanesi (yerel kopya) |
-
-Sunucu yalnızca `127.0.0.1` adresini dinler; ağdaki başka bilgisayarlar erişemez. Arayüz dışarıya hiçbir istek yapmaz: yazı tipleri ve görüntüleyici kütüphanesi repoda durur.
+- Sunucu yalnızca `127.0.0.1` adresini dinler; ağdaki başka bilgisayarlar erişemez. Tarayıcıda açık başka bir sitenin istekleri de reddedilir.
+- Program dışarıya istek yapmaz; yazı tipleri ve görüntüleyici kütüphanesi repodadır. Tek istisna ilk kurulumdaki paket indirmesidir.
+- NIfTI başlığındaki serbest metin alanları (hasta adı olabilir) vaka klasörüne kaydedilmez. Hasta etiketine yazdığın metin ise kaydedilir ve rapora girer.
+- Vakalar diskte şifresiz durur.
 
 ## Bilinen sınırlar
 
-- Ham DICOM okunmaz; girdi BraTS biçiminde hazırlanmış NIfTI olmalı.
-- Lob adı (frontal, temporal...) yok.
-- Takip karşılaştırması iki çekimi hizalamaz; yalnızca ölçümleri karşılaştırır. Değişimin yeri gösterilmez, yanıt kategorisi verilmez.
-- Girdi uyarıları yalnızca yüklemede hesaplanır; eski vakalar için geriye dönük çalışmaz.
-- Maske elle düzeltilemez; radyolog yalnızca değerlendirme ve not bırakır.
+- DICOM okunmaz; girdi BraTS biçiminde NIfTI olmalı. Hizalama ve kafatası çıkarma yoktur.
+- Model yalnızca glioma vakalarıyla eğitildi. "Tümör işaretlenmedi" sonucu sağlıklı demek değildir.
+- Hacim ölçümünün uzman maskesine göre hatası (cm³) henüz ölçülmedi.
+- Dış veriyle ve klinik ortamda doğrulama yapılmadı.
+- Takip karşılaştırması çekimleri hizalamaz; değişimin yerini göstermez.
+- Lob adı (frontal, temporal...) yoktur.
 - Tek kullanıcı içindir; giriş ya da yetki yoktur.
