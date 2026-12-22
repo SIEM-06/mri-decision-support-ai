@@ -6,7 +6,7 @@ Bu belge `src/brats/` klasöründeki eğitim hattını baştan sona anlatır: ne
 
 ## 1. Büyük resim
 
-Eski sistem tek bir 2D kesite (PNG) bakıyordu ve başkasının eğittiği hazır bir modeli kullanıyordu. Yeni hat şunu yapar:
+Hat şunu yapar:
 
 ```
 BraTS hastaları (her biri 4 MR hacmi + uzman maskesi)
@@ -19,7 +19,7 @@ BraTS hastaları (her biri 4 MR hacmi + uzman maskesi)
    test  ─▶ (eğitim bittikten sonra, tek sefer) tüm hacmi tara ─▶ dürüst Dice raporu
 ```
 
-Sonuçta elimizde iki şey olur: kendi eğittiğimiz ağırlıklar (`best_model.pt`) ve modelin hiç görmediği hastalardaki başarısını gösteren bir rapor.
+Sonuçta elimizde iki şey olur: kendi eğittiğimiz ağırlıklar (`best_model.pt`) ve modelin hiç görmediği hastalardaki başarısını gösteren bir rapor. İlk model Aralık 2026'da eğitildi; sonuçları [`MODEL_KARTI.md`](MODEL_KARTI.md) dosyasındadır.
 
 ## 2. Veri: BraTS nedir?
 
@@ -75,11 +75,13 @@ Yani modelin çıktısı 3 kanaldır ve her kanal bir evet/hayır sorusudur: "bu
 
 ## 4. Ön işleme ve veri çoğaltma (`transforms.py`)
 
+**Yönelim.** BraTS dosyalarının eksen sırası LPS'dir ve model yalnızca bunu görmüştür. Ölçüm ve tahminde her çekim önce LPS'ye çevrilir (`orientation.py`), maske sonra dosyanın kendi düzenine döner. Voksel değerleri değişmez.
+
 **Normalizasyon.** MR'da piksel değerlerinin sabit bir birimi yoktur; aynı doku bir cihazda 400, diğerinde 1200 çıkabilir. Bu yüzden her hacim, her kanal için ayrı ayrı, yalnızca beyin vokselleri kullanılarak ortalaması 0 ve standart sapması 1 olacak şekilde ölçeklenir.
 
 **Rastgele parça.** 4 × 240 × 240 × 155'lik hacim tek seferde ekran kartına sığmaz. Eğitimde her hastadan rastgele 128 × 128 × 128'lik bir parça kesilir. Her epoch'ta farklı bir parça gelir.
 
-**Veri çoğaltma (augmentation).** 369 hasta derin öğrenme için azdır; model ezberlemeye meyleder. Her epoch'ta görüntüyü biraz değiştirerek modele "yeni" örnekler gösteririz: rastgele aynalama (üç eksende) ve parlaklık/kontrastta küçük oynamalar.
+**Veri çoğaltma (augmentation).** 369 hastanın 259'u eğitimdedir ve bu derin öğrenme için azdır; model ezberlemeye meyleder. Her epoch'ta görüntüyü biraz değiştirerek modele "yeni" örnekler gösteririz: rastgele aynalama (üç eksende) ve parlaklık/kontrastta küçük oynamalar.
 
 Val ve test tarafında kesme ve rastgelelik yoktur; yalnızca yükleme ve normalizasyon.
 
@@ -139,7 +141,7 @@ Sahte veri tıbbi veri değildir; içinde küre şeklinde uydurma "tümörler" v
 
 Hazır defter: `notebooks/kaggle_egitim.ipynb`. Hesap açmaktan dosyaları indirmeye kadar her adım [`KAGGLE_REHBERI.md`](KAGGLE_REHBERI.md) içinde anlatılıyor.
 
-Defterin yaptığı işin özü şu iki komuttur:
+Defterin yaptığı işin özü bu komut ve aşağıdaki değerlendirme komutudur:
 
 ```bash
 python -m src.brats.train --data-dir <BraTS eğitim klasörü> --out-dir /kaggle/working/segresnet \
@@ -159,7 +161,7 @@ python -m src.brats.evaluate --data-dir <BraTS eğitim klasörü> \
     --out-dir /kaggle/working/segresnet/eval
 ```
 
-Çıktılar: `test_per_case.csv` (her hasta için TC/WT/ET Dice ve HD95) ve `test_summary.json` (ortalama, medyan, standart sapma, en kötü vaka; ayrıca kullanılan ayarlar). HD95'in ne olduğu 8. bölümde.
+Çıktılar: `test_per_case.csv` (her hasta için TC/WT/ET Dice, HD95, tahmin edilen ve gerçek hacim) ve `test_summary.json` (ortalama, medyan, standart sapma, en kötü vaka, hacim hatası; ayrıca kullanılan ayarlar). HD95'in ne olduğu 8. bölümde.
 
 ### Tek hastada tahmin
 
@@ -180,6 +182,8 @@ python -m src.brats.predict --checkpoint best_model.pt \
 
 Dikkat: bu ayar gerçek ama çok küçük bir bölgeyi de silebilir (özellikle küçük ET). 1 mm vokselde 1 cm³ = 1000 voksel; örneğin N=100 yaklaşık 0,1 cm³'ten küçük parçaları siler (bu sayı yalnızca birim örneğidir, önerilen bir değer değildir).
 
+Eğitilmiş modelde TTA'yı ve hacim hatasını ölçmek için hazır defter: `notebooks/kaggle_degerlendirme.ipynb`. Henüz çalıştırılmadı; TTA'nın bu modelde işe yarayıp yaramadığını bilmiyoruz.
+
 **Bu iki ayarı nasıl seçmeli?** Test hastalarına bakarak değil. Önce doğrulama (val) hastalarında dene:
 
 ```bash
@@ -196,7 +200,7 @@ Test ölçümü bittikten sonra modelin tek sayfalık "kimlik kartını" üret:
 
 ```bash
 python -m src.brats.model_card --summary runs/segresnet/eval/test_summary.json \
-    --history runs/segresnet/history.json --out docs/MODEL_KARTI.md --dataset "BraTS2020 eğitim seti"
+    --history runs/segresnet/history.json --out runs/segresnet/MODEL_KARTI.md --dataset "BraTS2020 eğitim seti"
 ```
 
 Kartta veri ayrımı (train/val/test hasta sayıları; `split.json` `history.json` ile aynı klasördeyse kendiliğinden bulunur), epoch sayısı, test Dice ve HD95 değerleri, kullanım amacı ve sınırlar yer alır. Her sayı bu dosyalardan kopyalanır. Dosya eksikse ya da içinde gerekli değer yoksa komut kartı **yazmaz** ve nedenini söyler; hiçbir boşluğu tahminle doldurmaz. `--dataset` yazmazsan kartta "belirtilmedi" görünür. Kaggle defterinin son hücresi bu kartı kendisi üretir ve zip'e koyar.
@@ -210,10 +214,20 @@ Kartta veri ayrımı (train/val/test hasta sayıları; `split.json` `history.jso
   - Bölge yalnızca birinde varsa (model kaçırdı ya da uydurdu): HD95 **tanımsız**. CSV'de `nan` yazılır; ortalama, medyan vb. hesaba katılmaz ve özetteki `num_undefined` sayısında ayrıca sayılır. Bu vakaların Dice değeri zaten 0'dır, yani hata gizlenmez.
   - Bir bölgede hiç tanımlı değer yoksa özet o istatistiği `null` olarak yazar, sayı uydurmaz.
 - **ET genelde en düşük çıkar.** Küçük bir bölgedir; birkaç voksellik hata Dice'ı çok oynatır. Bazı hastalarda ET hiç yoktur; model orada bir şey uydurursa o vakanın ET Dice'ı 0 olur.
+- **Ortalama ne kadar kesin?** `src/brats/test_stats.py` hasta başına sonuçlardan %95 güven aralığı hesaplar (bootstrap). İlk modelde ET ortalaması 0,719, aralık 0,641-0,790. Aralık grubun ortalaması içindir, tek bir hastanın güveni değildir.
+- **Hacim hatası (cm³).** `mean_error` işaretlidir (artı: model fazla çiziyor); `median_abs_error` hatanın olağan büyüklüğüdür. Bu ölçüm ilk test koşusundan sonra eklendi; yayımlanmış bir sonucu yok.
 - **Val ile test arasındaki fark** küçük olmalı. Test belirgin düşükse model val'e fazla uymuş demektir.
 - **`history.json`:** `train_loss` düşerken `val_dice_mean` artmayı bırakıp düşmeye başlarsa ezber (overfitting) başlamıştır; `best_model.pt` zaten en iyi noktayı tutar.
 
-Yayınlanmış SegResNet sonuçları BraTS'ta kabaca WT için 0.90, TC için 0.80-0.85, ET için 0.75-0.80 civarındadır. Bunlar yalnızca kaba bir beklentidir; farklı ayrım, farklı parça boyutu ve farklı epoch sayısı sonucu değiştirir. Belirleyici olan kendi `test_summary.json` dosyandır.
+**İlk modelin sonucu (55 test hastası):**
+
+| Bölge | Ortalama Dice (%95 GA) | Medyan | 0,5'in altında | Dice 0 |
+|---|---|---|---|---|
+| WT | 0,910 (0,895-0,924) | 0,923 | 0 | 0 |
+| TC | 0,825 (0,766-0,878) | 0,915 | 6 | 0 |
+| ET | 0,719 (0,641-0,790) | 0,848 | 9 | 5 |
+
+ET'de ortalama ile medyan arasındaki fark büyüktür: çoğu hastada sonuç iyidir, beş hastada ise bölge hiç tutmamıştır. Bunların ikisinde model bölgeyi yanlış yere çizmiş, üçünde bölge yalnızca tahminde ya da yalnızca uzman maskesinde var. Yalnızca ortalamaya bakan bunu göremez.
 
 ## 9. Bu modelin sınırları
 
@@ -222,7 +236,7 @@ Bunları bilmeden kimseye gösterme:
 1. **Yalnızca BraTS gibi hazırlanmış veride çalışır.** Hastaneden gelen ham DICOM serileri hizalanmamış, kafatası çıkarılmamış ve farklı çözünürlüktedir. Model onlarda güvenilir değildir. Gerçek kullanım için DICOM → NIfTI dönüşümü, hizalama ve kafatası çıkarma adımları gerekir; bu ayrı bir iştir.
 2. **Dört sekansın dördü de gerekir.** Biri eksikse model çalışmaz.
 3. **Yalnızca glioma görmüştür.** Menenjiyom, metastaz, inme, MS plağı gibi başka durumları tanımaz; onlara da "tümör" diyebilir ya da hiçbir şey demeyebilir.
-4. **Sağlıklı beyin görmemiştir.** BraTS'taki her hastada tümör vardır. Model "tümör var mı yok mu" sorusuna cevap vermek için eğitilmedi; "tümör nerede" sorusuna cevap veriyor.
+4. **Sağlıklı beyin görmemiştir.** Eğitim verisindeki her hastada tümör vardır. Model "tümör var mı yok mu" sorusuna cevap vermek için eğitilmedi; "tümör nerede" sorusuna cevap veriyor.
 5. **Tek bir veri setinde ölçülmüş başarı, başka hastanelerin verisine genellenmeyebilir.** Doktor kullanımından önce dış veriyle doğrulama ve etik kurul/regülasyon süreci gerekir.
 
 ## 10. Dosyalar
@@ -230,13 +244,17 @@ Bunları bilmeden kimseye gösterme:
 | Dosya | Görevi |
 |---|---|
 | `src/brats/data.py` | Vakaları bulma, hasta bazlı ayrım, etiket ↔ bölge dönüşümü |
+| `src/brats/orientation.py` | Eksen sırasını LPS'ye çevirme ve geri alma |
 | `src/brats/transforms.py` | Yükleme, normalizasyon, parça kesme, veri çoğaltma |
 | `src/brats/model.py` | SegResNet, checkpoint kaydetme/yükleme, kayan pencereli tahmin, TTA |
 | `src/brats/train.py` | Eğitim döngüsü |
-| `src/brats/evaluate.py` | Ayrılmış hastalarda Dice ve HD95 raporu |
+| `src/brats/evaluate.py` | Ayrılmış hastalarda Dice, HD95 ve hacim hatası raporu |
+| `src/brats/test_stats.py` | Test sonuçlarının güven aralığı ve kötü sonuç sayıları |
+| `src/brats/stability.py` | Aynalanmış görünümlerde çizimin değiştiği yerler |
+| `src/brats/analysis.py` | Maskeden odak, hacim, çap, taraf |
 | `src/brats/predict.py` | Tek hastada tahmin, maske ve hacim çıktısı |
 | `src/brats/metrics.py` | Dice, HD95 ve hacim (cm³) hesapları |
 | `src/brats/postprocess.py` | İsteğe bağlı küçük parça temizleme, iç içe bölge kuralı |
 | `src/brats/model_card.py` | Gerçek sonuç dosyalarından Türkçe model kartı (`MODEL_KARTI.md`) |
 | `src/brats/synthetic.py` | Hattı denemek için sahte veri üretici |
-| `tests/test_brats_*.py` | Yukarıdakilerin testleri |
+| `tests/test_brats_*.py`, `tests/test_test_stats.py` | Yukarıdakilerin testleri |

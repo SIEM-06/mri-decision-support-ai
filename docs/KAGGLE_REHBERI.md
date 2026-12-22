@@ -1,5 +1,7 @@
 # Kaggle'da ilk model eğitimi: adım adım
 
+> **Durum:** İlk model Aralık 2026'da bu yolla eğitildi ve ölçüldü ([`MODEL_KARTI.md`](MODEL_KARTI.md)). Yeniden eğitmen gerekmez. Eğitilmiş modeli yeniden ölçmek için doğrudan [11. bölüme](#11-eğitilmiş-modeli-yeniden-ölçme) geç.
+
 Bu rehber, daha önce Kaggle'da hiç model eğitmemiş biri için yazıldı. Sonunda elinde kendi eğittiğin `best_model.pt` dosyası ve test hastalarındaki başarı raporu olacak.
 
 Kaggle arayüzü zaman zaman değişir; düğmelerin yeri ya da adı burada yazandan biraz farklı çıkabilir. Mantık aynıdır.
@@ -86,7 +88,7 @@ Bu satırı okumak:
 - `val Dice TC / WT / ET`: doğrulama hastalarında üç bölgenin örtüşme puanı (0 ile 1 arası, yüksek iyi). 2 epoch'ta düşük olması normal.
 - Sondaki `207s`: bu epoch'un süresi. **Bu sayıyı not et.**
 
-**Süre hesabı.** Tam eğitimde hasta sayısı yaklaşık 9 kat fazla, yani bir epoch kabaca `9 × (denemedeki süre)` sürer. Örnek: denemede 200 saniye çıktıysa tam epoch yaklaşık 30 dakika, 8 saatlik oturuma yaklaşık 16 epoch sığar, 100 epoch için 6-7 oturum gerekir. Bu fazla gelirse 6. hücrede `--epochs` değerini düşür (örneğin 50); ilk model için yeterlidir. Epoch sayısını bir kez seç ve devam ederken değiştirme.
+**Süre hesabı.** Tam eğitimde hasta sayısı yaklaşık 9 kat fazla, yani bir epoch kabaca `9 × (denemedeki süre)` sürer. Bizim ilk eğitimimizde tam epoch ortalama 6 dakika, 100 epoch toplam 9,7 saat sürdü. Senin süren farklı olabilir; denemede gördüğün sayıya güven. Çok uzun çıkarsa 6. hücrede `--epochs` değerini düşür (örneğin 50). Epoch sayısını bir kez seç ve devam ederken değiştirme.
 
 Deneme hata vermeden bittiyse her şey çalışıyor demektir. Buraya kadar harcanan kota 20 dakika civarıdır.
 
@@ -104,10 +106,10 @@ Bu andan sonra Kaggle defteri baştan sona, senin tarayıcından bağımsız ça
 
 **Takip etmek için:** Sol altta (ya da defter sayfasında) çalışan sürümü görürsün. Üstüne tıklayınca **Logs** sekmesinde epoch satırları akar.
 
-Eğitim 8 saat dolmadan kendiliğinden durur ve şunu yazar:
+Eğitim 8 saat dolmadan kendiliğinden durur ve buna benzer bir satır yazar:
 
 ```
-Time budget of 8.00 h reached after epoch 16. Run again with --resume to continue.
+Time budget of 8.00 h reached after epoch 80. Run again with --resume to continue.
 ```
 
 Bu hata değil; planlanan durma. Sürüm "başarılı" olarak biter ve çıktı dosyaları saklanır.
@@ -120,10 +122,10 @@ Her oturum sıfır bir makinedir; önceki oturumun dosyaları orada yoktur. Onla
 2. Sağ panelde **Add Input** → sekmelerden **Notebooks**'u (ya da "Your Work") seç → kendi defterini bul ve ekle. Böylece önceki sürümün çıktısı `/kaggle/input/` altında görünür.
 3. Tekrar **Save Version → Save & Run All (Commit)**.
 
-Defterin 4. hücresi önceki `last_model.pt`, `best_model.pt`, `split.json` ve `history.json` dosyalarını bulup çalışma klasörüne kopyalar. 6. hücredeki `--resume` sayesinde eğitim kaldığı epoch'tan sürer. Logda şunu görürsün:
+Defterin 4. hücresi önceki `last_model.pt`, `best_model.pt`, `split.json` ve `history.json` dosyalarını bulup çalışma klasörüne kopyalar. 6. hücredeki `--resume` sayesinde eğitim kaldığı epoch'tan sürer. Logda buna benzer bir satır görürsün (sayılar örnektir):
 
 ```
-Resumed from epoch 16 (best val Dice 0.7421)
+Resumed from epoch 80 (best val Dice 0.8100)
 ```
 
 Bunu eğitim `epoch 100/100` satırına ulaşana kadar tekrarla. Her seferinde eklediğin girdi, defterin **en son** sürümünün çıktısı olmalı; Kaggle girdiyi güncellemeni isterse güncelle.
@@ -144,6 +146,7 @@ Bu adımı yalnızca eğitim tamamen bittiğinde yap.
 ```
 55 test patients
   TC: Dice mean 0.8312 | median 0.8790 | min 0.2104 || HD95 mean 7.41 mm | median 4.12 mm | undefined in 0 case(s)
+      volume: mean error ... cm3 | median absolute error ... cm3
   WT: Dice mean 0.8951 | median 0.9120 | min 0.6033 || HD95 mean 5.86 mm | median 3.61 mm | undefined in 0 case(s)
   ET: Dice mean 0.7644 | median 0.8201 | min 0.0000 || HD95 mean 6.02 mm | median 2.83 mm | undefined in 2 case(s)
   Mean Dice: 0.8302 | Mean HD95: 6.43 mm
@@ -165,7 +168,7 @@ Defterin son hücresi teslim edilecek dosyaları tek bir zip'te toplar: `neurasc
 Defter sayfasında **Output** sekmesine gir ve `neurascan_sonuc.zip` dosyasını indir. İçinde (hangileri varsa) şunlar bulunur:
 
 - `best_model.pt`: eğitilmiş model. Arayüz bunu kullanacak.
-- `eval/test_summary.json` ve `eval/test_per_case.csv`: başarı raporu.
+- `eval/test_summary.json` ve `eval/test_per_case.csv`: başarı raporu (Dice, HD95, hacim hatası).
 - `history.json`: eğitim eğrisi.
 - `split.json`: hangi hasta hangi grupta. **Bunu sakla**; ileride başka bir modelle karşılaştırma yaparken aynı test hastalarını kullanmak için gerekir.
 - `MODEL_KARTI.md`: modelin kimlik kartı. Repoda `docs/MODEL_KARTI.md` olarak saklanabilir.
@@ -188,5 +191,22 @@ Defter sayfasında **Output** sekmesine gir ve `neurascan_sonuc.zip` dosyasını
 | Zip'te `MODEL_KARTI.md` yok | Test ölçümü (8. adım) yapılmamış: kart yalnızca gerçek test sonuçlarından üretilir. Önce 8. adımı yap. |
 | `Model card NOT written: ...` | Sonuç dosyası bozuk ya da içinde gereken bir değer yok. Mesaj hangisi olduğunu söyler. Zip yine oluşur, yalnızca kart içinde olmaz. |
 | Kota bitti | Haftalık yenilenmeyi bekle. `last_model.pt` son sürümün çıktısında duruyor, kaybolmaz. |
+
+## 11. Eğitilmiş modeli yeniden ölçme
+
+Defter: `notebooks/kaggle_degerlendirme.ipynb`. **Eğitim yapmaz.** Yayımlanan modeli aynı hasta ayrımıyla ölçer ve iki soruya cevap arar:
+
+1. Ölçtüğümüz hacimler uzman maskesinin hacminden kaç cm³ sapıyor?
+2. TTA (dört ayna görüntüsünün ortalaması) bu modelde daha iyi mi?
+
+İkisinin de cevabını henüz bilmiyoruz; defter bunun için var.
+
+1. Defteri 2. bölümdeki gibi içeri al.
+2. **Input:** BraTS2020 veri seti ve `best_model.pt`. Model için **Add Input → Upload → New Dataset**; veri setini **Private** bırak.
+3. **Accelerator:** GPU T4 x2, **Internet:** açık.
+4. Hücreleri sırayla çalıştır. Model dosyası yayımlanan modelin aynısı değilse 3. adımdaki hücre durur; bu bilerek yapılmıştır.
+5. 4. adımdaki doğrulama (val) tablosuna bak ve TTA kararını **orada** ver. Test sonucuna bakıp karar verme.
+6. Sonra `RUN_TEST = True` yapıp test hücresini çalıştır. "normal" satırları yayımlanan sonuca çok yakın çıkmalı.
+7. **Output** sekmesinden `neurascan_degerlendirme.zip` dosyasını indir. İçinde yalnızca sonuç dosyaları vardır, hasta görüntüsü yoktur.
 
 Takıldığın yerde hücrenin çıktısını (özellikle son 20-30 satırı) kopyalayıp bana at; oradan devam ederiz.
