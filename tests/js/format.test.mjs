@@ -13,6 +13,15 @@ test("numbers use the Turkish comma and a real minus sign", () => {
   assert.equal(f.numberOr(0), "0,0");
 });
 
+test("a tiny volume does not read as zero, like the PDF", () => {
+  assert.equal(f.volumeText(0.02), "<0,1");
+  assert.equal(f.volumeText(0.049), "<0,1");
+  assert.equal(f.volumeText(0.051), "0,1");
+  assert.equal(f.volumeText(0), "0,0");
+  assert.equal(f.volumeText(21.84), "21,8");
+  assert.equal(f.volumeText(undefined), "–");
+});
+
 test("dates do not shift with the time zone", () => {
   assert.equal(f.dateTr("2026-02-21"), "21.02.2026");
   assert.equal(f.dateTimeTr("2026-12-21T23:51:57"), "21.12.2026 23:51");
@@ -145,6 +154,14 @@ test("timeline geometry: true time scale, zero baseline, broken where the model 
   assert.deepEqual(sameDay.x, [140, 140]);
 });
 
+test("timeline axis: the printed top is the real top, never 0,0", () => {
+  const study = (study_date, WT, TC, ET) => ({ study_date, volumes_cm3: { WT, TC, ET }, model_sha256: "a" });
+  const g = f.timelineGeometry([study("2026-01-01", 20.5, 0.02, 0), study("2026-01-11", 14, 0.01, 0)],
+    { width: 300, left: 40, right: 60, rowHeight: 40, rowGap: 20, top: 10 });
+  assert.deepEqual(g.rows.map((r) => r.max), [30, 0.1, 1]);
+  assert.deepEqual([30, 0.1, 0.15, 1.5, 1].map(f.tickText), ["30", "0,1", "0,15", "1,5", "1"]);
+});
+
 test("date labels never overlap and keep both ends", () => {
   assert.deepEqual(f.visibleLabels([0, 10, 20, 100, 200], 50), [0, 3, 4]);
   assert.deepEqual(f.visibleLabels([0, 60, 70, 200], 50, [2]), [0, 2, 3]);
@@ -167,4 +184,14 @@ test("comparing different or unlabelled patients is pointed out", () => {
   assert.equal(f.patientCaution({ patient: "H1" }, { patient: "H1" }), "");
   assert.match(f.patientCaution({ patient: "H1" }, { patient: "H2" }), /farklı/);
   assert.match(f.patientCaution({ patient: null }, { patient: null }), /eksik/);
+});
+
+test("the patient caution is said once: by the server, or here when the server does not", () => {
+  const pair = { earlier: { patient: "H1" }, later: { patient: "H2" } };
+  const small = { code: "small_change", message: "Küçük fark" };
+  assert.deepEqual(f.cautionTexts({ ...pair, cautions: [small] }), [f.patientCaution(pair.earlier, pair.later), "Küçük fark"]);
+  for (const code of ["patient_differs", "patient_unknown"])
+    assert.deepEqual(f.cautionTexts({ ...pair, cautions: [{ code, message: "Sunucudan" }, small] }), ["Sunucudan", "Küçük fark"]);
+  assert.equal(f.cautionTexts(pair).length, 1);                    // an old answer without the field
+  assert.deepEqual(f.cautionTexts({ earlier: { patient: "H1" }, later: { patient: "H1" }, cautions: [] }), []);
 });

@@ -115,13 +115,22 @@ function syncCorrectBar() {
 let main = null;            // the Pane with the open case
 const panes = () => (compare ? compare.sides.map((s) => s.pane) : main ? [main] : []);
 
+// Another picture is on screen, or one was lost: show the message that belongs to it.
+const refreshMessage = () => viewer.message(viewer.said);
+const paneEvents = { move: readout, window: readoutWindow, lost: refreshMessage, toolStart, toolMove, toolEnd };
+
 export const viewer = {
   nv: null,
   ready: null,
+  said: "",                 // the last message asked for
 
+  // A lost picture outranks every other message, and stays until the page is reloaded.
   message(text) {
+    this.said = text;
     const box = $("viewer-message");
     if (!box) return;
+    const lost = state.view === "3d" ? surface?.lost : panes().some((pane) => pane.lost);
+    if (lost) text = "Görüntü kartı bağlantısı koptu. Sayfayı yenile.";
     box.textContent = text;
     box.hidden = !text;
   },
@@ -134,7 +143,7 @@ export const viewer = {
       this.ready.catch(() => {});
       return this.ready;
     }
-    main = new Pane($("pane-main"), look, { move: readout, window: readoutWindow, toolStart, toolMove, toolEnd });
+    main = new Pane($("pane-main"), look, paneEvents);
     this.nv = main.nv;
     return (this.ready = main.init());
   },
@@ -207,6 +216,7 @@ export const viewer = {
       show3D();
       readout(main, true);
     }
+    refreshMessage();
     syncControls();
   },
 
@@ -249,6 +259,7 @@ function refreshRail() {
   const analysis = analysisShown();
   const key = !edit && analysis?.key_mm ? clamp(Math.floor(main.fracOf(analysis.key_mm)[2] * main.dims[2]), 0, main.dims[2] - 1) : null;
   main.rail.setProfile(edit?.profile ?? analysis?.slice_profile, main.dims[2], key);
+  main.rail.setSlice(main.index("axial"));        // the previous case may have had fewer slices and held it back
 }
 
 // Footer: slice, position, label under the crosshair. `quiet`: do not move the other scan along.
@@ -256,6 +267,7 @@ function readout(pane = main, quiet = false) {
   if (compare) followLink(pane, quiet);
   const focus = compare ? compare.sides[0].pane : main;
   if (!focus?.image) return;
+  document.querySelector(".viewer-foot .hint").hidden = state.view === "3d";     // wheel and right button do nothing there
   if (state.view === "3d") {
     $("readout-slice").textContent = "3B görünüm";
     for (const id of ["readout-mm", "readout-label", "readout-window"]) $(id).hidden = true;
@@ -373,7 +385,7 @@ function adopt(changed) {
 
 // ---- 3D ----------------------------------------------------------------------
 async function show3D() {
-  if (!main?.image || !main.mask) return;
+  if (!main?.image || !main.mask || surface?.lost) return;
   const mask = main.mask, wanted = volumes, key = `${wanted.caseId}/${maskKey()}`;
   try {
     if (surfaceKey !== key) {
@@ -382,7 +394,7 @@ async function show3D() {
       const scan = await wanted.sequence("t1").catch(() => main.image);
       await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
       if (wanted !== volumes || state.view !== "3d") return viewer.message("");
-      surface ??= new Surface3D($("gl3d"), document.querySelector("#view-3d .letters"));
+      surface ??= new Surface3D($("gl3d"), document.querySelector("#view-3d .letters"), refreshMessage);
       surface.setScene(scan.img2RAS(), mask);
       surfaceKey = key;
       viewer.message("");
@@ -520,7 +532,7 @@ function refreshModelLines() {
 export const hasUnsavedCorrection = () => Boolean(edit?.drawing.isDirty);
 
 async function startCorrection() {
-  if (edit || compare || !main?.mask || record?.status !== "done") return;
+  if (edit || compare || !main?.mask || main.lost || record?.status !== "done") return;
   if (state.view === "3d") setView(ui.lastFlatView);
   if (record.correction && ui.source !== "corrected") await setSource("corrected");   // go on from the latest drawing
   const { labels, dims, spacing, image } = main.mask;
@@ -589,9 +601,9 @@ function leaveCorrection() {
   syncControls();
 }
 
-// app.js already asked "leave without saving?"; drop the edits without asking twice.
+// app.js already asked "leave without saving?", or deleted the case; drop the edits without asking twice.
 export function discardCorrection() {
-  if (edit && !edit.saving) leaveCorrection();
+  if (edit) leaveCorrection();
 }
 
 async function cancelCorrection() {
@@ -620,20 +632,21 @@ async function rescueEdits() {
 
 export async function saveCorrection() {
   if (!edit || edit.saving || !edit.drawing.isDirty) return false;
-  Object.assign(edit, { saving: true, error: "" });
+  const mine = edit, caseId = record.id;          // both can be gone by the time the server answers
+  Object.assign(mine, { saving: true, error: "" });
   syncControls();
   try {
     // NiiVue writes the header of the model's own mask and turns our RAS order back into the file's order.
-    const body = await edit.before.image.saveToUint8Array("duzeltme.nii", edit.drawing.labels);
-    const saved = await api(`/api/cases/${record.id}/correction`, {
+    const body = await mine.before.image.saveToUint8Array("duzeltme.nii", mine.drawing.labels);
+    const saved = await api(`/api/cases/${caseId}/correction`, {
       method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body,
     });
-    leaveCorrection();
-    ui.source = "corrected";
+    if (edit === mine) leaveCorrection();
+    if (record?.id === caseId) ui.source = "corrected";
     await publish(saved);
     return true;
   } catch (error) {
-    if (edit) Object.assign(edit, { saving: false, error: `Kaydedilemedi: ${error.message}` });
+    if (edit === mine) Object.assign(edit, { saving: false, error: `Kaydedilemedi: ${error.message}` });
     syncControls();
     return false;
   }
@@ -777,7 +790,7 @@ function compareSide(row, item, role) {
   side.querySelector("canvas.scan").setAttribute("aria-label", `${role} çekim, ${date}`);
   side.querySelector("canvas.scan").setAttribute("aria-describedby", "canvas-help");
   row.append(side);
-  const pane = new Pane(side.querySelector(".pane"), look, { move: readout, window: readoutWindow, toolStart, toolMove, toolEnd });
+  const pane = new Pane(side.querySelector(".pane"), look, paneEvents);
   pane.rail.element.setAttribute("aria-label", `${role} çekim, aksiyel kesit`);
   const analysis = item.correction?.analysis ?? item.analysis;
   return {

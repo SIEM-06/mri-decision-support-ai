@@ -4,7 +4,7 @@
 import { $, LAYERS, el, say, sendJson, state } from "./common.js";
 import {
   REGIONS, REGION_NAME, VERDICT_NAME, dateTimeTr, effectiveAnalysis, effectiveSummary, enhancingDiameter, isCorrected,
-  middleOf, midlineText, number, numberOr, reviewDirty, sideText, sizeText, sliceText, speckText, splitNote,
+  middleOf, midlineText, number, numberOr, reviewDirty, sideText, sizeText, sliceText, speckText, splitNote, volumeText,
 } from "./format.js";
 import { viewer } from "./viewer.js";
 
@@ -31,6 +31,12 @@ function renderSampleNote(current) {
   $("sample-note-more").hidden = !rest;
   $("sample-note-more").open = false;
   $("sample-note-rest").textContent = rest;
+  // The sample is two studies. Offer the other one by its full name, which says whether it is real or made.
+  const other = current.sample && state.cases.find((c) => c.sample && c.id !== current.id && c.status === "done");
+  $("sample-other").hidden = !other;
+  if (!other) return;
+  $("sample-other").href = `#/vaka/${other.id}`;
+  $("sample-other").textContent = `Diğer çekimi aç: ${other.name.replace(/^ÖRNEK · /, "")}`;
 }
 
 // ---- input warnings (backend/quality.py) --------------------------------------
@@ -75,7 +81,7 @@ function diameterValue(d, mm) {
 
 function renderMeasurements(current, analysis) {
   const v = analysis.volumes_cm3;
-  for (const region of REGIONS) $(`vol-${region.toLowerCase()}`).textContent = numberOr(v[region]);
+  for (const region of REGIONS) $(`vol-${region.toLowerCase()}`).textContent = volumeText(v[region]);
   $("measure-source").textContent = isCorrected(current) ? "radyolog düzeltmesi" : "model çizimi";
   renderComposition(v);
 
@@ -118,7 +124,7 @@ function renderFoci(lesions) {
     const side = { left: "Sol", right: "Sağ" }[f.side] ?? "Orta hat";
     const button = el("button", { type: "button", title: "Bu odağa git" },
       el("span", { className: "num" }, String(f.index)), el("span", {}, side),
-      el("span", { className: "num" }, `${number(f.volumes_cm3.WT)} cm³`), el("span", { className: "num" }, sizeText(f.diameters_mm)));
+      el("span", { className: "num" }, `${volumeText(f.volumes_cm3.WT)} cm³`), el("span", { className: "num" }, sizeText(f.diameters_mm)));
     button.addEventListener("click", () => viewer.jump(f.key_mm));
     return el("li", {}, button);
   }));
@@ -132,12 +138,12 @@ function renderCorrection(current) {
   const c = current.correction;
   $("corrected-rows").replaceChildren(...REGIONS.map((r) => el("tr", {},
     el("th", { scope: "row" }, REGION_NAME[r]),
-    el("td", {}, numberOr(current.analysis.volumes_cm3[r])),
-    el("td", { className: "is-current" }, numberOr(c.analysis.volumes_cm3[r])),
+    el("td", {}, volumeText(current.analysis.volumes_cm3[r])),
+    el("td", { className: "is-current" }, volumeText(c.analysis.volumes_cm3[r])),
     el("td", {}, numberOr(c.dice_vs_model?.[r], 2)))));
   $("corrected-note").textContent =
     `Geçerli olan: düzeltilmiş ölçüm (${c.revision ? `${c.revision}. düzeltme, ` : ""}${dateTimeTr(c.saved_at)}). ` +
-    `Değişen hacim ${numberOr(c.changed_cm3)} cm³. Dice: düzeltmenin modelle örtüşmesi, 1 tam örtüşme.`;
+    `Değişen hacim ${volumeText(c.changed_cm3)} cm³. Dice: düzeltmenin modelle örtüşmesi, 1 tam örtüşme.`;
 }
 
 // ---- review --------------------------------------------------------------------------
