@@ -44,7 +44,8 @@ const BRAIN = { label: 0, colour: [0.82, 0.87, 0.92], alpha: 0.2, rim: 0.55 };
 const START = { yaw: 0.6, pitch: 0.28 };
 
 export class Surface3D {
-  constructor(canvas, letters) {
+  // `onLost`: called when the graphics card drops the picture; after that only a reload brings it back.
+  constructor(canvas, letters, onLost) {
     this.canvas = canvas;
     this.letters = letters;                      // element that receives the direction letters
     this.meshes = [];
@@ -55,11 +56,19 @@ export class Surface3D {
     if (!this.gl) throw new Error("WebGL2 yok");
     this.#program();
     this.#listen();
+    this.lost = false;
+    canvas.addEventListener("webglcontextlost", () => {
+      this.lost = true;
+      canvas.style.visibility = "hidden";         // the browser paints a lost canvas white
+      letters.hidden = true;
+      onLost();
+    });
     new ResizeObserver(() => this.requestDraw()).observe(canvas);
   }
 
   // `scan`: intensities of one sequence in RAS order, `mask`: { labels, dims, spacing }.
   setScene(scan, mask) {
+    if (this.lost) return;
     this.clear();
     const { labels, dims, spacing } = mask;
     const mm = (surface, dimsStep, origin) => {
@@ -115,7 +124,7 @@ export class Surface3D {
   draw() {
     const { gl, canvas } = this, ratio = devicePixelRatio || 1;
     const width = Math.round(canvas.clientWidth * ratio), height = Math.round(canvas.clientHeight * ratio);
-    if (!width || !height || !this.meshes.length) return;
+    if (this.lost || !width || !height || !this.meshes.length) return;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     const [right, up, near] = this.#axes();

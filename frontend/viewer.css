@@ -143,6 +143,15 @@
   .viewer .viewer-bar .segmented button { padding: 6px 9px; font-size: 12.5px; }
   .viewer .viewer-bar .btn { padding: 0 10px; font-size: 12.5px; }
 }
+/* Two scans here: the role gets its own line on both sides, so nothing is cut off and the pictures stay level. */
+@container viewer (max-width: 800px) {
+  .compare-side header { flex-wrap: wrap; gap: 0 10px; }
+  .compare-side header .role { order: 1; flex: 1 0 100%; }
+}
+@container viewer (max-width: 380px) {
+  .context-bar.is-correcting .segmented button { padding: 6px 5px; font-size: 12px; }
+  .context-bar.is-correcting .segmented i { margin-right: 4px; }
+}
 /* Phones: everything in one column, the tools become a row under the picture. */
 @container viewer (max-width: 560px) {
   .viewer .viewer-bar { flex-wrap: wrap; }
@@ -156,12 +165,19 @@
   .tool-group + .tool-group { padding-top: 0; border-top: 0; border-left: 1px solid var(--line); margin-left: 3px; padding-left: 3px; }
   .tool { height: 42px; }
   .rail { width: 32px; margin-left: 4px; }
-  .context-group { flex-wrap: wrap; }
   .context-note { white-space: normal; }
-  .context-bar.is-correcting .segmented { flex: 1 1 auto; }
-  .context-bar.is-correcting .segmented button { flex: 1; padding: 6px 8px; }
-  .brush-size { flex: 1; }
-  .brush-size input { flex: 1; }
+  /* Correcting: three rows, so the picture keeps its place. State; buttons and brush size; brush and region. */
+  .context-bar.is-correcting { gap: 8px; justify-content: flex-start; }
+  .context-bar.is-correcting .context-group { display: contents; }
+  .context-bar.is-correcting .context-note { flex: 1 0 calc(100% - 120px); min-width: 0; }
+  .context-bar.is-correcting .btn { height: 34px; }
+  .brush-size { order: 1; flex: 1 1 96px; min-width: 0; }
+  .brush-size input { flex: 1; min-width: 0; width: 0; }
+  .context-bar.is-correcting .segmented { order: 2; flex: 1 1 auto; }
+  .context-bar.is-correcting .segmented button { flex: 1; padding: 6px 7px; }
+  /* "Modele dön" and "Geri al" share one place: the first makes sense before drawing, the second after it. */
+  .context-group:has(#correct-save:not(:disabled)) #correct-revert { display: none; }
+  .context-group:has(#correct-revert:not([hidden])) #correct-undo:disabled { display: none; }
   #measure-bar { flex-wrap: wrap; }
   .compare-row { flex-direction: column; }
   .compare-side + .compare-side { border-left: 0; border-top: 1px solid var(--line-strong); }

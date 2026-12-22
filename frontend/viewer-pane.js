@@ -43,6 +43,7 @@ export class Pane {
     this.rulers = [];           // { plane, index, p, q, mm }: p and q are positions (fractions)
     this.modelLines = [];       // the same, plus `text`
     this.tool = null;           // null | "measure" | "draw"
+    this.lost = false;          // the graphics card dropped this picture; only a reload brings it back
     this.pointer = null;        // where the mouse is, for the rubber band and the brush ring
     this.rail = new SliceRail(element.querySelector(".rail"), (slice) => this.goToSlice("axial", slice));
     this.nv = new Niivue({
@@ -59,11 +60,17 @@ export class Pane {
   }
 
   async init() {
+    this.scan.addEventListener("webglcontextlost", () => {
+      this.lost = true;
+      this.scan.style.visibility = "hidden";      // the browser paints a lost canvas white
+      this.drawMarks();         // clears them: outlines without the scan would be misleading
+      this.on.lost?.();
+    });
     await this.nv.attachToCanvas(this.scan);
     this.#cropToHead();
     // NiiVue also redraws by itself (window size): the marks must follow every time.
     const drawScan = this.nv.drawScene.bind(this.nv);
-    this.nv.drawScene = () => { this.#arrange(); const result = drawScan(); this.drawMarks(); return result; };
+    this.nv.drawScene = () => { if (this.lost) return undefined; this.#arrange(); const result = drawScan(); this.drawMarks(); return result; };
     this.#listen();
     this.nv.resizeListener();
   }
@@ -85,7 +92,7 @@ export class Pane {
     this.nv.volumes = [image];
     this.nv.back = image;
     this.nv.overlays = [];
-    this.nv.updateGLVolume();
+    if (!this.lost) this.nv.updateGLVolume();
     this.#moved();
   }
 
@@ -137,6 +144,8 @@ export class Pane {
   // For good: gives the graphics memory back.
   destroy() {
     this.clear();
+    this.lost = true;           // on purpose, so nobody is told
+    this.on = {};
     this.nv.cleanup();
     this.nv.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
@@ -163,7 +172,7 @@ export class Pane {
 
   // ---- position --------------------------------------------------------------
   moveTo(frac, { silent = false } = {}) {
-    if (!this.image) return;
+    if (!this.image || this.lost) return;
     this.nv.scene.crosshairPos = frac.map((v) => clamp(v, 0, 1));
     this.requestDraw();
     this.#moved(silent);
@@ -201,7 +210,7 @@ export class Pane {
     this.image.cal_max = high;
     this.windowFrame ??= requestAnimationFrame(() => {
       this.windowFrame = null;
-      if (!this.image) return;
+      if (!this.image || this.lost) return;
       this.nv.refreshLayers(this.image, 0);
       this.nv.drawScene();
     });
@@ -259,7 +268,7 @@ export class Pane {
     let drag = null;            // { kind, plane, ... } while a button is down
     scan.addEventListener("contextmenu", (event) => event.preventDefault());
     scan.addEventListener("pointerdown", (event) => {
-      if (!this.image || drag) return;
+      if (!this.image || this.lost || drag) return;
       scan.focus({ preventScroll: true });
       if (event.button === 2) {
         drag = { kind: "window", x: event.clientX, y: event.clientY, start: this.window };
@@ -319,7 +328,7 @@ export class Pane {
     const ctx = marks.getContext("2d");
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, marks.width, marks.height);
-    if (!this.image) return;
+    if (!this.image || this.lost) return;
     const ratio = scan.width / (scan.clientWidth || 1);
     const look = this.look();
     for (const tile of this.#tiles()) {
