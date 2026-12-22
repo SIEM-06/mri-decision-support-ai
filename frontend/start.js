@@ -8,6 +8,10 @@ let showAll = false;
 
 export const showUploadError = (message) => say("upload-error", message);
 
+// The real public scan. The server answers with the newest study of the sample, which is the artificial follow-up;
+// what people see first must be the real one. Both ids are fixed in backend/sample.py.
+const REAL_SAMPLE = "ornek-1";
+
 // Opening a case only changes the address; app.js listens to that and does the rest.
 const goTo = (id) => { location.hash = `#/vaka/${id}`; };
 
@@ -101,11 +105,11 @@ async function submitUpload(event) {
   return undefined;
 }
 
-async function openPrepared(path, button, errorId) {
+async function openPrepared(path, button, errorId, id = null) {
   say(errorId, "");
   try {
     const opened = await busy(button, () => api(path, { method: "POST" }));
-    if (opened) goTo(opened.id);
+    if (opened) goTo(id ?? opened.id);
   } catch (error) {
     say(errorId, error.message);
   }
@@ -120,7 +124,7 @@ export function showModelState(model) {
 }
 
 export function wireStart() {
-  $("sample-button").addEventListener("click", (e) => openPrepared("/api/cases/sample", e.currentTarget, "sample-error"));
+  $("sample-button").addEventListener("click", (e) => openPrepared("/api/cases/sample", e.currentTarget, "sample-error", REAL_SAMPLE));
   $("demo-button").addEventListener("click", (e) => openPrepared("/api/cases/demo", e.currentTarget, "upload-error"));
   $("upload-form").addEventListener("submit", submitUpload);
   $("recent-all").addEventListener("click", () => {

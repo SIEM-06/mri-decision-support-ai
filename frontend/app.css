@@ -286,6 +286,8 @@ main { min-height: 0; }
 .banner-sample { background: var(--raised); color: var(--text-2); }
 .banner-sample .tag { margin-right: 6px; }
 .banner-sample details { font-size: 12px; }
+.sample-other { font-size: 12px; }
+.sample-other:hover { color: var(--text); }
 .banner-sample details p { padding-bottom: 4px; }
 
 /* Input warnings: amber, the only non-data colour that earns its place. */
