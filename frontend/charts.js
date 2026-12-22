@@ -41,7 +41,7 @@ function mark(study, x, y) {
 
 export function timelineChart(studies, currentId, width) {
   const g = timelineGeometry(studies, { width, ...SIZE });
-  const chart = svg("svg", { width, height: g.bottom + 26, class: "chart", role: "group", "aria-label": "Hacimlerin zaman içindeki değeri" });
+  const chart = svg("svg", { width, height: g.bottom + 38, class: "chart", role: "group", "aria-label": "Hacimlerin zaman içindeki değeri" });
 
   for (const row of g.rows) {
     chart.append(
@@ -88,8 +88,8 @@ export function timelineChart(studies, currentId, width) {
       group.append(svg("text", { x, y: g.bottom + 18, class: "date", "text-anchor": anchor },
         (study.warnings?.length ? "△ " : "") + dateTr(study.study_date)));
     } else if (study.warnings?.length) {
-      // No room for its date, but the warning must not disappear with it.
-      group.append(svg("text", { x: g.x[i], y: g.bottom + 14, class: "date", "text-anchor": "middle" }, "△"));
+      // No room for its date, but the warning must not disappear with it: one line lower.
+      group.append(svg("text", { x: g.x[i], y: g.bottom + 33, class: "date", "text-anchor": "middle" }, "△"));
     }
     const open = () => showTooltip(group.querySelector(".hit"), `${dateTr(study.study_date)} · ${study.name}`, [
       ...g.rows.map((r) => [REGION_NAME[r.region], `${number(study.volumes_cm3[r.region])} cm³`]),
