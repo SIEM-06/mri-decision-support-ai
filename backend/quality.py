@@ -17,6 +17,7 @@ from itertools import combinations
 import nibabel as nib
 import numpy as np
 
+from backend.scans import same_grid
 from src.brats.orientation import to_lps
 
 # What the model was trained on: BraTS volumes are 240×240×155, 1 mm isotropic,
@@ -25,8 +26,6 @@ from src.brats.orientation import to_lps
 BRATS_SHAPE = (240, 240, 155)
 # A voxel side further than this from 1 mm counts as "far from 1 mm isotropic".
 SPACING_TOLERANCE_MM = 0.2
-# Two affines closer than this (mm, element-wise) are treated as the same grid.
-AFFINE_TOLERANCE = 1e-3
 # Coefficient of variation (std / |mean|) below this means "nearly one value everywhere".
 NEAR_CONSTANT_CV = 0.01
 
@@ -116,7 +115,7 @@ def quality_warnings(facts: dict[str, dict]) -> list[dict]:
     #    affines can still differ: then the four sequences do not overlap voxel by voxel.
     reference = next(iter(facts))
     differing = [m for m, f in facts.items()
-                 if not np.allclose(f["affine"], facts[reference]["affine"], atol=AFFINE_TOLERANCE)]
+                 if not same_grid(f["affine"], facts[reference]["affine"], f["lps_shape"])]
     if differing:
         names = ", ".join(_LABELS[m] for m in differing)
         add("affine_mismatch", "strong",

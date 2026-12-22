@@ -29,7 +29,7 @@ from PIL import Image
 from scipy import ndimage
 
 from backend.compare import REGION_TEXT, percent_text, signed
-from backend.effective import effective_analysis, effective_summary, measurement_source
+from backend.effective import corrected_mask_file, effective_analysis, effective_summary, measurement_source
 from src.brats.data import brats_labels_to_regions
 from src.brats.numbers import tr_number, tr_volume
 
@@ -358,7 +358,7 @@ def load_key_slice(case: dict, case_dir: Path, sequences: tuple[str, ...] = ("fl
     count = flair.shape[2]
 
     corrected = measurement_source(case) == "corrected"
-    mask_path = case_dir / ("seg_corrected.nii.gz" if corrected else "seg.nii.gz")
+    mask_path = case_dir / (corrected_mask_file(case) if corrected else "seg.nii.gz")
     # Never fall back to the model's outline next to corrected numbers: the two would disagree.
     labels = None
     if mask_path.is_file():

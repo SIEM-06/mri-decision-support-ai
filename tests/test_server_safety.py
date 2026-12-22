@@ -61,7 +61,8 @@ def _case(client, scan_paths, **form):
 
 
 def _folder_names(tmp_path):
-    return [p.name for p in (tmp_path / "cases").iterdir()]
+    # Folders only: the file .kilit is the lock of the running program (backend/folder_lock.py), not a leftover.
+    return [p.name for p in (tmp_path / "cases").iterdir() if p.is_dir()]
 
 
 # ---- 1. unusable content ------------------------------------------------------------

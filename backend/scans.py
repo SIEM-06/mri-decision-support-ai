@@ -21,7 +21,9 @@ MAX_VOXELS = 64_000_000                 # about 7 times a BraTS volume
 SPARE_BYTES = 1024 * 1024               # room for header extensions after the declared voxels
 CHUNK = 1024 * 1024
 VOXEL_MM = (0.05, 50.0)                 # outside this range the position information is nonsense
-SAME_GRID_MM = 1e-2
+# Two grids count as the same when no voxel lies further apart than this share of the smallest voxel side.
+# 0.1 mm for 1 mm voxels: far too little to see or measure, yet far more than the rounding in file headers.
+SAME_GRID_VOXELS = 0.1
 
 
 class ScanError(ValueError):
@@ -132,6 +134,19 @@ def read_scan(path: Path, label: str) -> Scan:
     return Scan(data.astype(data.dtype.newbyteorder("=")), affine)
 
 
+def same_grid(a: np.ndarray, b: np.ndarray, shape: tuple[int, ...]) -> bool:
+    """Do two affines put a volume of this shape in the same place?
+
+    Compared at the eight corners, in millimetres. Comparing the matrices number by number would miss a small
+    difference in voxel size: 1.009 instead of 1.000 mm looks harmless but is 2 mm at the far end of 240 voxels.
+    The corners are enough, because between them the distance can only be smaller.
+    """
+    corners = np.array(np.meshgrid(*[(0, n - 1) for n in shape[:3]], indexing="ij")).reshape(3, -1).T
+    apart = np.linalg.norm(nib.affines.apply_affine(a, corners) - nib.affines.apply_affine(b, corners), axis=1)
+    smallest_side = min(nib.affines.voxel_sizes(a).min(), nib.affines.voxel_sizes(b).min())
+    return bool(apart.max() <= SAME_GRID_VOXELS * smallest_side)
+
+
 def clean_image(scan: Scan) -> nib.Nifti1Image:
     """The scan with a brand-new header.
 
@@ -152,6 +167,6 @@ def onto_grid(scan: Scan, shape: tuple[int, ...], affine: np.ndarray) -> np.ndar
     turn = nib.orientations.ornt_transform(nib.io_orientation(scan.affine), nib.io_orientation(affine))
     data = nib.orientations.apply_orientation(scan.data, turn)
     turned = scan.affine @ nib.orientations.inv_ornt_aff(turn, scan.data.shape)
-    if data.shape != tuple(shape) or not np.allclose(turned, affine, atol=SAME_GRID_MM):
+    if data.shape != tuple(shape) or not same_grid(turned, affine, shape):
         raise ScanError("Düzeltme maskesi bu vakanın görüntüsüyle aynı ızgarada değil (boyut ya da konum farklı).")
     return data

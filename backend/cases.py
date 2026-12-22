@@ -6,7 +6,7 @@ holding status, measurements and the radiologist's review.
     data/cases/<case id>/
         flair.nii.gz  t1.nii.gz  t1ce.nii.gz  t2.nii.gz
         seg.nii.gz              the model's mask; never changed after the analysis
-        seg_corrected.nii.gz    the radiologist's corrected mask (optional)
+        seg_corrected-<n>.nii.gz    correction n of the radiologist (optional); case.json names the current one
         stability.nii.gz        where mirrored views of the scan disagree (optional)
         case.json
 """
@@ -28,10 +28,12 @@ from typing import BinaryIO
 import nibabel as nib
 import numpy as np
 
+from backend.effective import CORRECTED_MASK, corrected_mask_file
+from backend.folder_lock import lock_folder
 from backend.model_info import checkpoint_settings, describe_model, find_model
 from backend.provenance import describe_run, sha256_file
 from backend.quality import quality_warnings, sequence_facts
-from backend.scans import SAME_GRID_MM, Scan, ScanError, clean_image, copy_limited, onto_grid, read_scan
+from backend.scans import Scan, ScanError, clean_image, copy_limited, onto_grid, read_scan, same_grid
 from src.brats.analysis import analyze_segmentation, summary_sentence
 from src.brats.data import MODALITIES, REGIONS, brats_labels_to_regions
 from src.brats.metrics import dice_per_region
@@ -152,8 +154,8 @@ def load_mask(path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 def _require_one_grid(folder: Path) -> None:
     """The model stacks the four sequences voxel on voxel; with different positions the mask would be wrong."""
-    affines = [nib.load(folder / f"{m}.nii.gz", mmap=False).affine for m in MODALITIES]
-    if any(not np.allclose(a, affines[0], atol=SAME_GRID_MM) for a in affines):
+    images = [nib.load(folder / f"{m}.nii.gz", mmap=False) for m in MODALITIES]
+    if not all(same_grid(image.affine, images[0].affine, images[0].shape) for image in images):
         raise MisalignedScans("Dört sekansın konum bilgisi (affine) aynı değil, yani çekimler birbirine hizalı değil. "
                               "Hizasız çekimlerde çizim yanlış olacağı için analiz yapılmadı.")
 
@@ -173,7 +175,7 @@ class CaseStore:
     def __init__(self, cases_dir: Path, models_dir: Path):
         self.cases_dir = Path(cases_dir)
         self.models_dir = Path(models_dir)
-        self.cases_dir.mkdir(parents=True, exist_ok=True)
+        lock_folder(self.cases_dir)     # before _recover: another copy may be working in this folder
         # One analysis at a time: two 3D inferences in parallel would exhaust memory.
         self._analysis_lock = threading.Lock()
         # Held for every read and write of a case.json. Reads need it too: Windows cannot replace a file
@@ -199,6 +201,9 @@ class CaseStore:
 
     def _recover_case(self, case_id: str) -> None:
         case = self.get(case_id)
+        if case.get("broken"):
+            return
+        self._drop_unused_masks(case_id)
         fields = {}
         if case["status"] in ("queued", "running"):
             fields |= {"status": "failed", "error": INTERRUPTED, "progress": None}
@@ -319,7 +324,7 @@ class CaseStore:
                 copy_limited(uploads[modality], raw, _LABELS[modality])
                 scan = read_scan(raw, _LABELS[modality])
                 reference = images.get("flair")
-                if reference is not None and np.allclose(scan.affine, reference.affine, atol=SAME_GRID_MM):
+                if reference is not None and same_grid(scan.affine, reference.affine, reference.shape):
                     # Rounding differences between exports: use one and the same position, because the
                     # model's file reader refuses to stack sequences whose affines are not identical.
                     scan = scan._replace(affine=reference.affine)
@@ -514,39 +519,47 @@ class CaseStore:
             "changed_cm3": float(np.count_nonzero(labels != model_labels)) * voxel_cm3,
         }
 
-        target = folder / "seg_corrected.nii.gz"
-        # A unique name: two saves at the same moment must not write into one file.
+        # Every revision gets its own file and case.json names the current one. So writing case.json (one step) switches
+        # mask and numbers together; a crash before it leaves the old pair, and an unused file for _recover.
         partial = folder / f"{_PARTIAL}{uuid.uuid4().hex[:6]}-seg_corrected.nii.gz"
-        previous = partial.with_name(f"{partial.name}.onceki")
         try:
             nib.save(nib.Nifti1Image(labels, affine), partial)
+            with open(partial, "r+b") as f:     # really on the disk before case.json mentions it
+                os.fsync(f.fileno())
             with self._file_lock:
                 case = self.get(case_id)
                 if case is None:
                     raise CaseNotFound(case_id)
                 # Counted separately from `correction`, so a number is not used again after an undo.
                 revision = case.get("correction_count", 0) + 1
-                if target.is_file():
-                    target.replace(previous)
+                name = f"seg_corrected-{revision}.nii.gz"
                 try:
-                    partial.replace(target)
-                    return self._update(case_id, correction=correction | {"revision": revision},
+                    partial.replace(folder / name)
+                    return self._update(case_id, correction=correction | {"revision": revision, "file": name},
                                         correction_count=revision)
-                except Exception:       # mask and numbers must always belong together
-                    self._discard(target)
-                    if previous.is_file():
-                        previous.replace(target)
-                    raise
+                finally:
+                    self._drop_unused_masks(case_id)
         finally:
             self._discard(partial)
-            self._discard(previous)
+
+    def _drop_unused_masks(self, case_id: str) -> None:
+        """Remove corrected masks that case.json does not (or no longer) name."""
+        with self._file_lock:
+            case = self.get(case_id)
+            if case is None or case.get("broken"):      # not known what is needed, so keep everything
+                return
+            used = corrected_mask_file(case) if case["correction"] else None
+            folder = self.cases_dir / case_id
+            for path in [folder / CORRECTED_MASK, *folder.glob("seg_corrected-*.nii.gz")]:
+                if path.name != used:
+                    self._discard(path)
 
     def delete_correction(self, case_id: str) -> dict:
         """Go back to the model's own mask and measurements."""
-        folder = self._require_done(case_id)
+        self._require_done(case_id)
         with self._file_lock:
             case = self._update(case_id, correction=None)
-            self._discard(folder / "seg_corrected.nii.gz")
+            self._drop_unused_masks(case_id)
         return case
 
     def _require_done(self, case_id: str) -> Path:

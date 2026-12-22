@@ -6,8 +6,13 @@ title NeuraScan
 
 rem Ilk acilista sanal ortam kurulur; sonra yalnizca requirements.txt degistiginde yeniden yuklenir.
 set "PY=.venv\Scripts\python.exe"
-if exist "%PY%" goto packages
+if not exist "%PY%" goto setup
+rem Yarida kesilen bir kurulumda python var, pip yoktur; o zaman ortam bastan kurulur.
+"%PY%" -m pip --version >nul 2>nul
+if "%errorlevel%"=="0" goto packages
 
+:setup
+rem Cokme kodlari eksi sayidir; bu yuzden cikis kodu hep 0 ile karsilastirilir.
 set "FOUND="
 for %%V in (3.13 3.12 3.11) do if not defined FOUND (
     py -%%V -c "import sys" >nul 2>nul && set "FOUND=py -%%V"
@@ -21,20 +26,20 @@ if not defined FOUND (
     goto failed
 )
 echo Sanal ortam hazirlaniyor...
-%FOUND% -m venv .venv
-if errorlevel 1 goto failed
+%FOUND% -m venv --clear .venv
+if not "%errorlevel%"=="0" goto failed
 
 :packages
 fc /b requirements.txt .venv\kurulu-requirements.txt >nul 2>nul
-if not errorlevel 1 goto run
+if "%errorlevel%"=="0" goto run
 echo Paketler yukleniyor. Ilk seferde birkac dakika surer ve internet gerekir...
 "%PY%" -m pip install --disable-pip-version-check -r requirements.txt
-if errorlevel 1 goto failed
+if not "%errorlevel%"=="0" goto failed
 copy /y requirements.txt .venv\kurulu-requirements.txt >nul
 
 :run
 "%PY%" -m backend %*
-if errorlevel 1 goto failed
+if not "%errorlevel%"=="0" goto failed
 exit /b 0
 
 :failed

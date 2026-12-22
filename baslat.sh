@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 PY=.venv/bin/python
 
-if [ ! -x "$PY" ]; then
+# pip'in çalışması da aranır: yarıda kesilen bir kurulumda python var, pip yoktur.
+if ! "$PY" -m pip --version >/dev/null 2>&1; then
     FOUND=""
     for candidate in python3.13 python3.12 python3.11 python3; do
         if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
@@ -18,7 +19,7 @@ if [ ! -x "$PY" ]; then
         exit 1
     fi
     echo "Sanal ortam hazırlanıyor..."
-    "$FOUND" -m venv .venv
+    "$FOUND" -m venv --clear .venv
 fi
 
 if ! cmp -s requirements.txt .venv/kurulu-requirements.txt; then

@@ -25,8 +25,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.cases import DISK_FULL, VOLUME_NAMES, CaseBusy, CaseError, CaseNotFound, CaseStore, is_disk_full
 from backend.compare import CompareError, compare_cases, order_pair
+from backend.effective import corrected_mask_file
 from backend.exports import export_case, timeline
+from backend.folder_lock import CASES_DIR
 from backend.model_info import describe_model
+from backend.provenance import git_commit
 from backend.report import build_report
 from backend.sample import open_sample
 from backend.scans import MAX_FILE_BYTES
@@ -57,7 +60,7 @@ class CaseMeta(BaseModel):
 
 
 def create_app(
-    cases_dir: Path = ROOT / "data" / "cases",
+    cases_dir: Path = CASES_DIR,
     models_dir: Path = ROOT / "models",
     demo_case_dir: Path = ROOT / "data" / "demo_case",
     background: bool = True,
@@ -69,6 +72,7 @@ def create_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
     store = app.state.store = CaseStore(Path(cases_dir), Path(models_dir))
     models_dir, demo_case_dir = Path(models_dir), Path(demo_case_dir)
+    git_commit()        # remembered now: an update pulled while the program runs does not change the running code
 
     # ---- errors: one place that turns them into an HTTP status and a Turkish message ------------
     def answer(status: int, message: str) -> JSONResponse:
@@ -240,7 +244,8 @@ def create_app(
     def volume(case_id: str, filename: str) -> FileResponse:
         case = require_case(case_id)
         name = filename.removesuffix(".nii.gz")
-        path = store.case_dir(case_id) / f"{name}.nii.gz"
+        # One address for the current correction; on disk every revision has its own file.
+        path = store.case_dir(case_id) / (corrected_mask_file(case) if name == "seg_corrected" else f"{name}.nii.gz")
         if name not in VOLUME_NAMES or not filename.endswith(".nii.gz") or not path.is_file():
             raise HTTPException(404, "Dosya bulunamadı.")
         if name in ("seg_corrected", "stability"):     # only together with the numbers that belong to it
