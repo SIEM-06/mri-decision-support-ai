@@ -27,8 +27,8 @@
     <section id="view-start" class="view start" hidden>
       <div class="start-inner">
         <div class="intro">
-          <h1 id="start-title" tabindex="-1">Beyin MR'ında tümör bölgelerini çizer ve ölçer.</h1>
-          <p class="lead">Dört MR sekansını yükle; model sınırları çizsin, hacim ve çapları hesaplasın. Radyolog çizimi kontrol eder, düzeltir ve PDF rapor alır.</p>
+          <h1 id="start-title" tabindex="-1">Beyin MR'ında tümörü çizer, ölçer ve değişimini gösterir.</h1>
+          <p class="lead">Hastaneden çıkan MR'ı bu bilgisayarda aç: program beyni ayırır, sekansları hizalar, tümörün sınırlarını çizer ve ölçer. Önceki çekim varsa nerede ne değiştiğini gösterir. Radyolog kontrol eder ve düzeltir.</p>
           <div class="actions">
             <button id="sample-button" class="btn btn-primary btn-large" type="button">Örnek hastayı aç</button>
             <span class="fine">Gerçek bir açık veri çekimi ve bilgisayarla üretilmiş takibi. Analizleri hazır.</span>
@@ -57,15 +57,36 @@
           </figure>
         </div>
 
-        <form id="upload-form" class="upload" novalidate aria-labelledby="upload-title">
-          <h2 id="upload-title" tabindex="-1">Kendi çekimini yükle</h2>
+        <section class="upload" aria-labelledby="upload-title">
+          <h2 id="upload-title" tabindex="-1">Çekim aç</h2>
           <p id="model-missing" class="notice notice-warn" hidden></p>
 
-          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-describedby="dropzone-help">
-            <strong>Dört dosyayı buraya bırak ya da seç</strong>
-            <span id="dropzone-help">Adında <code>flair</code>, <code>t1</code>, <code>t1ce</code>, <code>t2</code> geçen dosyalar kendiliğinden eşleşir.</span>
+          <div id="dropzone" class="dropzone" role="group" aria-labelledby="dropzone-title">
+            <svg viewBox="0 0 48 40" aria-hidden="true"><path d="M4 33V8a3 3 0 0 1 3-3h10l4 5h20a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z"/><path d="M24 17v12M19 24l5 5 5-5"/></svg>
+            <strong id="dropzone-title">MR klasörünü buraya bırak</strong>
+            <span>Hastane CD'sinin klasörü, ZIP, DICOM ya da NIfTI dosyaları</span>
+            <div class="actions">
+              <button id="pick-folder" class="btn" type="button">Klasör seç</button>
+              <button id="pick-files" class="btn" type="button">ZIP ya da dosya seç</button>
+            </div>
           </div>
-          <input id="multi-input" type="file" accept=".nii,.gz" multiple hidden>
+          <input id="folder-input" type="file" webkitdirectory multiple hidden aria-label="MR klasörü">
+          <input id="scan-input" type="file" multiple hidden aria-label="MR dosyaları">
+          <div id="sending" class="sending" hidden>
+            <strong id="sending-title" role="status"></strong>
+            <progress id="sending-bar" max="1" value="0" aria-labelledby="sending-title"></progress>
+            <span id="sending-text" class="fine num"></span>
+            <button id="sending-cancel" class="btn btn-small" type="button">Vazgeç</button>
+          </div>
+          <p id="import-error" class="error" role="alert" hidden></p>
+          <p class="fine">Serileri program tanır, hangisinin hangi sekans olduğunu sen onaylarsın. <span id="mapping-hint"></span> Dosyalar bu bilgisayardan çıkmaz; hasta adı vakaya yazılmaz.</p>
+
+        <details id="ready-form" class="ready">
+          <summary>Hazırlanmış dört dosyam var (BraTS biçimi)</summary>
+        <form id="upload-form" novalidate aria-label="Hazırlanmış dört dosyayı yükle">
+          <p class="fine">Birbirine hizalı, kafatası çıkarılmış, <code>.nii</code> ya da <code>.nii.gz</code>. Adında <code>flair</code>, <code>t1</code>, <code>t1ce</code>, <code>t2</code> geçenler kendiliğinden eşleşir.</p>
+          <button id="multi-button" class="btn" type="button">Dört dosyayı birlikte seç</button>
+          <input id="multi-input" type="file" accept=".nii,.gz" multiple hidden aria-label="Dört NIfTI dosyası">
 
           <ul class="slots" id="slots"></ul>
 
@@ -90,8 +111,9 @@
             <button id="upload-button" class="btn" type="submit">Analiz et</button>
             <button id="demo-button" class="link-button" type="button" hidden>Sahte veri vakasını aç</button>
           </div>
-          <p class="fine">Çekimler BraTS biçiminde hazırlanmış olmalı: birbirine hizalı, kafatası çıkarılmış, <code>.nii</code> ya da <code>.nii.gz</code>. DICOM desteklenmez.</p>
         </form>
+        </details>
+        </section>
 
         <section class="recent" aria-labelledby="recent-title">
           <h2 id="recent-title">Kayıtlı vakalar</h2>
@@ -100,6 +122,43 @@
           <button id="recent-all" class="link-button" type="button" hidden></button>
         </section>
       </div>
+    </section>
+
+    <!-- 1b. A scan from the hospital: which series is which sequence. Filled by import.js. -->
+    <section id="view-import" class="view import" hidden>
+      <div class="import-inner">
+        <header class="import-head">
+          <div>
+            <h1 id="import-title" tabindex="-1">Hangi seri hangi sekans?</h1>
+            <p class="lead">Program tahmin etti, son söz senin. Dört görüntüye bak, yanlışsa değiştir, sonra onayla.</p>
+          </div>
+          <div class="import-fields">
+            <label class="field"><span>Hasta etiketi <em>isteğe bağlı</em></span>
+              <input id="import-patient" type="text" maxlength="80" placeholder="Ad değil, kod yaz" autocomplete="off"></label>
+            <label class="field"><span>Çalışma tarihi</span><input id="import-date" type="date"></label>
+            <label class="field"><span>Vaka adı <em>isteğe bağlı</em></span>
+              <input id="import-name" type="text" maxlength="80" placeholder="Kontrol MR" autocomplete="off"></label>
+          </div>
+        </header>
+        <p id="mapping-model" class="notice notice-warn" hidden></p>
+        <fieldset id="study-pick" class="study-pick" hidden>
+          <legend>Klasörde birden çok çekim var. Hangisi açılsın?</legend>
+          <div id="study-list"></div>
+        </fieldset>
+        <ul id="role-cards" class="role-cards"></ul>
+        <section aria-labelledby="series-title">
+          <h2 id="series-title"></h2>
+          <ul id="series-list" class="series-list"></ul>
+        </section>
+        <p id="mapping-until" class="fine"></p>
+      </div>
+      <footer class="import-foot">
+        <p id="mapping-error" class="error" role="alert" hidden></p>
+        <p id="mapping-state" role="status"></p>
+        <button id="mapping-cancel" class="btn" type="button">Vazgeç</button>
+        <button id="mapping-confirm" class="btn btn-primary" type="button">Eşleştirmeyi onayla ve analiz et</button>
+      </footer>
+      <p id="mapping-live" class="sr-only" role="status"></p>
     </section>
 
     <!-- 2. Analysis running -->
@@ -123,10 +182,14 @@
         <p id="failed-message" class="error"></p>
         <div class="actions">
           <button id="retry-button" class="btn btn-primary" type="button">Yeniden dene</button>
-          <button class="btn" type="button" data-action="new-case">Yeni vaka yükle</button>
+          <button id="failed-new" class="btn" type="button">Yeni vaka yükle</button>
           <button class="btn btn-quiet" type="button" data-action="delete-case">Vakayı sil</button>
         </div>
         <p id="retry-error" class="error" role="alert" hidden></p>
+        <section id="failed-steps" class="failed-steps" aria-labelledby="failed-steps-title" hidden>
+          <h2 id="failed-steps-title">Hazırlık nereye kadar geldi?</h2>
+          <div id="failed-steps-body"></div>
+        </section>
         <p id="failed-hint" class="fine">Yüklenen dosyalar duruyor; yeniden denemek için tekrar yüklemen gerekmez.</p>
       </div>
     </section>
@@ -149,6 +212,7 @@
             <button type="button" data-view="sagittal">Sagital</button>
             <button type="button" data-view="3d" title="Üç boyutlu görünüm (D)">3B</button>
           </div>
+          <button id="map-button" class="btn" type="button" title="Önceki çekime göre tümör nerede büyüdü, nerede küçüldü? (H)" hidden>Değişim haritası</button>
           <button id="jump-button" class="btn" type="button" title="Tümörün en büyük olduğu kesite git (G)">En büyük kesit</button>
         </div>
 
@@ -340,9 +404,11 @@
               <tbody id="compare-rows"></tbody>
             </table>
             <ul id="compare-cautions" class="cautions" hidden></ul>
+            <p id="compare-remark" class="fine"></p>
             <p id="compare-note" class="fine"></p>
+            <div id="change" class="change"></div>
             <div class="actions">
-              <button id="side-by-side-button" class="btn" type="button" hidden>Yan yana aç</button>
+              <button id="side-by-side-button" class="btn" type="button">Hizalamadan yan yana aç</button>
               <label class="check"><input id="compare-in-report" type="checkbox" checked> Rapora ekle</label>
               <button id="compare-close" class="link-button" type="button">Kapat</button>
             </div>
@@ -372,6 +438,11 @@
             <input id="opacity" type="range" min="0" max="100" step="5" value="55">
             <span id="opacity-value" class="num">%55</span>
           </label>
+        </section>
+
+        <section class="block" id="preparation" hidden>
+          <h2>Hazırlık <span id="preparation-source" class="source"></span></h2>
+          <div id="preparation-body" class="preparation"></div>
         </section>
 
         <section class="block">
@@ -408,7 +479,7 @@
           <p id="report-status" class="notice notice-warn" role="status" hidden></p>
           <div class="actions">
             <button id="report-button" class="btn btn-primary" type="button">PDF rapor oluştur</button>
-            <a id="export-link" class="btn" download>JSON indir</a>
+            <button id="export-button" class="btn" type="button" aria-haspopup="dialog">Dışa aktar</button>
           </div>
           <div class="foot-line">
             <button id="review-link" class="link-button" type="button"></button>
@@ -445,6 +516,31 @@
     </form>
   </dialog>
 
+  <!-- Results for other programs. The DICOM ones carry the patient's identity: said here, before anything is saved. -->
+  <dialog id="export-dialog" class="dialog dialog-export" aria-labelledby="export-title">
+    <form method="dialog">
+      <h2 id="export-title">Dışa aktar</h2>
+      <div id="export-kinds" class="choices" role="radiogroup" aria-labelledby="export-title"></div>
+      <div id="export-dicom" class="export-dicom" hidden>
+        <p class="notice notice-warn"><strong>Bu dosya hastanın kimliğini taşır.</strong> Adı, numarası ve doğum tarihi özgün MR'dan aynen geçer; yoksa PACS dosyayı hastaya bağlayamaz. Paylaşmak, hastanın MR'ını paylaşmak gibidir.</p>
+        <p>Özgün DICOM dosyaları bu programda saklanmaz. Vakayı açtığın klasörü ya da ZIP'i yeniden seç:</p>
+        <div class="actions">
+          <button id="export-folder" class="btn" type="button">Klasör seç</button>
+          <button id="export-pick" class="btn" type="button">ZIP ya da dosya seç</button>
+          <span id="export-files" class="fine" role="status"></span>
+        </div>
+        <input id="export-folder-input" type="file" webkitdirectory multiple hidden aria-label="Özgün DICOM klasörü">
+        <input id="export-file-input" type="file" multiple hidden aria-label="Özgün DICOM dosyaları">
+      </div>
+      <p id="export-error" class="error" role="alert" hidden></p>
+      <p class="fine">Hiçbir hastane sisteminde denenmedi. Çizim imzasız bir program çıktısıdır.</p>
+      <div class="actions">
+        <button class="btn" value="cancel">Vazgeç</button>
+        <button id="export-save" class="btn btn-primary" type="button">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="shortcut-help" class="dialog dialog-wide" aria-labelledby="shortcut-title">
     <form method="dialog">
       <h2 id="shortcut-title">Klavye kısayolları</h2>
@@ -455,7 +551,9 @@
             <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>FLAIR, T1, T1ce, T2</td></tr>
             <tr><td><kbd>A</kbd> <kbd>C</kbd> <kbd>S</kbd></td><td>Aksiyel, koronal, sagital. Yeniden basınca üçlü</td></tr>
             <tr><td><kbd>D</kbd></td><td>3B görünüm</td></tr>
-            <tr><td><kbd>G</kbd></td><td>Tümörün en büyük kesiti</td></tr>
+            <tr><td><kbd>G</kbd></td><td>Tümörün en büyük kesiti; haritada en çok değişen</td></tr>
+            <tr><td><kbd>H</kbd></td><td>Değişim haritasını aç, kapat</td></tr>
+            <tr><td><kbd>B</kbd></td><td>Haritada önceki / sonraki geçişi</td></tr>
             <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Sonraki, önceki kesit</td></tr>
             <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>On kesit ileri, geri</td></tr>
             <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>İlk, son kesit</td></tr>
