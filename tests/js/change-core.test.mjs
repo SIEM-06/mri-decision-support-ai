@@ -79,3 +79,13 @@ test("the pictures of the map are the sequence the server aligned", () => {
   assert.equal(c.mapSequence({}, { preparation: { missing: ["t1ce"] } }, { preparation: { missing: ["t1"] } }), "flair");
   assert.equal(c.mapSequence({}, {}, {}), "t1ce");
 });
+
+test("a difference just above the uncertainty does not sound certain", () => {
+  const at = (grown, limit) => c.changeSentence({ regions: { WT: region(30, 22, 2, grown) }, boundary_uncertainty_cm3: { WT: limit } }, "WT");
+  const near = at(9.91, 9.89);                           // the bundled sample
+  assert.deepEqual([near.below, near.near], [false, true]);
+  assert.match(near.text, /biraz üstünde, kesin sayma/);
+  const clear = at(65.6, 32.6);
+  assert.equal(clear.near, false);
+  assert.doesNotMatch(clear.text, /kesin sayma/);
+});

@@ -25,6 +25,7 @@
   <main>
     <!-- 1. Start screen: what this is, the sample patient, the upload form, stored cases -->
     <section id="view-start" class="view start" hidden>
+      <p id="start-message" class="error start-message" role="alert" hidden></p>
       <div class="start-inner">
         <div class="intro">
           <h1 id="start-title" tabindex="-1">Beyin MR'ında tümörü çizer, ölçer ve değişimini gösterir.</h1>
@@ -144,6 +145,7 @@
         <fieldset id="study-pick" class="study-pick" hidden>
           <legend>Klasörde birden çok çekim var. Hangisi açılsın?</legend>
           <div id="study-list"></div>
+          <p class="fine">Bir seferde bir çekim açılır; ötekini sonra aynı klasörden aç. Karşılaştırma için ikisine de aynı hasta etiketini yaz.</p>
         </fieldset>
         <ul id="role-cards" class="role-cards"></ul>
         <section aria-labelledby="series-title">
@@ -397,6 +399,7 @@
             <button id="compare-button" class="btn" type="button">Karşılaştır</button>
           </div>
           <p id="compare-status" class="fine" role="status"></p>
+          <p id="artificial-note" class="notice" hidden><strong class="tag">YAPAY</strong> Sonraki çekim bilgisayarla üretildi. Aşağıdaki fark gerçek bir hastanın değişimi değildir; yalnızca karşılaştırmanın nasıl çalıştığını gösterir.</p>
           <div id="compare-result" hidden>
             <p id="compare-heading" class="compare-heading"></p>
             <table class="table">
@@ -503,6 +506,15 @@
     </form>
   </dialog>
 
+  <!-- The test results of the loaded model, for the button in the top bar while no case is open. -->
+  <dialog id="model-dialog" class="dialog dialog-model" aria-labelledby="model-dialog-title">
+    <form method="dialog">
+      <h2 id="model-dialog-title">Model ve test sonuçları</h2>
+      <div id="model-dialog-body" class="model-results"></div>
+      <div class="actions"><button class="btn" value="close" autofocus>Kapat</button></div>
+    </form>
+  </dialog>
+
   <!-- Delete confirmation: deleting removes the scans, the mask and the review for good. -->
   <dialog id="delete-dialog" class="dialog" aria-labelledby="delete-title">
     <form method="dialog">
@@ -566,6 +578,7 @@
             <tr><td><kbd>O</kbd></td><td>Maske biçimi: çizgi, dolgu, kapalı</td></tr>
             <tr><td><kbd>L</kbd></td><td>Cetvel</td></tr>
             <tr><td><kbd>E</kbd></td><td>Maskeyi düzelt</td></tr>
+            <tr><td><kbd>X</kbd> <kbd>+</kbd> <kbd>−</kbd></td><td>Düzeltmede silgi, kalem çapı</td></tr>
             <tr><td><kbd>Ctrl</kbd> <kbd>Z</kbd></td><td>Düzeltmede son çizgiyi geri al</td></tr>
             <tr><td><kbd>?</kbd></td><td>Bu listeyi aç, kapat</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Açık aracı ya da pencereyi kapat</td></tr>

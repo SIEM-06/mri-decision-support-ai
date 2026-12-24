@@ -15,6 +15,19 @@ export function scanFiles(files) {
   return { files: kept, skipped: files.length - kept.length };
 }
 
+// Prepared folders use the same four names for every date. Sent together they can no longer be told apart, so two
+// NIfTI files with one name are refused before anything is sent. (DICOM names repeat too, but DICOM says what it is.)
+export function repeatedNames(files) {
+  const seen = new Set(), twice = new Set();
+  for (const { name } of files) {
+    const key = name.toLowerCase();
+    if (!/\.nii(\.gz)?$/.test(key)) continue;
+    if (seen.has(key)) twice.add(name);
+    seen.add(key);
+  }
+  return [...twice];
+}
+
 export const sizeOf = (files) => files.reduce((sum, f) => sum + f.size, 0);
 export const megabytes = (bytes) => (bytes >= 1e9 ? `${number(bytes / 1e9)} GB` : `${number(bytes / 1e6, bytes < 1e7 ? 1 : 0)} MB`);
 

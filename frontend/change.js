@@ -121,13 +121,13 @@ const failed = () => [
 
 function done() {
   const { result } = change;
-  const { below, title, text } = changeSentence(result, "WT");
+  const { below, near, title, text } = changeSentence(result, "WT");
   const open = el("button", { type: "button", className: "btn btn-primary", id: "change-open" }, "Haritayı aç");
   open.addEventListener("click", () => (V.changeMapOpen() === change.key ? V.closeSideBySide() : openMap()));
   const foci = result.new_foci ?? [], warnings = otherWarnings(result);
   requestAnimationFrame(followViewer);          // the button below is not on the page yet
   return [
-    el("p", { className: `change-verdict${below ? " is-below" : ""}` }, el("strong", {}, title), " ", text),
+    el("p", { className: `change-verdict${below || near ? " is-below" : ""}` }, el("strong", {}, title), " ", text),
     bars(result),
     foci.length ? el("div", { className: "foci" }, el("h4", {}, foci.length === 1 ? "1 yeni ayrı odak" : `${foci.length} yeni ayrı odak`),
       el("ol", {}, ...foci.map((focus, i) => {

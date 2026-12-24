@@ -47,7 +47,9 @@ export function changedPoint(labels, dims, z) {
   return found.reduce((best, p) => (away(p) < away(best) ? p : best));
 }
 
-// One region in words: { below, title, text }. ``below``: the difference is within the uncertainty of the edge,
+const NEAR = 1.25;              // our choice of wording, not a measured limit
+
+// One region in words: { below, near, title, text }. ``below``: the difference is within the uncertainty of the edge,
 // and that must be the first thing people read.
 export function changeSentence(result, region) {
   const r = result?.regions?.[region], limit = result?.boundary_uncertainty_cm3?.[region];
@@ -55,14 +57,16 @@ export function changeSentence(result, region) {
   const name = REGION_NAME[region];
   if (!(r.earlier_cm3 > 0) && !(r.later_cm3 > 0))
     return { below: false, title: `${name}: iki çekimde de işaretli bölge yok.`, text: "" };
+  // Barely above the limit is not a clear difference; without this the headline would sound surer than it is.
+  const near = Math.max(r.grown_cm3, r.shrunk_cm3) < limit * NEAR;
   const total = `Önceki ${volumeText(r.earlier_cm3)} cm³, sonraki ${volumeText(r.later_cm3)} cm³.`;
   if (r.below_uncertainty) {
     return { below: true, title: `${name}: fark, ölçüm belirsizliğinin altında.`,
       text: `Büyüyen ${volumeText(r.grown_cm3)}, küçülen ${volumeText(r.shrunk_cm3)} cm³; belirsizlik ${volumeText(limit)} cm³. ` +
         "Bu kadar fark, hiç değişmemiş bir tümörde de çıkabilir. “Değişmedi” demek de değildir." };
   }
-  return { below: false, title: `${name}: ${volumeText(r.grown_cm3)} cm³ büyüyen, ${volumeText(r.shrunk_cm3)} cm³ küçülen alan.`,
-    text: `${total} Kenar belirsizliği ${volumeText(limit)} cm³.` };
+  return { below: false, near, title: `${name}: ${volumeText(r.grown_cm3)} cm³ büyüyen, ${volumeText(r.shrunk_cm3)} cm³ küçülen kısım.`,
+    text: `${total} Kenar belirsizliği ${volumeText(limit)} cm³${near ? "; fark bunun ancak biraz üstünde, kesin sayma" : ""}.` };
 }
 
 // Bars on one shared scale: [{ region, name, below, limit, parts: [{ layer, cm3, share }] }]. Read from the left,

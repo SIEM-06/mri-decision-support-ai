@@ -190,6 +190,7 @@ main { min-height: 0; }
   max-width: 1240px; margin: 0 auto; padding: 36px 32px 48px;
   display: grid; grid-template-columns: minmax(0, 1fr) 420px; grid-template-rows: auto 1fr; gap: 28px 56px; align-items: start;
 }
+.start-message { max-width: 1176px; margin: 20px auto 0; width: calc(100% - 32px); }
 .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 18px 36px; align-items: start; align-content: start; }
 .intro > * { grid-column: 1; }
 .intro h1 { font-size: 30px; line-height: 1.2; }
@@ -344,6 +345,7 @@ main { min-height: 0; }
 .table td.words { font-family: var(--sans); white-space: normal; color: var(--text-2); letter-spacing: 0; }
 .table td.is-current { font-weight: 500; color: #fff; }
 .table-scroll { overflow-x: auto; }
+.table-tight th:first-child { white-space: normal; }
 .corrected { display: grid; gap: 6px; }
 
 .note-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
@@ -369,7 +371,9 @@ main { min-height: 0; }
 .slider input { width: 100%; }
 .slider .num { text-align: right; color: var(--text); }
 
-#stability, #model-body { display: grid; gap: 10px; }
+#stability, #model-body, .model-results { display: grid; gap: 10px; }
+#model-body > *, .model-results > * { min-width: 0; }
+.model-results { max-height: calc(100vh - 190px); min-height: 120px; overflow-y: auto; padding-right: 8px; }
 .working { display: flex; align-items: center; gap: 10px; }
 .group-note { font-weight: 600; }
 .strip-row { display: grid; gap: 2px; }
@@ -483,6 +487,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .is-unusable .series-text strong { color: var(--text-2); }
 .series-problem { font-size: 12px; color: var(--warn); }
 .study-pick { border: 0; margin: 0 auto; padding: 0; }
+.study-pick .fine { padding-top: 8px; }
 .study-pick legend { padding: 0 0 8px; font-weight: 600; }
 #study-list { display: flex; flex-wrap: wrap; gap: 10px; }
 .study, .choice { display: flex; gap: 12px; padding: 9px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; }

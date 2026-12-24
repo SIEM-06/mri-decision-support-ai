@@ -238,3 +238,13 @@ test("the patient caution is said once: by the server, or here when the server d
   assert.equal(f.cautionTexts(pair).length, 1);                    // an old answer without the field
   assert.deepEqual(f.cautionTexts({ earlier: { patient: "H1" }, later: { patient: "H1" }, cautions: [] }), []);
 });
+
+test("only the made-up follow-up of the sample is artificial", async () => {
+  const { isArtificial } = await import("../../frontend/format.js");
+  const { readFile } = await import("node:fs/promises");
+  const python = await readFile(new URL("../../backend/sample.py", import.meta.url), "utf-8");
+  const names = /^NAMES = \("([^"]+)", "([^"]+)"\)$/m.exec(python).slice(1);
+  assert.deepEqual(names.map((name) => isArtificial({ sample: true, name })), [false, true]);
+  assert.equal(isArtificial({ sample: false, name: "yapay" }), false, "a name the user typed proves nothing");
+  assert.equal(isArtificial(null), false);
+});

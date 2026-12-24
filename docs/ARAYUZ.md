@@ -31,7 +31,7 @@ Tarayıcı kendiliğinden `http://127.0.0.1:8000` adresini açar. Durdurmak içi
 Açılış ekranında **Örnek hastayı aç** düğmesine bas. Analizi hazır iki çekim gelir, model dosyası gerekmez:
 
 - **Gerçek çekim (açık veri):** Medical Segmentation Decathlon, `BRATS_306`. Maske modelin kendi çizimidir.
-- **Yapay takip çekimi:** gerçek değildir. İlk çekimin tümör bölgesi bilgisayarla küçültülmüştür, çünkü bu hastanın açık veride ikinci çekimi yoktur. Tedavi yanıtını göstermez.
+- **Yapay takip çekimi:** gerçek değildir. İlk çekimin tümör bölgesi bilgisayarla küçültülmüştür, çünkü bu hastanın açık veride ikinci çekimi yoktur. Tedavi yanıtını göstermez. Takip karşılaştırmasında, haritada ve zaman çizelgesinde de "yapay" diye yazar.
 
 Bu hasta modelin eğitim verisinde de bulunmuş olabilir. Örnek, aracın nasıl çalıştığını gösterir, ne kadar doğru olduğunu değil. Çalışma tarihleri temsilîdir. Görüntüler MIT değil **CC BY-SA 4.0** lisanslıdır; ayrıntı: [`backend/assets/sample/README.md`](../backend/assets/sample/README.md).
 
@@ -64,7 +64,8 @@ CUDA destekli ekran kartı yoksa analiz işlemcide yapılır. 4 çekirdekli bir 
 
 - Seriyi üstteki listeden ya da alttaki satırın düğmelerinden değiştirirsin. Bir seri iki sekans olamaz; dolu bir seriyi seçersen ikisi yer değiştirir.
 - Kullanılamayan seri (ör. yön bulma çekimi) nedeniyle birlikte listede kalır, seçilemez.
-- Klasörde birden çok tarih varsa hangi çekimin açılacağını seçersin.
+- Klasörde birden çok tarih varsa hangi çekimin açılacağını seçersin. Bir seferde bir çekim açılır; ötekini sonra aynı klasörden aç. Karşılaştırma için ikisine de aynı hasta etiketini yaz.
+- Aynı adlı iki NIfTI dosyası (iki tarihin `t1.nii.gz` dosyaları gibi) birlikte gönderilmez; hangisinin hangi çekime ait olduğu anlaşılamaz. Her klasörü ayrı aç.
 - Yüklü model eksik sekansı desteklemiyorsa dört sekansın dördü de gerekir; ekran bunu baştan söyler. Destekliyorsa eksik sekansla analiz edilir, vakada uyarı olarak kalır.
 
 **2. Hazırlık ve analiz.** Ekran hangi adımda olduğunu yazar: kesitler okunur, beyin kafatasından ayrılır, sekanslar üst üste hizalanır, görüntüler denetlenir, tümör çizilir, ölçülür. Sayfayı kapatsan da sürer.
@@ -150,7 +151,7 @@ Metin kutusuna yazarken kısayollar çalışmaz.
 - **Hazırlık:** hastane çekiminden açılan vakada. Her sekansın kesit sayısı, en kalın kenarı ve referans sekansla uyumu; uyarılar; yapılan işlemler ve süreleri. Uyum, görüntülerin kenarlarının örtüşmesidir (1 tam örtüşme, 0,25'in altı kabul edilmez); doğruluk yüzdesi değildir.
 - **Katmanlar:** bölgeleri tek tek aç, kapat; dolgu opaklığı.
 - **Model kararsızlığı:** aşağıda.
-- **Model:** test hastalarının tek tek Dice değerleri, ortalama ve %95 güven aralığı. Bunlar grup sonucudur, bu hastanın güveni değildir.
+- **Model:** test hastalarının tek tek Dice değerleri, ortalama ve %95 güven aralığı. Bunlar grup sonucudur, tek bir hastanın güveni değildir. Vaka açık değilken üst çubuktaki **Test Dice** düğmesi aynı sonuçları pencerede gösterir.
 - **Çalışma bilgisi:** etiket, tarih, sonucun kaynağı (model özeti, sürüm) ve vakayı silme. Silme kalıcıdır; analiz sürerken yapılamaz.
 - **PDF rapor oluştur:** rapor uyarıları, ölçümleri, en büyük kesiti, varsa karşılaştırmayı, model bilgisini, değerlendirmeyi ve imza satırını içerir. Kaydedilmemiş değerlendirme önce kaydedilir.
 - **Dışa aktar:** aşağıda.
@@ -194,7 +195,7 @@ Renkler, renk körlüğü benzetimleriyle (protan, deutan, tritan) denetlendi; s
 - **3B** aynı üç sınıfı hacim olarak gösterir.
 - **Yeni odak** düğmeleri, önceki tümöre değmeyen yeni parçalara götürür.
 
-**Fark belirsizliğin altındaysa** ekran bunu en başta, sarı zeminde söyler. Belirsizlik, tümör yüzeyinde 1 mm'lik kenar payının hacmidir. Altında kalan fark hiç değişmemiş bir tümörde de çıkabilir; "değişmedi" demek de değildir. Üstündeki fark da kesin değildir: iki çizimi görüntü üzerinde kontrol et.
+**Fark belirsizliğin altındaysa** ekran bunu en başta, sarı zeminde söyler. Belirsizlik, tümör yüzeyinde 1 mm'lik kenar payının hacmidir. Altında kalan fark hiç değişmemiş bir tümörde de çıkabilir; "değişmedi" demek de değildir. Üstündeki fark da kesin değildir: iki çizimi görüntü üzerinde kontrol et. Fark sınırı dörtte birden az aşıyorsa ekran bunu da sarı zeminde yazar; bu dörtte bir payı bir gösterim tercihidir, ölçülmüş bir eşik değildir.
 
 **Harita çıkarılmayabilir.** İki çekim güvenilir biçimde üst üste gelmiyorsa (uyum 0,38'in altında) yanlış bir harita yerine neden yazılır. Bir çizim düzeltilirse eski harita geçersiz olur, yeniden istenir. Yöntem ve ölçümler: [`DEGISIM_HARITASI.md`](DEGISIM_HARITASI.md).
 
