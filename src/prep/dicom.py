@@ -441,8 +441,8 @@ def scan_folder(path: str | Path) -> list[Series]:
 
     result: list[Series] = []
     for group, images in groups.items():
-        for volume, problem, repeated in _volumes(images):
-            result.append(_series(volume, problem, duplicates[group], repeated))
+        for volume, problem, notes in _volumes(images):
+            result.append(_series(volume, problem, duplicates[group], notes))
     result.sort(key=lambda s: (s.subject, s.study_date, s.number if s.number is not None else 1 << 30, s.time))
     return [replace(s, key=f"s{index:03d}") for index, s in enumerate(result, start=1)]
 
@@ -451,15 +451,15 @@ def _same_direction(a: _Image, b: _Image) -> bool:
     return max(abs(x - y) for x, y in zip((*a.row, *a.column), (*b.row, *b.column))) < SAME_DIRECTION
 
 
-def _volumes(images: list[_Image]) -> Iterable[tuple[list[_Image], str | None, bool]]:
-    """Split the images of one series into volumes: (images, problem, did it hold several volumes?)."""
+def _volumes(images: list[_Image]) -> Iterable[tuple[list[_Image], str | None, list[dict]]]:
+    """Split the images of one series into volumes: (images, problem, warnings)."""
     bad = [i for i in images if i.problem]
     if bad:
-        yield bad, bad[0].problem, False
+        yield bad, bad[0].problem, []
     images = [i for i in images if not i.problem]
     placed = [i for i in images if _well_placed(i)]
     if len(placed) < len(images):
-        yield [i for i in images if not _well_placed(i)], "Kesitlerin hastadaki konumu dosyada yazmıyor.", False
+        yield [i for i in images if not _well_placed(i)], "Kesitlerin hastadaki konumu dosyada yazmıyor.", []
 
     # Slices of one volume are parallel and equally large. A localizer has three directions.
     stacks: list[list[_Image]] = []
@@ -473,21 +473,36 @@ def _volumes(images: list[_Image]) -> Iterable[tuple[list[_Image], str | None, b
         else:
             stacks.append([image])
             if len(stacks) > 12:
-                yield placed, "Her kesiti ayrı yönde (döndürülmüş izdüşüm görüntüsü); hacim değil.", False
+                yield placed, "Her kesiti ayrı yönde (döndürülmüş izdüşüm görüntüsü); hacim değil.", []
                 return
     for stack in stacks:
         normal = np.cross(stack[0].row, stack[0].column)
         for image in stack:
             image.along = float(np.dot(normal, image.position))
         volumes = _split_repeats(stack)
+        places = _places(stack) if _repeats(stack) > 1 else 0
         for volume in volumes:
             volume.sort(key=lambda i: i.along)
-            problem = None
+            problem, notes = None, []
+            lacking = places - len(volume)
             if len(volumes) > MAX_VOLUMES_PER_SERIES:
                 problem = "Aynı bölge art arda çok kez çekilmiş (perfüzyon, difüzyon ya da fMRI); anatomik hacim değil."
             elif _repeats(volume) > 1:
                 problem = "Aynı konumda birden çok kesit var ve hangisinin hangi hacme ait olduğu dosyada yazmıyor."
-            yield volume, problem, len(volumes) > 1
+            elif lacking > MAX_MISSING_SHARE * places:
+                # A scan that was broken off, or a volume whose halves carry different numbers.
+                problem = (f"Seride birden çok hacim var; bu parçada {places} kesit yerinden {lacking} tanesi boş. "
+                           "Yarım bir hacim ölçülmez.")
+            elif lacking > 0:
+                notes.append({"code": "partial_volume",
+                              "message": f"Aynı serideki öteki hacimde bulunan {lacking} kesit bunda yok; kapsam eksik olabilir."})
+            if len(volumes) > 1:
+                notes.append({"code": "several_volumes", "message": "Bu seride birden çok hacim var; her biri ayrı listelendi."})
+            elif len(volume) == len(images) and (jumps := _number_gaps(volume)):
+                notes.append({"code": "number_gaps",
+                              "message": f"Kesit numaralarında {jumps} boşluk var; seri eksik dışa aktarılmış olabilir. "
+                                         "Kesit aralığını kontrol et."})
+            yield volume, problem, notes
             if len(volumes) > MAX_VOLUMES_PER_SERIES:
                 break                    # one entry that explains the time series is enough
 
@@ -509,10 +524,40 @@ def _repeats(stack: list[_Image]) -> int:
     return int((ends - np.arange(len(along))).max())
 
 
+def _places(stack: list[_Image]) -> int:
+    """How many different slice positions there are."""
+    along = np.sort([i.along for i in stack])
+    return 1 + int((np.diff(along) > SAME_POSITION_MM).sum())
+
+
+def _number_gaps(volume: list[_Image]) -> int:
+    """How many numbers are skipped between the first and the last image number (0 when the numbers say nothing)."""
+    numbers = [_whole(i.fields.get("InstanceNumber")) for i in volume]
+    if None in numbers or len(set(numbers)) != len(numbers):
+        return 0
+    return max(numbers) - min(numbers) + 1 - len(numbers)
+
+
+def _split_mixed(stack: list[_Image]) -> list[list[_Image]]:
+    """Two different images whose slices lie between each other's: no place is taken twice, yet it is not one volume."""
+    for name, factor in (("b", 1.0), ("echo", 1.2)):
+        parts: dict = {}
+        for image in stack:
+            parts.setdefault(image.split[name], []).append(image)
+        if len(parts) < 2 or None in parts or min(map(len, parts.values())) < MIN_SLICES:
+            continue
+        values = sorted(parts)
+        ranges = [(min(i.along for i in parts[v]), max(i.along for i in parts[v])) for v in values]
+        overlap = min(high for _, high in ranges) - max(low for low, _ in ranges)
+        if overlap > 0 and all(b > factor * a for a, b in zip(values, values[1:])):
+            return [parts[v] for v in values]
+    return [stack]
+
+
 def _split_repeats(stack: list[_Image]) -> list[list[_Image]]:
     """Separate volumes that share one series number (dual echo, magnitude + phase, repeated runs)."""
     if _repeats(stack) == 1:
-        return [stack]
+        return _split_mixed(stack)
     for name in ("b", "echo", "type", "temporal", "acquisition"):
         parts: dict = {}
         for image in stack:
@@ -523,7 +568,7 @@ def _split_repeats(stack: list[_Image]) -> list[list[_Image]]:
     return [stack]
 
 
-def _series(images: list[_Image], problem: str | None, duplicates: int, repeated: bool) -> Series:
+def _series(images: list[_Image], problem: str | None, duplicates: int, notes: list[dict]) -> Series:
     fields = images[len(images) // 2].fields
     warnings: list[dict] = []
     slices, spacing, missing = [], 0.0, 0
@@ -534,8 +579,9 @@ def _series(images: list[_Image], problem: str | None, duplicates: int, repeated
         slices = [Slice(i.path, i.frame, i.position, i.along) for i in images]
         problem, spacing, missing, more = _check_stack(images)
         warnings += more
-    if repeated and problem is None:
-        warnings.append({"code": "several_volumes", "message": "Bu seride birden çok hacim var; her biri ayrı listelendi."})
+    if problem is None:
+        # Slices already reported as missing by their position need no second warning about their numbers.
+        warnings += [n for n in notes if not (missing and n["code"] == "number_gaps")]
     first = images[0]
     sequence_name = _text(fields.get("SequenceName")) or _text(fields.get("PulseSequenceName"))
     return Series(

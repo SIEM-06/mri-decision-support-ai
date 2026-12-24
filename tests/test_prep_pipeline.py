@@ -165,6 +165,17 @@ def test_partial_and_thick_scans_raise_warnings(raw_visit, fake_brain, tmp_path)
     assert {w["code"] for w in result.warnings} == {"thick_slices", "partial_coverage"}
 
 
+@pytest.mark.parametrize("keep, warned", [(slice(None), False), (slice(38, None), True), (slice(None, 60), True)])
+def test_a_reference_that_was_cut_off_is_reported(keep, warned, monkeypatch, tmp_path):
+    """The other scans are measured against the brain found in the reference, so only this check can notice."""
+    data, affine, inside = world(1)
+    cut = affine.copy()
+    cut[2, 3] += 2.0 * (keep.start or 0)
+    monkeypatch.setattr(P, "find_brain", lambda image: to_sitk(inside[:, :, keep].astype(np.float32), cut))
+    result = prepare({"t1ce": save(tmp_path / "cut.nii.gz", data[:, :, keep], cut)}, tmp_path / "out")
+    assert [w["code"] for w in result.warnings] == ["partial_coverage"] * warned
+
+
 def test_grid_follows_a_scan_stored_in_another_order(fake_brain, tmp_path):
     data, affine, _ = world(1)
     turned = nib.Nifti1Image(data, affine).as_reoriented(np.array([[1, 1], [2, -1], [0, 1]]))     # sagittal storage

@@ -134,6 +134,53 @@ def test_two_echoes_in_one_series_become_two_volumes(tmp_path):
     assert sorted(s.te for s in found) == [20.0, 90.0] and all(s.usable and s.num_slices == 20 for s in found)
 
 
+def test_two_images_with_slices_between_each_other_are_not_one_volume(tmp_path):
+    """Shifted by half a slice distance, a T1 and a T2 echo look like one evenly spaced volume of twice the slices."""
+    write_series(tmp_path / "a", EchoTime=20.0)
+    write_series(tmp_path / "b", EchoTime=90.0)
+    for file in (tmp_path / "b").iterdir():
+        ds = pydicom.dcmread(file)
+        ds.ImagePositionPatient = [*ds.ImagePositionPatient[:2], ds.ImagePositionPatient[2] + 2.0]
+        ds.save_as(file)
+    found = scan_folder(tmp_path)
+    assert sorted((s.te, s.num_slices, s.slice_spacing) for s in found) == [(20.0, 20, 4.0), (90.0, 20, 4.0)]
+    volume, _ = load_volume(found[0])
+    assert volume[3, 7, 5] == 3 + 700 + 50000
+
+
+@pytest.mark.parametrize("half", [lambda k: k % 2 == 0, lambda k: k < 15])
+def test_halves_of_repeated_volumes_are_never_offered_as_volumes(tmp_path, half):
+    """Two runs, each written in two parts with their own acquisition number: every part alone is half a head."""
+    for number in range(4):
+        skip = [k for k in range(30) if half(k) != (number % 2 == 0)]
+        write_series(tmp_path / str(number), count=30, skip=skip, AcquisitionNumber=number + 1)
+    found = scan_folder(tmp_path)
+    assert found and not any(s.usable for s in found) and "15 tanesi boş" in found[0].problem
+
+
+@pytest.mark.parametrize("lost, usable", [(1, True), (8, False)])
+def test_a_repeat_that_was_broken_off_is_reported(tmp_path, lost, usable):
+    write_series(tmp_path / "a", EchoTime=20.0)
+    write_series(tmp_path / "b", skip=range(20 - lost, 20), EchoTime=90.0)
+    whole, broken = sorted(scan_folder(tmp_path), key=lambda s: s.te)
+    assert whole.usable and [w["code"] for w in whole.warnings] == ["several_volumes"]
+    assert broken.usable is usable
+    if usable:
+        assert "partial_volume" in {w["code"] for w in broken.warnings}
+
+
+def test_every_other_slice_missing_shows_in_the_image_numbers(tmp_path):
+    """Positions alone look like a complete series with thicker steps."""
+    write_series(tmp_path / "a", count=40)
+    for file in (tmp_path / "a").iterdir():
+        ds = pydicom.dcmread(file)
+        k = round((ds.ImagePositionPatient[2] - 10) / 4)
+        ds.InstanceNumber = k + 1
+        file.unlink() if k % 2 else ds.save_as(file)
+    (s,) = scan_folder(tmp_path)
+    assert s.usable and s.slice_spacing == pytest.approx(8.0) and [w["code"] for w in s.warnings] == ["number_gaps"]
+
+
 def test_time_series_and_unexplained_repeats_are_refused(tmp_path):
     for t in range(8):
         write_series(tmp_path / "perf" / str(t), count=12, step=6, AcquisitionNumber=t + 1, series="1.2.4")

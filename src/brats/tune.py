@@ -90,10 +90,11 @@ def tune(data_dir: str | Path, checkpoint: str | Path, split_file: str | Path, o
         "et_candidates": {str(e): {"ET": float(d[:, 2].mean()), "patients_losing_a_real_region": int(gone[:, 2].sum())}
                           for e, (d, gone) in limits.items()},
     }
-    Path(out_file).parent.mkdir(parents=True, exist_ok=True)
-    Path(out_file).write_text(json.dumps(report, indent=2), encoding="utf-8")
     extra = {k: v for k, v in ckpt.items() if k not in ("model_state", "config")}
     save_checkpoint(checkpoint, model, {**config, "postprocess": chosen}, **extra)
+    # Last, because its presence means "done": a run killed in between is simply repeated.
+    Path(out_file).parent.mkdir(parents=True, exist_ok=True)
+    Path(out_file).write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
 

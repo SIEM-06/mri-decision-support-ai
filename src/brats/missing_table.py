@@ -21,6 +21,7 @@ from src.brats.data import MODALITIES, REGIONS
 from src.brats.metrics import dice_per_region, region_volumes_cm3
 from src.brats.orientation import lps_spacing
 from src.brats.paired import bootstrap_mean
+from src.brats.postprocess import postprocess_regions
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ def run_missing_table(cases, load, segment, out_dir: Path, subset: str, signatur
         new = []
         for name, kept in names.items():
             pred = segment(keep_modalities(image, kept))
-            volumes = region_volumes_cm3(pred, spacing)
+            volumes = region_volumes_cm3(postprocess_regions(pred), spacing)      # nested, as predict saves them
             new.append({"case_id": case["case_id"], "modalities": name,
                         **{f"dice_{r}": d for r, d in zip(REGIONS, dice_per_region(pred, truth))},
                         **{f"pred_cm3_{r}": volumes[r] for r in REGIONS},

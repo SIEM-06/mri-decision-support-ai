@@ -103,8 +103,9 @@ class Segmenter:
         self.model, self.ckpt = load_checkpoint(checkpoint, self.device)
         self.config, self.tta = self.ckpt["config"], tta
         self.limits = postprocess_limits(self.config, min_component_voxels)
-        # Without any clean-up setting the raw output is scored, as when the v2 results were published.
-        self.clean = "postprocess" in self.config or min_component_voxels > 0
+        # With all limits at 0 the raw output is scored, as when the v2 results were published. A checkpoint that
+        # stores limits of 0 is treated the same, so that a comparison of two models has one scoring rule.
+        self.clean = any(self.limits.values())
         self.signature = {"checkpoint_sha256": file_sha256(checkpoint), "tta": tta, **self.limits}
 
     def __call__(self, image) -> np.ndarray:
@@ -159,7 +160,7 @@ def evaluate(
     ``predict``; both are off by default. With ``min_component_voxels > 0``
     the masks are also nested (ET in TC in WT) before scoring, exactly as
     ``predict`` saves them. With the defaults the raw model output is scored,
-    unless the checkpoint carries its own clean-up limits (``tune.py``).
+    unless the checkpoint carries clean-up limits above 0 (``tune.py``).
 
     ``modalities``: measure with only these sequences. Needs a model that
     supports missing ones; otherwise InputError.

@@ -95,6 +95,12 @@ def find_cases(data_dir: str | Path) -> list[dict]:
         if case is not None:
             cases.append(case)
 
+    ids = [c["case_id"] for c in cases]
+    double = sorted({i for i in ids if ids.count(i) > 1})
+    if double:
+        # Two copies of the data set in one folder: every average would count these patients twice.
+        raise ValueError(f"{len(double)} patients appear more than once under {root}, e.g. {double[:3]}. Point to one copy.")
+
     if not cases:
         raise FileNotFoundError(
             f"No BraTS cases found under {root}. Expected patient folders containing "
@@ -141,12 +147,20 @@ def save_split(split: dict[str, list[str]], path: str | Path) -> None:
 
 
 def load_split(path: str | Path) -> dict[str, list[str]]:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    """Read a split; refuses one that lists a patient in two groups, because the test score would then mean nothing."""
+    split = json.loads(Path(path).read_text(encoding="utf-8"))
+    everyone = [case_id for ids in split.values() for case_id in ids]
+    if len(set(everyone)) != len(everyone):
+        raise ValueError(f"{path} lists a patient more than once; train, val and test must not overlap.")
+    return split
 
 
 def select_cases(cases: list[dict], case_ids: list[str]) -> list[dict]:
     """Keep only the cases whose id is in ``case_ids``."""
     wanted = set(case_ids)
+    absent = wanted - {c["case_id"] for c in cases}
+    if absent:
+        logger.warning("%d of %d patients are not in the data folder, e.g. %s", len(absent), len(wanted), sorted(absent)[:3])
     return [c for c in cases if c["case_id"] in wanted]
 
 

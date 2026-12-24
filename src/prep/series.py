@@ -34,7 +34,8 @@ _NOT_ANATOMY_TYPES = {
 _OTHER_BODY = re.compile(r"SPINE|KNEE|SHOULDER|ABDOMEN|PELVIS|BREAST|HIP|ANKLE|FOOT|HAND|WRIST|HEART|LIVER|PROSTATE|CHEST")
 _BEFORE = re.compile(
     r"\b((pre|non|without|w ?o|no|un)[ -]?(iv )?(contrast\w*|gd|gad\w*|enhanced|kontrast)|pre|without|w ?o|"
-    r"kontrastsiz|kontrast oncesi|oncesi|nativ|native)\b|\bc ?-(?!\w)")
+    r"kontrastsiz|kontrast oncesi|oncesi|nativ|native|kontrast\w* (yok\w*|degil|verilme\w*|almadan))\b|"
+    r"\b(c|ce|gd|k|km)(-(?!\w)| -$)")         # "GD-" is without, "GD - SAG" is only a dash
 _BOTH = re.compile(r"\bw(ith)?\b ?(&|\+|and|ve)? ?\bw ?(o|ithout)\b|w&w ?o")
 _AFTER = re.compile(
     r"\b(post\w*|gd|gad\w*|ce|t1ce|t1c|t1gd|km|ikm|ivkm|kontrastli|kontrast sonrasi|sonrasi|sonra|contrast|enhanced|"
@@ -57,7 +58,8 @@ def _by_timing(s: Series) -> str | None:
         return None                                     # STIR: fat is nulled, none of the four
     if s.te <= 35 and (s.tr <= 1000 or (s.ti is not None and 300 < s.ti < 1400 and s.tr <= 3500)):
         return "t1"                                     # spin echo, gradient echo or MPRAGE
-    if s.te >= 65 and s.tr >= 1800 and s.ti is None:
+    # A FLAIR whose inversion time was lost in export has the times of a T2; a very long TR or an inversion pulse gives it away.
+    if s.te >= 65 and 1800 <= s.tr < 7000 and s.ti is None and "IR" not in s.scanning_sequence:
         return "t2"
     return None
 
@@ -87,6 +89,8 @@ def _weighting(s: Series) -> tuple[str | None, str]:
     if _OTHER_BODY.search(s.body_part):
         return None, "Başka bir vücut bölgesi olarak kaydedilmiş."
     timing, name = _by_timing(s), _by_name(words)
+    if name == "t2" and timing is None and "IR" in s.scanning_sequence:
+        return None, "Adı T2 diyor ama ters çevirme darbesi (IR) kullanılmış; FLAIR ya da STIR olabilir."
     if timing and name and timing != name:
         return None, "Çekim süreleri ile seri adı birbirini tutmuyor."
     if timing:
