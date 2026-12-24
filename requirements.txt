@@ -12,6 +12,11 @@ scipy>=1.13,<2          # connected components, HD95, the sample patient's follo
 nibabel>=5.3,<6
 Pillow>=11,<14
 
+# Hospital files: reading and writing DICOM, aligning scans
+SimpleITK>=2.4,<3
+pydicom>=3.0.1,<4
+highdicom>=0.28,<0.30   # 0.27 and older fail our DICOM SEG tests
+
 # Local web server
 fastapi>=0.160,<0.200
 starlette>=1.0,<2

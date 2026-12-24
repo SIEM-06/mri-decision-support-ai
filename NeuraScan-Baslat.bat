@@ -32,7 +32,7 @@ if not "%errorlevel%"=="0" goto failed
 :packages
 fc /b requirements.txt .venv\kurulu-requirements.txt >nul 2>nul
 if "%errorlevel%"=="0" goto run
-echo Paketler yukleniyor. Ilk seferde birkac dakika surer ve internet gerekir...
+echo Paketler yukleniyor. Ilk kurulumda ve guncellemeden sonra bir kez yapilir; birkac dakika surer, internet gerekir...
 "%PY%" -m pip install --disable-pip-version-check -r requirements.txt
 if not "%errorlevel%"=="0" goto failed
 copy /y requirements.txt .venv\kurulu-requirements.txt >nul
