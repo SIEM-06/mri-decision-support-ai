@@ -1,12 +1,13 @@
 // Follow-up: comparing two studies, opening them side by side, and all studies of a patient over time.
-// Only measurements are compared. The scans are not aligned to each other, and nothing here
-// names a response category or predicts anything.
+// The comparison is about measurements; where something changed is shown by the change map (change.js).
+// Nothing here names a response category or predicts anything.
 
-import { $, api, el, say, state } from "./common.js";
+import { $, api, el, state } from "./common.js";
 import {
-  REGIONS, REGION_NAME, caseLabel, cautionTexts, compareCandidates, dateTr, orderPair, percentText, sameModel, signed, sizeText, volumeText,
+  REGIONS, REGION_NAME, caseLabel, cautionTexts, compareCandidates, dateTr, isArtificial, orderPair, percentText, sameModel, signed, sizeText, volumeText,
 } from "./format.js";
 import { hideTooltip, timelineChart } from "./charts.js";
+import { hideChange, showChange } from "./change.js";
 import * as V from "./viewer.js";
 
 let timeline = null;                // the last /api/timeline answer, kept to redraw on resize
@@ -78,6 +79,7 @@ async function runCompare(otherId = $("compare-select").value) {
 function renderCompare(result) {
   const { earlier, later, days } = result;
   const when = (c) => (c.study_date ? dateTr(c.study_date) : `${c.name} (tarih yok)`);
+  $("artificial-note").hidden = !state.cases.some((c) => [earlier.id, later.id].includes(c.id) && isArtificial(c));
   $("compare-heading").textContent = `${when(earlier)} → ${when(later)}${days !== null ? ` · ${days} gün` : ""}`;
 
   const row = (name, ...cells) => el("tr", {}, el("th", { scope: "row" }, name), ...cells.map((c) => el("td", {}, c)));
@@ -97,21 +99,23 @@ function renderCompare(result) {
   $("compare-cautions").hidden = !cautions.length;
   $("compare-cautions").replaceChildren(...cautions.map((text) => el("li", {}, text)));
 
-  const notes = [result.note];
+  $("compare-note").textContent = result.note ?? "";
+  const notes = [];
   if (d.before && d.after && !d.change) notes.push("Çaplar farklı kurallarla ölçüldüğü için farkı verilmedi.");
   // null = unknown, which is not the same as different (that one arrives as a caution).
   if (result.same_model === null && [earlier, later].some((c) => c.source !== "corrected"))
     notes.push("Eski vakada model kaydı yok; iki çalışmanın aynı modelle analiz edilip edilmediği bilinmiyor.");
-  $("compare-note").textContent = notes.join(" ");
-  $("side-by-side-button").hidden = !V.openSideBySide;
+  $("compare-remark").textContent = notes.join(" ");
   $("compare-result").hidden = false;
+  showChange(earlier.id, later.id);
   showReportPlan();
 }
 
 function closeCompare() {
   request += 1;                    // an answer still on its way must not open it again
   state.compare = null;
-  $("compare-result").hidden = true;
+  $("compare-result").hidden = $("artificial-note").hidden = true;
+  hideChange();
   $("compare-status").textContent = "";
   V.closeSideBySide?.();
   showReportPlan();
@@ -166,7 +170,7 @@ export function drawTimeline() {
   const key = (sign, text) => el("li", {}, el("span", { className: "sign", "aria-hidden": "true" }, sign), text);
   $("timeline-legend").replaceChildren(...[
     key("●", "Model çizimi"),
-    studies.some((s) => s.source === "corrected") && key("◆", "Radyolog düzeltmesi"),
+    studies.some((s) => s.source === "corrected") && key("◆", "Elle düzeltme"),
     studies.some((s) => s.warnings?.length) && key("△", "Girdi uyarısı var"),
     pairs.includes(false) && key("┊", "Model değişti"),
   ].filter(Boolean));
@@ -174,6 +178,8 @@ export function drawTimeline() {
   const undated = timeline.undated ?? [];
   $("timeline-note").textContent = [
     "Birim cm³. Her bölgenin ölçeği ayrıdır ve sıfırdan başlar. Çizgi yalnızca ölçümleri bağlar; tahmin değildir.",
+    ...studies.filter((s) => state.cases.some((c) => c.id === s.id && isArtificial(c)))
+      .map((s) => `${dateTr(s.study_date)} noktası gerçek değildir: bilgisayarla üretilmiş yapay çekim.`),
     pairs.includes(null) && "Eski vakalarda model kaydı yok; model değişmiş olabilir.",
     undated.length && `Tarihi girilmediği için grafikte yok: ${undated.map((u) => u.name).join(", ")}.`,
   ].filter(Boolean).join(" ");

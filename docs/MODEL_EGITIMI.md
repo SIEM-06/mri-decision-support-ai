@@ -234,7 +234,7 @@ ET'de ortalama ile medyan arasındaki fark büyüktür: çoğu hastada sonuç iy
 Bunları bilmeden kimseye gösterme:
 
 1. **Yalnızca BraTS gibi hazırlanmış veride çalışır.** Hastaneden gelen ham DICOM serileri hizalanmamış, kafatası çıkarılmamış ve farklı çözünürlüktedir. Model onlarda güvenilir değildir. Gerçek kullanım için DICOM → NIfTI dönüşümü, hizalama ve kafatası çıkarma adımları gerekir; bu ayrı bir iştir.
-2. **Dört sekansın dördü de gerekir.** Biri eksikse model çalışmaz.
+2. **Dört sekansın dördü de gerekir.** Yayımlanan (v2) model eksik sekansı reddeder. v3 tarifi eksik sekansla da eğitir (11. bölüm); o model henüz eğitilmedi.
 3. **Yalnızca glioma görmüştür.** Menenjiyom, metastaz, inme, MS plağı gibi başka durumları tanımaz; onlara da "tümör" diyebilir ya da hiçbir şey demeyebilir.
 4. **Sağlıklı beyin görmemiştir.** Eğitim verisindeki her hastada tümör vardır. Model "tümör var mı yok mu" sorusuna cevap vermek için eğitilmedi; "tümör nerede" sorusuna cevap veriyor.
 5. **Tek bir veri setinde ölçülmüş başarı, başka hastanelerin verisine genellenmeyebilir.** Doktor kullanımından önce dış veriyle doğrulama ve etik kurul/regülasyon süreci gerekir.
@@ -247,7 +247,13 @@ Bunları bilmeden kimseye gösterme:
 | `src/brats/orientation.py` | Eksen sırasını LPS'ye çevirme ve geri alma |
 | `src/brats/transforms.py` | Yükleme, normalizasyon, parça kesme, veri çoğaltma |
 | `src/brats/model.py` | SegResNet, checkpoint kaydetme/yükleme, kayan pencereli tahmin, TTA |
-| `src/brats/train.py` | Eğitim döngüsü |
+| `src/brats/train.py` | Eğitim döngüsü, v2 ve v3 tarifleri |
+| `src/brats/cache.py` | Hazırlanmış hastalar (hızlı eğitim) ve tümöre nişanlı parçalar |
+| `src/brats/augment.py` | Kartta yapılan artırma, sekans düşürme |
+| `src/brats/tune.py` | Temizlik sınırlarını doğrulama hastalarında seçme |
+| `src/brats/paired.py` | Eski-yeni farkı, hasta hasta, %95 aralıkla |
+| `src/brats/missing_table.py` | 15 sekans kombinasyonunun tablosu |
+| `src/brats/external.py` | UCSF-PDGM hastalarında dış doğrulama |
 | `src/brats/evaluate.py` | Ayrılmış hastalarda Dice, HD95 ve hacim hatası raporu |
 | `src/brats/test_stats.py` | Test sonuçlarının güven aralığı ve kötü sonuç sayıları |
 | `src/brats/stability.py` | Aynalanmış görünümlerde çizimin değiştiği yerler |
@@ -258,3 +264,161 @@ Bunları bilmeden kimseye gösterme:
 | `src/brats/model_card.py` | Gerçek sonuç dosyalarından Türkçe model kartı (`MODEL_KARTI.md`) |
 | `src/brats/synthetic.py` | Hattı denemek için sahte veri üretici |
 | `tests/test_brats_*.py`, `tests/test_test_stats.py` | Yukarıdakilerin testleri |
+
+## 11. v3 tarifi: neyi, neden değiştirdik
+
+> **Durum:** Kod hazır ve sahte veride uçtan uca denendi. Model **henüz eğitilmedi**; daha iyi olup olmadığını bilmiyoruz. Buradaki gerekçeler tahmindir, sonuç değildir.
+
+### Eski model nerede yanılıyor?
+
+Kaynak: `results/segresnet_brats2020/test_per_case.csv` (55 hasta).
+
+| Gözlem | Sayı |
+|---|---|
+| ET Dice 0,5'in altında | 9 hasta; kaybedilen toplam ET Dice'ının yarısı bu 9 hastadan |
+| ET Dice tam 0 | 5 hasta: 3'ünde bölge yalnızca tahminde ya da yalnızca uzman maskesinde var, 2'sinde ikisinde de var ama hiç örtüşmüyor |
+| ET doğru şekilde boş | 2 hasta (Dice 1) |
+| TC Dice 0,5'in altında | 6 hasta; aynı hastalarda WT 0,74-0,94 |
+| Kaybedilen toplam TC Dice'ı | en kötü 9 hasta, kaybın %56'sı |
+| TC ve ET birlikte kötü (ikisi de < 0,5) | 5 hasta (086, 148, 232, 281, 361) |
+| Uzakta uydurma parça | 1 hastada (086) üç bölgenin de HD95'i 70 mm'nin üstünde; 218'de WT 48 mm |
+| 260-335 numaralı 10 hasta | ET ortalaması 0,45; kalan 45 hastada 0,78 |
+
+Okuması: model tümörü buluyor (WT iyi), **içini** karıştırıyor. Hatalar her hastaya yayılmış küçük sınır hataları değil, az sayıda hastada büyük hatalar: çekirdeği ödemden ayıramama ve kontrast tutmayan ya da çok az tutan tümörlerde ET'yi uydurma veya kaçırma.
+
+Bilmediklerimiz: Bu CSV'de hacim yok, bu yüzden "küçük ET" ile "hiç ET yok" kesin ayrılamıyor. 260-335 aralığının düşük dereceli (LGG) hastalar olduğunu hatırlıyoruz ama veri dosyasından doğrulamadık. Yeni `evaluate` ikisini de ölçer: `test_summary.json` içindeki `groups` ET'si olmayan, 1 cm³'ten küçük olan ve büyük olan hastaları, `name_mapping.csv` varsa dereceyi de ayrı verir.
+
+### Bulduğumuz somut bir eğitim kusuru
+
+Eski kayıp, parçada ET **yoksa** ET çıktısına hiç eğim vermiyordu: örtüşme 0 olduğu için kayıp ne çizilirse çizilsin 1'dir ve türevi 0'dır. Yani model, ET'si olmayan bir hastada uydurduğu ET için hiç uyarılmadı. `tests/test_brats_training_v3.py` bunu gösterir (`test_only_the_new_loss_punishes_an_invented_region`). Bu, yukarıdaki hataların bir bölümünü açıklayabilir; ne kadarını, eğitim gösterecek.
+
+### Değişiklikler
+
+| Değişiklik | Hangi soruna karşı | Ayar |
+|---|---|---|
+| Dice + çapraz entropi, Dice grup (batch) üzerinden | ET'siz parçada uydurmanın bedeli olsun | `--loss dice_ce` |
+| Tümöre nişanlı parça: nekroz, ödem ve ET eşit olasılıkla | küçük ET'nin sık görülmesi | `--tumour-crop 0.67` |
+| Güçlü artırma: dönme, ölçek; her sekansa ayrı kontrast, gama, bulanıklık, kalın kesit, gürültü | az hasta, tek veri seti; başka cihazlar | `--strong-augment` |
+| Sekans düşürme: hastaların yarısından 14 eksik kombinasyondan biri; en az bir sekans hep kalır | eksik sekansla çalışabilme | `--modality-dropout 0.5` |
+| 16 yerine 32 filtre (4,7 M yerine 18,8 M ağırlık) | iç bölgeleri ayırma gücü | `--init-filters 32` |
+| Ağırlık ortalaması (EMA) | adımlar arası oynaklık | `--ema-decay 0.999` |
+| Beyne kırpma, pencere ortasına ağırlık (Gauss) | boş havada zaman kaybı; pencere kenarı hataları | checkpoint'e yazılır |
+| Isınma + kosinüs, AdamW, gradyan sınırı | büyük ağda güvenli başlangıç | `--warmup-epochs 5` |
+| Hazır önbellek (float16), iki kart, karışık hassasiyet | aynı sürede daha çok adım | `--cache-dir`, `torchrun` |
+
+Hepsi bir arada `--recipe v3`. Seçeneksiz komut eski (v2) tarifidir. Beyin kırpıldıktan sonra 128'lik parça beynin çoğunu zaten kapladığı için nişanlı kırpmanın etkisi sınırlı olabilir.
+
+**Bedeli olabilecek seçim:** Sekans düşürme modelin gücünün bir bölümünü eksik kombinasyonlara harcatır; dört sekanslı sonuç bu yüzden bir miktar düşebilir. Değiş tokuşu 15 satırlık tablo ve eski-yeni karşılaştırması birlikte gösterecek.
+
+### Dürüstlük notu
+
+`split.json` aynıdır; 55 test hastası eğitimde, epoch seçiminde ve temizlik sınırlarının seçiminde kullanılmaz. Ama tarifi, eski modelin **bu 55 hastadaki** hatalarına bakarak tasarladık. Bu, aynı 55 hastadaki farkı yeni modelin lehine hafifçe iyimser yapabilir. Bundan etkilenmeyen ölçüm 12. bölümdeki dış doğrulamadır.
+
+### Komutlar
+
+```bash
+python -m src.brats.cache --data-dir <BraTS> --cache-dir /tmp/brats_cache --split runs/v3/split.json
+torchrun --standalone --nproc-per-node 2 -m src.brats.train --recipe v3 --resume \
+    --data-dir <BraTS> --out-dir runs/v3 --cache-dir /tmp/brats_cache --fit-hours 14 --max-hours 8
+python -m src.brats.tune --data-dir <BraTS> --checkpoint runs/v3/best_model.pt --split runs/v3/split.json --out runs/v3/postprocess_val.json
+python -m src.brats.evaluate --data-dir <BraTS> --checkpoint runs/v3/best_model.pt --split runs/v3/split.json \
+    --out-dir runs/v3/eval --compare-to results/segresnet_brats2020/test_per_case.csv
+python -m src.brats.evaluate --data-dir <BraTS> --checkpoint runs/v3/best_model.pt --split runs/v3/split.json \
+    --out-dir runs/v3/eval --missing-table
+```
+
+Eğitimden önce `results/segresnet_brats2020/split.json` dosyasını `runs/v3/split.json` olarak kopyala. `notebooks/kaggle_egitim_v3.ipynb` bunların hepsini kendisi yapar.
+
+**Kaldığı yerden sürme.** Her epoch'un rastgeleliği yalnızca (tohum, epoch, adım) üçlüsünden türer. İşlemcide, her epoch'ta kesilip sürdürülen bir eğitim kesintisiz olanla bit bit aynı ağırlıkları verdi (test edilir). Ekran kartında son basamaklar her koşuda biraz oynar.
+
+**Epoch sayısı.** `--fit-hours` verilince ilk 3 epoch'ta hız ölçülür, epoch sayısı bir kez hesaplanır ve `last_model.pt` içinde saklanır.
+
+**Temizlik sınırları** (`tune.py`). Çok küçük ET'yi silme ve küçük parça temizleme eşikleri yalnızca doğrulama hastalarında seçilir. Bir eşik, doğrulama Dice'ını en az 0,005 artırmıyorsa ya da tek bir hastada gerçekten var olan ve bulunan bir bölgeyi yok ediyorsa kabul edilmez. Seçilen değer modele yazılır; `predict`, `evaluate` ve arayüz aynısını kullanır.
+
+### Eksik sekansla tahmin
+
+`predict_case` dört yolu eskisi gibi alır; eksik olanın yerine `None` yazılabilir ya da `{"flair": yol, "t1ce": yol}` gibi bir sözlük verilebilir. Checkpoint'te `config.supports_missing` yoksa (yayımlanan v2 modeli) Türkçe bir hata verilir ve hiçbir maske yazılmaz. T1ce olmadan ET'nin görüntüde doğrudan karşılığı yoktur; o durumda çizilen ET'ye tabloya bakmadan güvenme.
+
+### Eski-yeni farkı nasıl okunur?
+
+`paired.py` her hastada yeni eksi eski farkını alır ve ortalama farkın %95 aralığını bootstrap ile hesaplar. **Aralık 0'ı içeriyorsa "bu testte fark gösterilemedi" denir; "daha iyi" denmez.** 55 hastada küçük farklar görünmeyebilir.
+
+İki model aynı kuralla puanlanır: temizlik sınırları 0 ise ham çıktı. Yeni modelin sınırı 0'dan büyük seçilirse onun bölgeleri ayrıca iç içe
+yerleştirilir, eskisininki yerleştirilmez. Yerleştirmenin tek başına etkisi v2 modeliyle 8 MSD hastasında ölçüldü: ortalama Dice'ta en çok 0,0003.
+
+### Süre
+
+Aşağıdakilerin hiçbiri v3 için ekran kartında ölçülmedi.
+
+- Eski eğitim: epoch başına ortalama 349 s (`history.json`; tek T4, 16 filtre, her epoch'ta 55 tam doğrulama).
+- **Tahmin:** v3'te bir epoch kabaca **2-6 dakika**. Üst uç hesabı: işlem sayısı ağdan sayıldı (128³ parça başına ileri geçiş 16 filtrede 296, 32 filtrede 1169 GFLOP; eğitim adımı 3 katı sayıldı). Eski epoch 523 TFLOP'u 349 saniyede bitirdi. Aynı hızla ve iki kartla v3 epoch'u yaklaşık 300 s eğitim, 5 epoch'ta bir yaklaşık 170 s doğrulama eder. Eski koşu dosya okumayı da beklediği için gerçek hız daha yüksek olabilir.
+- Üst uçta 14 saate yaklaşık 140 epoch sığar. Gerçek sayıyı defter ilk 3 epoch'tan sonra yazar.
+- Bellek tahmini: 32 filtrede parça başına saklanan ara değerler 32 bitte 4,8 GB (işlemcide sayıldı); karışık hassasiyetle kart başına 2 parçanın 16 GB'a sığması beklenir. Sığmazsa defter 1 parçayla sürdürür.
+
+**İşlemcide tahmin süresi.** Bir örnek hastada, 4 çekirdekli sunucuda (Xeon 2,1 GHz) ölçüldü. Makine o sırada başka işlerle paylaşılıyordu; bu yüzden duvar saati değil işlemci süresi daha güvenilirdir:
+
+| Model | Pencere | Tek iş parçacığında işlemci süresi (hasta başına, ölçüm dahil) |
+|---|---|---|
+| v2 (16 filtre, kırpmasız) | 18 | 94 s |
+| v3 boyutu (32 filtre, beyne kırpılmış; eğitilmemiş ağırlık) | 8 | 125 s |
+
+Dört iş parçacığıyla v2'nin bir penceresi makine sakinken 1,8-2,4 s sürdü; 18 pencereden hesapla hasta başına yaklaşık 32-44 s eder. Meşgul makinede (yük 11-16) aynı iş 141-187 s sürdü.
+
+Dört çekirdekte ~200 hasta için en verimlisi, her biri tek iş parçacıklı **4 ayrı süreçtir**; tek sürecin 4 iş parçacığı çekirdekleri tam kullanamaz. Boş makinede hesapla v3 için yaklaşık 1,7 saat, v2 için 1,3 saat; süreç başına en çok 2,2 GB bellek.
+
+```bash
+for i in 0 1 2 3; do python -m src.brats.external ... --threads 1 --shard $i/4 & done; wait
+python -m src.brats.external ... --max-hours 0      # bütün hastaların tablosunu yazar
+```
+
+## 12. Dış doğrulama: UCSF-PDGM
+
+> **Durum:** v2 modeli 24 Aralık 2026'da ana gruptaki 202 hastanın hepsinde ölçüldü (sonuçlar bölümün sonunda). BraTS 2021'de de bulunan 293 hasta ölçülmedi. Veri: Hugging Face `MedOtter/UCSF-PDGM`, sürüm `e937221`.
+
+Aynı veri setindeki başarı başka hastaneye geçmeyebilir. `external.py` modeli UCSF hastalarında ölçer. Kurallar **ilk ölçümden önce** sabitlendi:
+
+| | Karar |
+|---|---|
+| Ana grup | Metadata'da `BraTS21 ID` **olmayan** hastalar |
+| Ayrı grup | Kimliği olanlar; ana sonuca karıştırılmaz |
+| Ana ölçüt | Hasta başına TC, WT, ET Dice ortalaması; bunun hastalar üzerinden ortalaması ve bootstrap %95 aralığı |
+| Ayar | Dört sekans, TTA kapalı, temizlik sınırları modelin içindekiler; UCSF'ye bakıp hiçbir şey değiştirilmez |
+| İkincil | Bölge bölge Dice, HD95, hacim hatası; aynı hastalarda eski-yeni farkı |
+| Hasta | Hasta başına bir satır; takip çekimleri (`_FU`) dışarıda ve listede |
+
+Neden bu ana grup? BraTS 2021 koleksiyonunda UCSF hastaları da vardır; bizim eğitim verimiz BraTS 2020'dir. Örtüşme beklemiyoruz ama kanıtlayamadığımız için en temiz grubu ana grup yaptık.
+
+**Etiket denetimi.** Beklenen değerler 1 (nekrotik çekirdek), 2 (ödem), 4 (kontrast tutan). Başka bir değer (örneğin 3) çıkarsa hasta ölçülmez ve sebebi yazılır; ilk 5 hastanın hepsi böyleyse koşu durur. Ayrıca etiket 4'ün T1c'de 1 ve 2'den parlak olup olmadığına bakılır: hastaların %70'inden azında böyleyse özet `suspicious` der ve sonuç kullanılmaz.
+
+**Belirsizlikte durur.** Aynı hastanın iki klasörü, aynı türden iki dosya, herkeste tam olmayan dosya türü (`T1` / `T1_bias`), metadata'da bulunmayan hasta birer hatadır. Farklı ızgara, 1 mm olmayan voksel ya da kafatası duran görüntü (sıfır voksel oranı %40'ın altında) olan hasta ölçülmez, listelenir.
+
+```bash
+python -m src.brats.external --data-dir <UCSF-PDGM> --metadata UCSF-PDGM-metadata.csv \
+    --checkpoint runs/v3/best_model.pt --out-dir runs/v3/external
+```
+
+Çıktılar: `external_summary.json` (iki grup, hasta listeleri, denetimler), `external_per_case.csv`, `patients/` (hasta başına bir dosya; kesilen koşu buradan sürer). Kaggle için: `notebooks/kaggle_dis_dogrulama.ipynb`.
+
+### v2 modelinin sonucu (202 hasta, ana grup)
+
+**Önceden sabitlenen ana ölçüt: ortalama Dice 0,639 (%95 aralık 0,602-0,677).** Kendi testimizde (55 BraTS2020 hastası) bu değer 0,818'di. Yani başarı başka hastaneye olduğu gibi geçmedi.
+
+| Bölge | Ortalama Dice (%95 aralık) | Medyan | 0,5 altı |
+|---|---|---|---|
+| WT | 0,880 (0,856-0,902) | 0,932 | 8 |
+| TC | 0,489 (0,426-0,551) | 0,633 | 98 |
+| ET | 0,549 (0,493-0,606) | 0,797 | 77 |
+
+**Neden? (Sonuç görüldükten sonra yapılan inceleme; ana sonucun yerine geçmez.)**
+
+| Derece (WHO) | Hasta | WT | TC | ET |
+|---|---|---|---|---|
+| 4 | 103 | 0,902 | 0,866 | 0,817 |
+| 3 | 43 | 0,865 | 0,145 | 0,275 |
+| 2 | 56 | 0,849 | 0,061 | 0,268 |
+
+- Bu grup dereceye göre dengeli değildir: BraTS 2021'e alınan 293 UCSF hastasının hepsi derece 4 olduğu için derece 2 ve 3'ün tamamı ana gruptadır.
+- **Çekirdek (TC):** Uzman, kontrast tutan bölge çizmediği 75 hastanın çoğunda çekirdek de çizmemiş (medyan 0 cm³); model medyan 20 cm³ çizmiş. Etiket tanımı farklıdır: [BraTS 2020](https://www.med.upenn.edu/cbica/brats2020/data.html)'de kontrast tutmayan tümör etiket 1'e (çekirdek), BraTS 2021 tanımında ([makale](https://arxiv.org/pdf/2107.02314)) etiket 2'ye girer. Farkın büyük bölümünün buradan geldiğini düşünüyoruz; hasta hasta doğrulanmadı.
+- **Kontrast tutan (ET):** Bu 75 hastanın 59'unda model yine de kontrast tutan yer işaretledi (medyan 0,15 cm³, 11 hastada en az 0,5 cm³). Bu gerçek bir model hatasıdır. Hiç yokken tek voksel bile Dice'ı 0 yapar.
+
+Hasta başına değerler: `results/segresnet_brats2020/external_ucsf_pdgm/`. Bu 202 hasta hiçbir eğitimde ya da ayar seçiminde kullanılmamalıdır; yoksa v3 için temiz bir dış test kalmaz.

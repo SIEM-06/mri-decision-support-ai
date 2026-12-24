@@ -11,7 +11,9 @@
 
 /* ---- top row: what am I looking at ------------------------------------- */
 .viewer .viewer-bar { flex: none; flex-wrap: nowrap; gap: 10px; padding: 9px 12px; }
-.viewer .viewer-bar .btn { height: 32px; margin-left: auto; padding: 0 12px; font-size: 13px; }
+.viewer .viewer-bar .btn { height: 32px; padding: 0 12px; font-size: 13px; }
+
+.viewer .viewer-bar .segmented + .btn, .viewer .viewer-bar .btn[hidden] + .btn { margin-left: auto; }
 
 /* ---- the row of the tool in use --------------------------------------------- */
 .context-bar {
@@ -120,6 +122,34 @@
 .compare-side header .slice { margin-left: auto; font-size: 12px; }
 .compare-side .pane { position: relative; inset: auto; flex: 1; min-height: 0; }
 
+/* ---- change map: the same two pictures, laid over each other ------------------------ */
+.change-head { flex: none; background: var(--surface); border-bottom: 1px solid var(--line-strong); font-size: 13px; }
+.change-row { display: flex; align-items: center; gap: 8px 14px; padding: 7px 12px; }
+.change-row > .btn { margin-left: auto; flex: none; }
+.change-row .segmented button { padding: 4px 10px; font-size: 12.5px; }
+.class-toggles { display: flex; gap: 4px; }
+.class-toggles button {
+  font: inherit; font-size: 12.5px; color: var(--text); display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px;
+  background: none; border: 1px solid transparent; border-radius: 5px; cursor: pointer; white-space: nowrap;
+}
+.class-toggles button:hover { border-color: var(--line-strong); }
+.class-toggles .num { color: var(--text-2); }
+.class-toggles button[aria-pressed="false"] { color: var(--text-3); text-decoration: line-through; }
+.class-toggles button[aria-pressed="false"] .class-sample { opacity: 0.25; }
+.change-finding { border-top: 1px solid var(--line); }
+.change-sentence { min-width: 0; color: var(--text-2); line-height: 1.45; }
+.change-sentence strong { color: var(--text); font-weight: 600; }
+.change-sentence.is-below strong { color: var(--warn); }
+.change-finding:has(.is-below) { background: var(--warn-bg); border-top-color: var(--warn-line); }
+.change-finding:has(.is-below) .change-sentence { color: var(--text); }
+.change-finding .chips { flex: 0 0 auto; max-width: 45%; margin-left: auto; }
+.compare-side.is-blinking header { background: var(--paper); color: var(--ink); }
+.compare-side.is-blinking header strong { color: var(--ink); }
+/* 3D: only the strip stays; the picture starts below it. */
+.side-by-side.is-map.is-3d { inset: 0 0 auto 0; z-index: 2; }
+.side-by-side.is-map.is-3d .compare-row { display: none; }
+.canvas-wrap:has(.side-by-side.is-map.is-3d) .view-3d { top: var(--change-head, 0); }
+
 /* ---- bottom row -------------------------------------------------------------------- */
 .viewer .viewer-foot { flex: none; gap: 16px; padding: 6px 12px; white-space: nowrap; }
 .viewer-foot .link-button { flex: none; }
@@ -138,8 +168,8 @@
   .tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tool svg { width: 18px; height: 18px; }
 }
-@container viewer (max-width: 700px) {
-  .viewer .viewer-bar { gap: 8px; padding: 9px 10px; }
+@container viewer (max-width: 780px) {
+  .viewer .viewer-bar { gap: 8px; padding: 9px 10px; flex-wrap: wrap; }
   .viewer .viewer-bar .segmented button { padding: 6px 9px; font-size: 12.5px; }
   .viewer .viewer-bar .btn { padding: 0 10px; font-size: 12.5px; }
 }
@@ -151,6 +181,10 @@
 @container viewer (max-width: 380px) {
   .context-bar.is-correcting .segmented button { padding: 6px 5px; font-size: 12px; }
   .context-bar.is-correcting .segmented i { margin-right: 4px; }
+}
+@container viewer (max-width: 900px) {
+  .change-row { flex-wrap: wrap; }
+  .change-finding { flex-wrap: nowrap; }
 }
 /* Phones: everything in one column, the tools become a row under the picture. */
 @container viewer (max-width: 560px) {
@@ -179,6 +213,8 @@
   .context-group:has(#correct-save:not(:disabled)) #correct-revert { display: none; }
   .context-group:has(#correct-revert:not([hidden])) #correct-undo:disabled { display: none; }
   #measure-bar { flex-wrap: wrap; }
+  .change-finding { flex-wrap: wrap; }
+  .class-toggles { flex-wrap: wrap; }
   .compare-row { flex-direction: column; }
   .compare-side + .compare-side { border-left: 0; border-top: 1px solid var(--line-strong); }
   .viewer .viewer-foot { flex-wrap: wrap; gap: 2px 14px; }

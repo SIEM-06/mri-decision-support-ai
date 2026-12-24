@@ -101,6 +101,11 @@ mri-decision-support-ai/
 │   ├── security.py       Başka sitelerin isteklerini reddetme, güvenlik başlıkları
 │   ├── scans.py          Yüklenen NIfTI'yi güvenmeden okuma
 │   ├── quality.py        Girdi uyarıları
+│   ├── uploads.py        Çok sayıda dosyayı diske akıtma, ZIP açma
+│   ├── imports.py        Ham çekim: seriler, önizleme, geçici klasörün ömrü
+│   ├── preparation.py    Ham seriden vakanın görüntülerine (src/prep'i çalıştırır)
+│   ├── change_maps.py    Değişim haritası işleri
+│   ├── dicom_export.py   Vakanın çizimini DICOM SEG / SR olarak verme
 │   ├── cases.py          Vaka klasörleri, analiz, düzeltme, değerlendirme, silme
 │   ├── provenance.py     Sonuç hangi model, kod ve dosyadan geldi
 │   ├── effective.py      Geçerli ölçüm: düzeltme varsa o, yoksa model
@@ -554,6 +559,24 @@ FastAPI uygulamasını kurar; bütün uçlar `create_app` içindedir. Uçların 
 
 **Testler:** `tests/test_workflow.py` (örnek hasta). `make_demo` ve `make_sample` için test yoktur.
 
+### 3.14 Ham çekim: `uploads.py`, `imports.py`, `preparation.py`
+
+- `receive_files` yüklenen dosyaları belleğe almadan diske akıtır ve onlara kendi verdiği adları koyar (`000001.bin`). `sort_files` türü addan değil içerikten anlar.
+- `ImportStore` geçici klasörlerin sahibidir: `open` serileri bulur ve rolleri tahmin eder, `take` onaylanan yüklemeyi vakaya devreder, `sweep` süresi dolanı siler.
+- `prepare_raw` hazırlık hattını çalıştırır; `describe` vakanın `preparation` alanını yazar.
+
+**Neden böyle?** Ham dosyada hastanın adı ve yüzü vardır. Tek bir sahibi olan geçici klasör, her sonda silindiğini sınamayı kolaylaştırır. Ayrıntı: [`HAZIRLIK_HATTI.md`](HAZIRLIK_HATTI.md#gizlilik).
+
+**Testler:** `tests/test_imports.py`.
+
+### 3.15 `change_maps.py` ve `dicom_export.py`
+
+- `ChangeMaps.request` iki vakanın haritasını başlatır. Anahtar iki kimlikten ve iki çizimin sürümünden türer; çizim düzeltilince eski harita bulunamaz. İş, analizle aynı kilidi kullanır: ikisi aynı anda çalışmaz.
+- Hesap kopyalar üzerinde yapılır. Bitince anahtar yeniden hesaplanır; bu arada vaka silinmiş ya da düzeltilmişse sonuç atılır.
+- `find_source` yeniden seçilen çekimin vakanın kaynağı olduğunu konum ve gri değerlerle denetler. Hasta kimliğini kanıtlamaz: [`HASTANE_BICIMLERI.md`](HASTANE_BICIMLERI.md#özgün-çekim-neden-yeniden-seçiliyor).
+
+**Testler:** `tests/test_change_and_dicom_api.py`.
+
 ---
 
 ## 4. Arayüz: `frontend/`
@@ -602,7 +625,7 @@ pytest -q
 node --test tests/js/*.mjs
 ```
 
-2.0.0 sürümünde 282 Python testi ve 33 JavaScript testi vardır. `models/` klasöründe model yoksa bir Python testi atlanır. Hepsi CPU'da yaklaşık bir dakikada biter, çünkü `tests/conftest.py` iki ortak fikstür (fixture) sağlar:
+`models/` klasöründe model yoksa bir Python testi atlanır. Testler ekran kartı istemez, çünkü `tests/conftest.py` iki ortak fikstür (fixture) sağlar:
 
 - `fake_brats_dir`: 8 sahte hasta, 32³ boyutunda.
 - `tiny_checkpoint`: bu veriyle 1 epoch eğitilmiş küçük bir model. Neredeyse hiç öğrenmemiştir ama bütün hattı çalıştırmaya yeter.

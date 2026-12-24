@@ -301,4 +301,4 @@ def test_summary_of_a_corrected_mask_does_not_blame_the_model():
     for analysis in (empty, analyze_segmentation(speck, LPS)):
         assert summary_sentence(analysis).startswith("Model ")
         text = summary_sentence(analysis, "corrected")
-        assert text.startswith("Radyolog düzeltmesinde") and "Model" not in text
+        assert text.startswith("Elle düzeltmede") and "Model" not in text

@@ -46,21 +46,40 @@ def copy_limited(source: BinaryIO, target: Path, label: str) -> None:
             out.write(chunk)
 
 
-def _parse_header(head: bytes, label: str):
-    """The NIfTI-1 or NIfTI-2 header, checked for a grid we are willing to load."""
+def _header_of(head: bytes):
+    """The NIfTI-1 or NIfTI-2 header at the start of a file, or None. Voxels must follow soon after it.
+
+    Between the two lie "extensions", which nibabel reads whole: a small .gz could claim 2 GB of them.
+    """
     header = None
     for kind, size, magic in ((nib.Nifti1Header, 348, b"n+1"), (nib.Nifti2Header, 540, b"n+2")):
         try:
             # Files with magic "ni1" keep their voxels in a second file that we do not have.
             if len(head) >= size and kind(head[:size], check=False)["magic"].item().startswith(magic):
                 header = kind(head[:size])
-                shape, dtype, offset = header.get_data_shape(), header.get_data_dtype(), int(header["vox_offset"])
+                header.get_data_shape(), header.get_data_dtype()        # raise when they are nonsense
+                offset = int(header["vox_offset"])
                 break
         except Exception:           # nibabel raises many different types on a bad header
             header = None
-    if header is None or not size <= offset <= size + SPARE_BYTES:
+    return header if header is not None and size <= offset <= size + SPARE_BYTES else None
+
+
+def is_sound_nifti(path: Path) -> bool:
+    """May nibabel open this file? Reads the first bytes only."""
+    with open(path, "rb") as probe:
+        packed = probe.read(2) == b"\x1f\x8b"
+    with gzip.open(path, "rb") if packed else open(path, "rb") as stream:
+        return _header_of(stream.read(540)) is not None
+
+
+def _parse_header(head: bytes, label: str):
+    """The header, checked for a grid we are willing to load."""
+    header = _header_of(head)
+    if header is None:
         raise ScanError(f"{label} dosyası okunamadı. NIfTI (.nii ya da .nii.gz) olmalı.")
 
+    shape, dtype = header.get_data_shape(), header.get_data_dtype()
     if len(shape) < 3 or any(n != 1 for n in shape[3:]) or min(shape) < 1:
         raise ScanError(f"{label} dosyası 3 boyutlu bir hacim değil (boyut: {tuple(map(int, shape))}).")
     if max(shape) > MAX_AXIS or np.prod([int(n) for n in shape]) > MAX_VOXELS:

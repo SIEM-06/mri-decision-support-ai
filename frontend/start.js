@@ -1,4 +1,4 @@
-// The start screen: sample patient, upload form, stored cases.
+// The start screen: sample patient, the form for four prepared files, stored cases. Scans from the hospital: import.js.
 
 import { $, SEQUENCES, SEQUENCE_LABEL, api, busy, el, say, state } from "./common.js";
 import { caseLabel, dateTimeTr, dateTr, sequenceFromName } from "./format.js";
@@ -6,7 +6,10 @@ import { caseLabel, dateTimeTr, dateTr, sequenceFromName } from "./format.js";
 const RECENT = 6;           // how many stored cases are listed before "show all"
 let showAll = false;
 
-export const showUploadError = (message) => say("upload-error", message);
+const showUploadError = (message) => say("upload-error", message);
+
+// What concerns the whole page ("vaka bulunamadı", no server). Not beside the four-file form: that is folded away.
+export const showStartMessage = (message) => say("start-message", message);
 
 // The real public scan. The server answers with the newest study of the sample, which is the artificial follow-up;
 // what people see first must be the real one. Both ids are fixed in backend/sample.py.
@@ -119,6 +122,8 @@ async function openPrepared(path, button, errorId, id = null) {
 export function showModelState(model) {
   say("model-missing", model.available ? "" :
     "Model dosyası bulunamadı; yeni çekim analiz edilemez. best_model.pt dosyasını models/ klasörüne koyup sayfayı yenile. Örnek hasta modelsiz de açılır.");
+  $("mapping-hint").textContent = model.available && model.supports_missing === false
+    ? "FLAIR, T1, kontrastlı T1 ve T2'nin dördü de gerekir." : "";
   $("upload-button").disabled = !model.available;
   $("demo-button").hidden = !(model.available && model.demo_case_available);
 }
@@ -133,18 +138,9 @@ export function wireStart() {
     $("recent-list").children[RECENT]?.querySelector("a").focus();
   });
 
-  const dropzone = $("dropzone"), multi = $("multi-input");
-  dropzone.addEventListener("click", () => multi.click());
-  dropzone.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); multi.click(); }
-  });
+  const multi = $("multi-input");
+  $("multi-button").addEventListener("click", () => multi.click());
   multi.addEventListener("change", () => { assignFiles(multi.files); multi.value = ""; });
-  for (const type of ["dragenter", "dragover"])
-    dropzone.addEventListener(type, (e) => { e.preventDefault(); dropzone.classList.add("is-over"); });
-  for (const type of ["dragleave", "drop"])
-    dropzone.addEventListener(type, (e) => { e.preventDefault(); dropzone.classList.remove("is-over"); });
-  dropzone.addEventListener("drop", (e) => assignFiles(e.dataTransfer.files));
-  // Dropping a file outside the zone must not make the browser navigate away to it.
-  for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => e.preventDefault());
+  $("ready-form").addEventListener("drop", (e) => { e.preventDefault(); assignFiles(e.dataTransfer.files); });
   renderSlots();
 }

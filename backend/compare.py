@@ -139,7 +139,7 @@ def _cautions(earlier: dict, later: dict, volumes: dict, same_model: bool | None
     sources = {measurement_source(earlier), measurement_source(later)}
     if len(sources) == 2:
         add("source_differs",
-            "Bir çalışmanın ölçümü radyolog düzeltmesinden, diğerininki modelden geliyor. "
+            "Bir çalışmanın ölçümü elle düzeltmeden, diğerininki modelden geliyor. "
             "Farkın bir kısmı çizim yönteminden kaynaklanabilir.")
     # The model only matters when at least one of the two masks is the model's own.
     if "model" in sources:

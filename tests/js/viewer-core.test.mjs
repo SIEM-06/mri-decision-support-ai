@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  Drawing, autoWindow, blur, boundingBox, contour, cropField, distance, distanceToSegment, dragWindow, fracToIndex,
-  halve, indexToFrac, linkedPosition, openingWindow, railKey, railModel, scaleWindow, slicePlane, sliceProfile, surfaceNets,
-  vertexNormals,
+  Drawing, autoWindow, blur, boundingBox, chainLines, contour, cropField, distance, distanceToSegment, dragWindow, fracToIndex,
+  halve, indexToFrac, linkedPosition, openingWindow, railKey, railModel, rowRuns, scaleWindow, slicePlane, sliceProfile, stackSlices,
+  surfaceNets, vertexNormals,
 } from "../../frontend/viewer-core.js";
 
 const grid = (dims, value) => {
@@ -171,4 +171,27 @@ test("surface nets: closed, outward and at the right place", () => {
   assert.ok(Math.abs(Math.hypot(normals[0], normals[1], normals[2]) - 1) < 1e-5);
   assert.equal(boundingBox(new Uint8Array(8), [2, 2, 2], (v) => v > 0), null);
   assert.deepEqual(halve(new Uint8Array(64).fill(3), [4, 4, 4]).dims, [2, 2, 2]);
+});
+
+test("an outline becomes one closed line per edge, so that it can be dashed", () => {
+  // Two separate unit squares, their pieces in mixed order and direction.
+  const square = (x, y) => [[x, y, x + 1, y], [x + 1, y + 1, x + 1, y], [x + 1, y + 1, x, y + 1], [x, y, x, y + 1]];
+  const lines = chainLines([square(0, 0), square(5, 5)].flatMap((s) => [s[2], s[0], s[3], s[1]]).flat());
+  assert.equal(lines.length, 2);
+  for (const line of lines) {
+    assert.equal(line.length, 10);                                           // 4 pieces, back at the start
+    assert.deepEqual(line.slice(0, 2), line.slice(-2));
+  }
+  assert.deepEqual(chainLines([]), []);
+});
+
+test("a region as horizontal runs", () => {
+  const slice = { width: 4, height: 2, data: Uint8Array.of(3, 3, 0, 3, 0, 3, 3, 3) };
+  assert.deepEqual(rowRuns(slice, 3), [0, 0, 2, 3, 0, 1, 1, 1, 3]);
+  assert.deepEqual(rowRuns(slice, 1), []);
+});
+
+test("areas per slice stacked up", () => {
+  assert.deepEqual(stackSlices([[0, 1, 0, 0], [0, 1, 3, 0]]), { total: [0, 2, 3, 0], first: 1, last: 2, peak: 2, max: 3 });
+  assert.equal(stackSlices([[0, 0]]).peak, null);
 });

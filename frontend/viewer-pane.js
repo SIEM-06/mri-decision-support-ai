@@ -10,7 +10,7 @@
 import { Niivue, SHOW_RENDER, SLICE_TYPE } from "./vendor/niivue.js";
 
 import { LAYERS, number } from "./common.js";
-import { PLANES, boundingBox, clamp, contour, distance, distanceToSegment, dragWindow, fracToIndex, indexToFrac, openingWindow, slicePlane } from "./viewer-core.js";
+import { PLANES, boundingBox, chainLines, clamp, contour, distance, distanceToSegment, dragWindow, fracToIndex, indexToFrac, openingWindow, rowRuns, slicePlane } from "./viewer-core.js";
 import { SliceRail } from "./viewer-rail.js";
 
 const TYPE = { axial: SLICE_TYPE.AXIAL, coronal: SLICE_TYPE.CORONAL, sagittal: SLICE_TYPE.SAGITTAL };
@@ -45,6 +45,7 @@ export class Pane {
     this.tool = null;           // null | "measure" | "draw"
     this.lost = false;          // the graphics card dropped this picture; only a reload brings it back
     this.pointer = null;        // where the mouse is, for the rubber band and the brush ring
+    this.ghost = null;          // where the mouse is on the other, aligned scan: { plane, frac }
     this.rail = new SliceRail(element.querySelector(".rail"), (slice) => this.goToSlice("axial", slice));
     this.nv = new Niivue({
       interactive: false,                 // pointer and keys are handled here, not by NiiVue
@@ -132,7 +133,7 @@ export class Pane {
   maskChanged() { this.maskVersion++; this.drawMarks(); }
 
   clear() {
-    this.image = this.mask = this.stability = null;
+    this.image = this.mask = this.stability = this.ghost = null;
     this.rulers = []; this.modelLines = [];
     this.slices = {};
     this.head = null;
@@ -290,6 +291,7 @@ export class Pane {
         return this.setWindow(dragWindow(drag.start, event.clientX - drag.x, event.clientY - drag.y, this.range));
       const hit = this.#locate(event, drag?.plane);
       this.pointer = hit;
+      this.on.hover?.(this, hit);
       if (drag?.kind === "move") { if (hit) this.moveTo(hit.frac); }
       else if (this.tool) { if (hit) this.on.toolMove?.(this, hit, Boolean(drag)); this.requestMarks(); }
     });
@@ -301,7 +303,7 @@ export class Pane {
     };
     scan.addEventListener("pointerup", end);
     scan.addEventListener("pointercancel", end);
-    scan.addEventListener("pointerleave", () => { if (!drag) { this.pointer = null; this.requestMarks(); } });
+    scan.addEventListener("pointerleave", () => { this.on.hover?.(this, null); if (!drag) { this.pointer = null; this.requestMarks(); } });
 
     let rest = 0;               // a touchpad sends many small steps: collect them until they make a slice
     scan.addEventListener("wheel", (event) => {
@@ -341,6 +343,7 @@ export class Pane {
       const here = (line) => line.plane === tile.plane && line.index === this.index(tile.plane);
       for (const line of this.modelLines.filter(here)) this.#drawRuler(ctx, tile, line, ratio, true);
       for (const line of this.rulers.filter(here)) this.#drawRuler(ctx, tile, line, ratio, false);
+      if (this.ghost?.plane === tile.plane) this.#drawGhost(ctx, tile, ratio);
       if (this.pointer?.plane === tile.plane) this.#drawBrush(ctx, tile, look, ratio);
     }
   }
@@ -352,11 +355,13 @@ export class Pane {
     const known = this.slices[plane];
     if (known?.key === key) return known;
     const slice = slicePlane(this.mask.labels, this.mask.dims, plane, index);
-    const outlines = LAYERS.filter((l) => look.labels.includes(l.value)).map((l) => ({ layer: l, segments: contour(slice, l.value, INSET) }));
-    const colours = Object.fromEntries(outlines.map(({ layer }) => [layer.value, [...layer.rgb, 255]]));
+    const shown = (look.layers ?? LAYERS).filter((l) => look.labels.includes(l.value));
+    const outlines = shown.map((l) => ({ layer: l, lines: chainLines(contour(slice, l.value, INSET)) }));
+    const colours = Object.fromEntries(shown.filter((l) => !l.hatch).map((l) => [l.value, [...l.rgb, 255 * (l.strength ?? 1)]]));
     const doubt = look.stability && this.stability ? slicePlane(this.stability.labels, this.stability.dims, plane, index) : null;
     return (this.slices[plane] = {
       key, outlines, width: slice.width, height: slice.height,
+      hatched: shown.filter((l) => l.hatch).map((l) => ({ layer: l, runs: rowRuns(slice, l.value) })),
       fill: paint(slice, colours, known?.fill), doubt: doubt && paint(doubt, INSTABILITY, known?.doubt),
     });
   }
@@ -370,12 +375,13 @@ export class Pane {
     if (look.fill) { ctx.globalAlpha = look.fill; ctx.drawImage(slice.fill, 0, 0); ctx.globalAlpha = 1; }
     if (slice.doubt) ctx.drawImage(slice.doubt, 0, 0);
     ctx.restore();
+    if (look.fill) for (const { layer, runs } of slice.hatched) this.#hatch(ctx, tile, layer, runs, [sx, sy], look.fill, ratio);
     ctx.lineCap = "round";
-    const paths = slice.outlines.map(({ layer, segments }) => {
+    const paths = slice.outlines.map(({ layer, lines }) => {
       const path = new Path2D();
-      for (let i = 0; i < segments.length; i += 4) {
-        path.moveTo(tile.x0 + segments[i] * sx, tile.y0 + segments[i + 1] * sy);
-        path.lineTo(tile.x0 + segments[i + 2] * sx, tile.y0 + segments[i + 3] * sy);
+      for (const line of lines) {
+        path.moveTo(tile.x0 + line[0] * sx, tile.y0 + line[1] * sy);
+        for (let i = 2; i < line.length; i += 2) path.lineTo(tile.x0 + line[i] * sx, tile.y0 + line[i + 1] * sy);
       }
       return { path, layer };
     });
@@ -383,7 +389,29 @@ export class Pane {
     ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
     for (const { path } of paths) ctx.stroke(path);
     ctx.lineWidth = 1.5 * ratio;
-    for (const { path, layer } of paths) { ctx.strokeStyle = `rgb(${layer.rgb.join(",")})`; ctx.stroke(path); }
+    for (const { path, layer } of paths) {
+      ctx.strokeStyle = `rgb(${layer.rgb.join(",")})`;
+      ctx.setLineDash(layer.hatch ? [5 * ratio, 4 * ratio] : []);
+      ctx.stroke(path);
+    }
+    ctx.setLineDash([]);
+  }
+
+  // Diagonal stripes: a class that is recognised without its colour.
+  #hatch(ctx, tile, layer, runs, [sx, sy], strength, ratio) {
+    const path = new Path2D(), colour = layer.rgb.join(",");
+    for (let i = 0; i < runs.length; i += 3) path.rect(tile.x0 + runs[i] * sx, tile.y0 + runs[i + 1] * sy, runs[i + 2] * sx, sy);
+    ctx.fillStyle = `rgba(${colour}, ${0.3 * strength})`;
+    ctx.fill(path);
+    ctx.save();
+    ctx.clip(path);
+    ctx.strokeStyle = `rgba(${colour}, ${Math.min(1, 0.45 + strength)})`;
+    ctx.lineWidth = 1.6 * ratio;
+    const [left, top, width, height] = tile.box, gap = 7 * ratio;
+    ctx.beginPath();
+    for (let x = left - height; x < left + width; x += gap) { ctx.moveTo(x, top + height); ctx.lineTo(x + height, top); }
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Where the other views cut through this one. Open in the middle, so it does not cover the place itself.
@@ -457,6 +485,17 @@ export class Pane {
     };
     ring(3.5, "rgba(0, 0, 0, 0.7)");
     ring(1.5, look.brush.colour);
+  }
+
+  // The same place as under the mouse on the scan beside this one.
+  #drawGhost(ctx, tile, ratio) {
+    const [x, y] = this.#onScreen(tile, this.ghost.frac);
+    for (const [width, colour] of [[3.5, "rgba(0, 0, 0, 0.7)"], [1.5, PAPER]]) {
+      ctx.lineWidth = width * ratio; ctx.strokeStyle = colour;
+      ctx.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + 4 * dx * ratio, y + 4 * dy * ratio); ctx.lineTo(x + 11 * dx * ratio, y + 11 * dy * ratio); }
+      ctx.stroke();
+    }
   }
 
   // The ruler within 8 px of a pointer position, if any.

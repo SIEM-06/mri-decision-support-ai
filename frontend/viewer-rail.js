@@ -2,7 +2,7 @@
 // Top of the rail = top of the head. Without a profile it is a plain slider.
 
 import { LAYERS, number } from "./common.js";
-import { clamp, railKey, railModel } from "./viewer-core.js";
+import { clamp, railKey, railModel, stackSlices } from "./viewer-core.js";
 
 const COLOUR = Object.fromEntries(LAYERS.map((l) => [l.value, `rgb(${l.rgb.join(",")})`]));
 
@@ -14,6 +14,7 @@ export class SliceRail {
     this.slice = 0;
     this.key = null;            // the slice "En büyük kesit" jumps to
     this.model = null;
+    this.parts = [];            // [{ values: area per slice, colour }], stacked from the left
     this.onSlice = onSlice;
     Object.entries({ role: "slider", tabindex: "0", "aria-label": "Aksiyel kesit", "aria-orientation": "vertical" })
       .forEach(([name, value]) => element.setAttribute(name, value));
@@ -37,7 +38,18 @@ export class SliceRail {
   setProfile(profile, slices, key = null) {
     this.slices = slices;
     this.model = railModel(profile, slices);
+    const { enhancing, necrosis, edema } = this.model ?? {};
+    this.parts = this.model ? [[enhancing, 4], [necrosis, 1], [edema, 2]].map(([values, label]) => ({ values, colour: COLOUR[label] })) : [];
     this.key = key ?? this.model?.peak ?? null;
+    this.setSlice(this.slice);
+  }
+
+  // Any other areas per slice instead of the tumour layers (the change map).
+  setParts(parts, key = null) {
+    this.parts = parts;
+    this.slices = parts[0].values.length;
+    this.model = stackSlices(parts.map((p) => p.values));
+    this.key = key;
     this.setSlice(this.slice);
   }
 
@@ -78,9 +90,9 @@ export class SliceRail {
     if (model?.max > 0) {
       for (let z = model.first; z <= model.last; z++) {
         let x = left;
-        for (const [part, label] of [[model.enhancing, 4], [model.necrosis, 1], [model.edema, 2]]) {
-          const w = (part[z] / model.max) * room;
-          ctx.fillStyle = COLOUR[label];
+        for (const { values, colour } of this.parts) {
+          const w = (values[z] / model.max) * room;
+          ctx.fillStyle = colour;
           ctx.fillRect(x, top(z), w, row + 0.5);        // + 0.5: no hairline gaps between slices
           x += w;
         }

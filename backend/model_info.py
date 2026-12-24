@@ -11,6 +11,8 @@ import torch
 
 from backend.provenance import sha256_file
 from src.brats.data import REGIONS
+from src.brats.model import inference_options
+from src.brats.postprocess import postprocess_limits
 
 REAL_MODEL = "best_model.pt"
 DEMO_MODEL = "demo_model.pt"
@@ -108,12 +110,16 @@ def _test_scores(path: Path, sha256: str, results_dir: Path) -> dict:
 @lru_cache(maxsize=4)
 def _checkpoint_facts(path: Path, _mtime_ns: int, _size: int) -> dict:
     """What is inside the file. Reading it takes a moment, so it is remembered until the file changes."""
-    facts = {"sha256": sha256_file(path), "epoch": None, "settings": {}}
+    facts = {"sha256": sha256_file(path), "epoch": None, "settings": {}, "supports_missing": False}
     try:
         ckpt = torch.load(path, map_location="cpu", weights_only=True)
         facts["epoch"] = ckpt.get("epoch")
-        facts["settings"] = {"roi_size": list(ckpt["config"]["roi_size"]),
-                             "init_filters": ckpt["config"]["init_filters"]}
+        config = ckpt["config"]
+        limits = postprocess_limits(config)
+        facts["supports_missing"] = bool(config.get("supports_missing", False))
+        # The same two functions predict_case asks, so this is what really runs.
+        facts["settings"] = {"roi_size": list(config["roi_size"]), "init_filters": config["init_filters"],
+                             "inference": inference_options(config), **limits}
     except Exception:  # an unreadable file is reported at analysis time, not here
         pass
     return facts
@@ -122,19 +128,20 @@ def _checkpoint_facts(path: Path, _mtime_ns: int, _size: int) -> dict:
 def checkpoint_settings(path: Path) -> dict:
     """The settings one analysis runs with (saved in the case's provenance)."""
     stat = path.stat()
-    # tta / min_component_voxels: predict_case's defaults; the server never changes them.
-    return {**_checkpoint_facts(path, stat.st_mtime_ns, stat.st_size)["settings"],
-            "tta": False, "min_component_voxels": 0}
+    # tta: predict_case's default; the server never changes it.
+    return {**_checkpoint_facts(path, stat.st_mtime_ns, stat.st_size)["settings"], "tta": False}
 
 
 def describe_model(models_dir: Path, results_dir: Path = RESULTS) -> dict:
     """What the UI shows about the model. Never claims accuracy that was not measured."""
     path = find_model(models_dir)
     if path is None:
-        return {"available": False, "is_demo": False, "name": None, "epoch": None, "sha256": None, **NO_SCORES}
+        return {"available": False, "is_demo": False, "name": None, "epoch": None, "sha256": None,
+                "supports_missing": False, **NO_SCORES}
     stat = path.stat()
     facts = _checkpoint_facts(path, stat.st_mtime_ns, stat.st_size)
     is_demo = path.name == DEMO_MODEL
     scores = dict(NO_SCORES) if is_demo else _test_scores(path, facts["sha256"], results_dir)
     return {"available": True, "is_demo": is_demo, "name": path.name,
-            "epoch": facts["epoch"], "sha256": facts["sha256"], **scores}
+            "epoch": facts["epoch"], "sha256": facts["sha256"],
+            "supports_missing": facts["supports_missing"], **scores}

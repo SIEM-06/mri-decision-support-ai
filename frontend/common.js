@@ -1,8 +1,7 @@
 // Shared state, small page helpers and the API client. Imported by every other module.
 
 export const $ = (id) => document.getElementById(id);
-export const SEQUENCES = ["flair", "t1", "t1ce", "t2"];
-export const SEQUENCE_LABEL = { flair: "FLAIR", t1: "T1", t1ce: "T1ce", t2: "T2" };
+export { SEQUENCES, SEQUENCE_LABEL } from "./sequences.js";
 
 // Mask label values and how they are drawn. Order matters for the composition bar.
 export const LAYERS = [
@@ -38,7 +37,7 @@ export function el(tag, props = {}, ...children) {
     if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
-  node.append(...children.filter((c) => c !== null && c !== undefined && c !== ""));
+  node.append(...children.filter((c) => c !== null && c !== undefined && c !== "" && c !== false));
   return node;
 }
 
@@ -70,15 +69,38 @@ export async function api(path, options = {}) {
   } catch {
     throw new Error("Sunucuya ulaşılamıyor. NeuraScan'i başlatan pencere açık mı?");
   }
-  if (!response.ok) {
-    let detail = `Sunucu hatası (${response.status}).`;
-    try {
-      const body = await response.json();
-      if (typeof body.detail === "string") detail = body.detail;
-      else if (Array.isArray(body.detail)) detail = "Dört sekansın dördü de gerekli.";
-    } catch { /* keep the generic message */ }
-    throw Object.assign(new Error(detail), { status: response.status });
-  }
+  if (!response.ok) throw serverError(response.status, await response.text().catch(() => ""));
   return response.status === 204 ? null : response.json();   // 204: deleted, no body
+}
+
+function serverError(status, text) {
+  let detail = `Sunucu hatası (${status}).`;
+  try {
+    const body = JSON.parse(text);
+    if (typeof body.detail === "string") detail = body.detail;
+    else if (Array.isArray(body.detail)) detail = "Gönderilen bilgiler eksik ya da hatalı.";
+  } catch { /* keep the generic message */ }
+  return Object.assign(new Error(detail), { status });
+}
+
+// Send files with a progress report, which fetch() cannot give. ``onProgress(share)``: 0..1 of the bytes sent; at 1 the
+// server is still reading them. Resolves with { blob, fileName }; ``signal`` cancels.
+export function sendFiles(path, form, { onProgress = () => {}, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", path);
+    request.responseType = "blob";
+    request.upload.addEventListener("progress", (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); });
+    request.upload.addEventListener("load", () => onProgress(1));
+    request.addEventListener("load", async () => {
+      if (request.status >= 400) return reject(serverError(request.status, await request.response.text()));
+      const named = /filename="([^"]+)"/.exec(request.getResponseHeader("Content-Disposition") ?? "");
+      return resolve({ blob: request.response, fileName: named?.[1] ?? null });
+    });
+    request.addEventListener("error", () => reject(new Error("Dosyalar gönderilemedi. NeuraScan'i başlatan pencere açık mı?")));
+    request.addEventListener("abort", () => reject(Object.assign(new Error("Vazgeçildi."), { name: "AbortError" })));
+    signal?.addEventListener("abort", () => request.abort());
+    request.send(form);
+  });
 }
 

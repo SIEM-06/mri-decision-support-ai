@@ -18,9 +18,9 @@ import numpy as np
 
 from src.brats.data import REGIONS
 from src.brats.metrics import region_volumes_cm3
-from src.brats.model import load_checkpoint, mirrored_views, pick_device
-from src.brats.postprocess import postprocess_regions
-from src.brats.predict import load_case, save_on_grid_of
+from src.brats.model import check_modalities, inference_options, load_checkpoint, mirrored_views, pick_device
+from src.brats.postprocess import postprocess_limits, postprocess_regions
+from src.brats.predict import ImagePaths, in_channel_order, load_case, present_modalities, save_on_grid_of
 
 
 def disagreement(views: list[np.ndarray]) -> np.ndarray:
@@ -35,7 +35,7 @@ def disagreement(views: list[np.ndarray]) -> np.ndarray:
 
 def stability_map(
     checkpoint: str | Path,
-    image_paths: list[str],
+    image_paths: ImagePaths,
     out_path: str | Path,
     progress: Callable[[str], None] | None = None,
 ) -> dict:
@@ -47,18 +47,21 @@ def stability_map(
     """
     report = progress or (lambda stage: None)
     report("prepare")
-    image = load_case(image_paths)
+    paths = in_channel_order(image_paths)
+    image = load_case(paths)
     device = pick_device()
     model, ckpt = load_checkpoint(checkpoint, device)
+    config = ckpt["config"]
+    check_modalities(config, present_modalities(paths))
 
     report("model")
-    # Each view becomes a mask exactly as in predict_case: threshold 0.5, then nesting.
+    # Each view becomes a mask exactly as in predict_case: threshold 0.5, then postprocessing.
     views = [
-        postprocess_regions((probs > 0.5).cpu().numpy())
-        for probs in mirrored_views(model, image, tuple(ckpt["config"]["roi_size"]), device)
+        postprocess_regions((probs > 0.5).cpu().numpy(), **postprocess_limits(config))
+        for probs in mirrored_views(model, image, tuple(config["roi_size"]), device, **inference_options(config))
     ]
     differs = disagreement(views)
-    saved = save_on_grid_of(image_paths[0], differs, out_path)
+    saved = save_on_grid_of(next(p for p in paths if p), differs, out_path)
 
     spacing = saved.header.get_zooms()[:3]
     volumes = [region_volumes_cm3(v, spacing) for v in views]

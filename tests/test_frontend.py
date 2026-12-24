@@ -28,11 +28,26 @@ def test_every_id_is_used_once():
 
 
 def test_ids_the_scripts_ask_for_exist():
-    for name in ("app", "start", "panel", "followup", "quality", "charts"):
+    for name in ("app", "start", "import", "panel", "followup", "change", "exports", "quality", "charts", "viewer"):
         script = (FRONTEND / f"{name}.js").read_text(encoding="utf-8")
         asked = set(re.findall(r'(?:\$|say)\("([a-z0-9-]+)"', script)) - {"tool-stability"}    # optional viewer button
-        missing = {i for i in asked if f'id="{i}"' not in HTML}
+        made = set(re.findall(r'\bid: "([^"]+)"', script))              # elements the script builds itself
+        missing = {i for i in asked - made if f'id="{i}"' not in HTML}
         assert not missing, f"{name}.js: {missing}"
+
+
+def test_server_text_never_becomes_markup():
+    """Series descriptions and messages come from files made elsewhere. innerHTML is allowed for fixed text only."""
+    for script in FRONTEND.glob("*.js"):
+        text = script.read_text(encoding="utf-8")
+        assert "insertAdjacentHTML" not in text and "outerHTML" not in text, script.name
+        for value in re.findall(r"innerHTML\s*=\s*(`[^`]*`|[^;\n]*)", text):
+            assert value[0] in "`\"'" and "${" not in value and "+" not in value, f"{script.name}: {value[:60]}"
+
+
+def test_dicom_export_says_that_it_carries_the_identity():
+    dialog = HTML[HTML.index('id="export-dicom"'):HTML.index('id="export-save"')]
+    assert "hastanın kimliğini taşır" in dialog
 
 
 def test_page_loads_nothing_from_the_internet():

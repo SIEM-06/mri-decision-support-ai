@@ -148,9 +148,9 @@ def test_report_with_compare_adds_the_comparison(client, two_cases, monkeypatch)
     seen = {}
     real = app_module.build_report
 
-    def spy(case, case_dir, comparison=None):
+    def spy(case, case_dir, comparison=None, change=None, other=None):
         seen["comparison"] = comparison
-        return real(case, case_dir, comparison=comparison)
+        return real(case, case_dir, comparison=comparison, change=change, other=other)
 
     monkeypatch.setattr(app_module, "build_report", spy)
     first, second = two_cases

@@ -1,6 +1,21 @@
 """Shared fixtures: a tiny fake BraTS dataset so tests run in seconds on CPU."""
 
+import locale
+
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def same_locale():
+    """SimpleITK's DICOM *writer* (used by tests only) sets the locale of the whole process to "C".
+
+    After that Python decodes the output of other programs as ASCII, so a later test that starts a script and reads a
+    Turkish message failed, or not, depending on which tests happened to run before it in the same worker.
+    """
+    before = locale.setlocale(locale.LC_ALL)
+    yield
+    if locale.setlocale(locale.LC_ALL) != before:
+        locale.setlocale(locale.LC_ALL, before)
 
 
 @pytest.fixture(scope="session")

@@ -68,6 +68,47 @@ export function contour({ data, width, height }, label, inset = 0) {
   return segments;
 }
 
+// The outline as connected lines [[x, y, x, y, ...], ...] instead of loose pieces: only then can it be dashed.
+export function chainLines(segments) {
+  const at = new Map(), used = new Uint8Array(segments.length / 4);
+  const key = (x, y) => `${x},${y}`;
+  for (let i = 0; i < segments.length; i += 2) {
+    const k = key(segments[i], segments[i + 1]);
+    if (!at.has(k)) at.set(k, []);
+    at.get(k).push(i);
+  }
+  const follow = (line) => {
+    for (;;) {
+      const next = at.get(key(line.at(-2), line.at(-1))).find((i) => !used[i >> 2]);
+      if (next === undefined) return line;
+      used[next >> 2] = 1;
+      const other = next % 4 ? next - 2 : next + 2;
+      line.push(segments[other], segments[other + 1]);
+    }
+  };
+  const lines = [];
+  for (let s = 0; s < used.length; s++) {
+    if (used[s]) continue;
+    used[s] = 1;
+    lines.push(follow([segments[4 * s], segments[4 * s + 1], segments[4 * s + 2], segments[4 * s + 3]]));
+  }
+  return lines;
+}
+
+// A region of a slice as horizontal bars [x, y, length, ...], to be filled with a pattern.
+export function rowRuns({ data, width, height }, label) {
+  const runs = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[y * width + x] !== label) continue;
+      const start = x;
+      while (x < width && data[y * width + x] === label) x++;
+      runs.push(start, y, x - start);
+    }
+  }
+  return runs;
+}
+
 // ---- the slice rail ----------------------------------------------------------
 // Area per axial slice, in the form of analysis.slice_profile. Used while correcting, when the
 // numbers from the server no longer fit the drawing. `spacing` is mm per voxel.
@@ -92,12 +133,17 @@ export function railModel(profile, slices) {
   const parts = [profile?.enhancing_cm2, profile?.necrosis_cm2, profile?.edema_cm2];
   if (!slices || parts.some((p) => !Array.isArray(p) || p.length !== slices)) return null;
   const ordered = profile.inferior_first === false ? parts.map((p) => [...p].reverse()) : parts;
-  const total = Array.from({ length: slices }, (_, z) => ordered.reduce((sum, p) => sum + p[z], 0));
+  return { enhancing: ordered[0], necrosis: ordered[1], edema: ordered[2], ...stackSlices(ordered) };
+}
+
+// Several areas per slice stacked up: how much in all, where it begins and ends, where it is largest.
+export function stackSlices(parts) {
+  const slices = parts[0].length;
+  const total = Array.from({ length: slices }, (_, z) => parts.reduce((sum, p) => sum + p[z], 0));
   const first = total.findIndex((v) => v > 0);
-  if (first < 0) return { enhancing: ordered[0], necrosis: ordered[1], edema: ordered[2], total, first: null, last: null, peak: null, max: 0 };
+  if (first < 0) return { total, first: null, last: null, peak: null, max: 0 };
   const max = Math.max(...total);
-  const last = slices - 1 - [...total].reverse().findIndex((v) => v > 0);
-  return { enhancing: ordered[0], necrosis: ordered[1], edema: ordered[2], total, first, last, peak: total.indexOf(max), max };
+  return { total, first, last: slices - 1 - [...total].reverse().findIndex((v) => v > 0), peak: total.indexOf(max), max };
 }
 
 // The slice a key press on the rail leads to, or null when the key means nothing here.

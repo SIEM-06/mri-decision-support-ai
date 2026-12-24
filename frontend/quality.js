@@ -17,10 +17,21 @@ export async function refreshModel() {
 }
 
 // ---- model block -------------------------------------------------------------------
-export function renderModel() {
-  const model = state.current.model;
-  const body = $("model-body");
+export const renderModel = () => fillModel($("model-body"), state.current.model);
+
+// On the other screens the button in the top bar opens the same results in a window.
+export function openModelDialog() {
+  if (!state.model || document.querySelector("dialog[open]")) return;
+  $("model-dialog").showModal();                  // first, so that the charts know how wide they may be
+  fillModel($("model-dialog-body"), state.model.available ? state.model : null);
+}
+
+function fillModel(body, model) {
   const parts = [];
+  if (body.id === "model-dialog-body" && !model) {
+    body.replaceChildren(el("p", {}, "Model dosyası bulunamadı. best_model.pt dosyasını models/ klasörüne koyup sayfayı yenile."));
+    return;
+  }
   const line = ["3D SegResNet", model?.name, model?.epoch && `epoch ${model.epoch}`].filter(Boolean).join(" · ");
   parts.push(el("p", { className: "model-line" }, line));
 
@@ -31,7 +42,7 @@ export function renderModel() {
   } else {
     if (model.test_unverified)
       parts.push(el("p", { className: "notice notice-warn" }, "Aşağıdaki puanların bu model dosyasıyla ölçüldüğü doğrulanamadı."));
-    parts.push(...(model.test_stats ? testResults(model.test_stats) : meansOnly(model)));
+    parts.push(...(model.test_stats ? testResults(model.test_stats, body.clientWidth || 320) : meansOnly(model)));
   }
   parts.push(el("p", { className: "fine" }, "Yalnızca glioma vakalarıyla eğitildi. Başka hastalıkları tanımaz."));
   body.replaceChildren(...parts);
@@ -44,12 +55,11 @@ function meansOnly(model) {
     el("p", {}, `${model.test_cases ?? "?"} test hastasında ortalama Dice: ` +
       REGIONS.map((r) => `${REGION_NAME[r].toLocaleLowerCase("tr")} ${numberOr(model.test_dice[r], 2)}`).join(", ") + "."),
     hd95 && el("p", { className: "fine" }, `Ortalama HD95 (mm): ${hd95}.`),
-    el("p", { className: "group-note" }, "Grup sonucu, bu hastanın güveni değildir."),
+    el("p", { className: "group-note" }, "Grup sonucu, tek bir hastanın güveni değildir."),
   ].filter(Boolean);
 }
 
-function testResults(stats) {
-  const width = $("model-body").clientWidth || 320;
+function testResults(stats, width) {
   const rows = REGIONS.map((r) => {
     const s = stats.regions[r];
     return el("div", { className: "strip-row" },
@@ -63,7 +73,7 @@ function testResults(stats) {
   const table = (name, value) => el("tr", {}, el("th", { scope: "row" }, name), ...REGIONS.map((r) => el("td", {}, value(stats.regions[r]))));
   return [
     el("p", {}, `${stats.n} test hastasının Dice değerleri. 1 uzmanla tam örtüşme, 0 hiç örtüşmeme.`),
-    el("p", { className: "group-note" }, "Grup sonucu, bu hastanın güveni değildir."),
+    el("p", { className: "group-note" }, "Grup sonucu, tek bir hastanın güveni değildir."),
     ...rows,
     el("div", { className: "strip-scale num", "aria-hidden": "true" }, el("span", {}, "0"), el("span", {}, "0,5"), el("span", {}, "1")),
     el("ul", { className: "legend" },
@@ -73,7 +83,7 @@ function testResults(stats) {
       ? `HD95 tanımsız: ${undefinedHd95.map((r) => `${REGION_NAME[r].toLocaleLowerCase("tr")} bölgede ${stats.regions[r].hd95_undefined} hasta`).join(", ")}. Bu hastalarda bölge ya hiç bulunmadı ya da olmadığı halde çizildi.`
       : "HD95 her hastada tanımlı."),
     el("details", {}, el("summary", {}, "Tablo olarak göster"),
-      el("table", { className: "table" },
+      el("div", { className: "table-scroll" }, el("table", { className: "table table-tight" },
         el("thead", {}, el("tr", {}, el("th", { scope: "col" }, ""), ...["Tüm", "Çekirdek", "Kontrast"].map((t) => el("th", { scope: "col" }, t)))),
         el("tbody", {},
           table("Ortalama Dice", (s) => number(s.mean, 2)),
@@ -82,7 +92,7 @@ function testResults(stats) {
           table("0,5 altı", (s) => String(s.below_half)),
           table("Dice 0", (s) => String(s.zero)),
           table("Ortanca HD95, mm", (s) => numberOr(s.hd95_median)),
-          table("HD95 tanımsız", (s) => String(s.hd95_undefined))))),
+          table("HD95 tanımsız", (s) => String(s.hd95_undefined)))))),
   ];
 }
 

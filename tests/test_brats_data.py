@@ -110,3 +110,13 @@ def test_enforce_nesting_drops_core_outside_whole_tumour_and_enhancing_outside_c
     assert nested[2].tolist() == [1, 0, 0, 0]
     # After nesting, labels -> regions gives back exactly the same masks.
     assert np.array_equal(brats_labels_to_regions(regions_to_brats_labels(nested)), nested)
+
+
+def test_a_patient_in_two_groups_or_two_folders_is_refused(fake_brats_dir, tmp_path):
+    (tmp_path / "split.json").write_text('{"train": ["a", "b"], "val": ["c"], "test": ["b"]}')
+    with pytest.raises(ValueError, match="must not overlap"):
+        load_split(tmp_path / "split.json")
+    shutil.copytree(fake_brats_dir / "BraTS20_Training_001", tmp_path / "copy1/BraTS20_Training_001")
+    shutil.copytree(fake_brats_dir / "BraTS20_Training_001", tmp_path / "copy2/BraTS20_Training_001")
+    with pytest.raises(ValueError, match="more than once"):
+        find_cases(tmp_path)

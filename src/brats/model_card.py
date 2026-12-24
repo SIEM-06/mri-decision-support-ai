@@ -199,6 +199,8 @@ def build_model_card(
         "küçük parça temizleme "
         + (f"{min_vox} voksel" if isinstance(min_vox, int) and min_vox > 0
            else "kapalı" if min_vox == 0 else "kayıtlı değil")
+        + (f", {summary['et_min_voxels']} vokselden küçük ET yok sayılır (sınır doğrulama hastalarında seçildi)"
+           if summary.get("et_min_voxels") else "")
         + ".",
         "",
         "### Dice (0 ile 1 arası, yüksek iyi)",
@@ -269,10 +271,13 @@ def build_model_card(
         "3. **Yalnızca BraTS gibi hazırlanmış girdi.** Dört sekans birbirine hizalanmış, kafatası "
         "çıkarılmış ve 1 mm vokselli olmalıdır. Ham hastane DICOM serilerinde sonuç güvenilir değildir. "
         "(Eksen sırası önemli değildir: her dosya analizden önce eğitim düzeni olan LPS'ye çevrilir.)",
+        "4. **Eksik sekansla çalışır, ama daha az bilgiyle.** Yukarıdaki sonuçlar dört sekansla ölçüldü; eksik sekansla "
+        "sonuçlar `test_missing_table.json` dosyasındadır (ölçüldüyse) ve bunların yerine geçmez."
+        if summary.get("supports_missing") else
         "4. **Dört sekansın dördü de gerekir.** Biri eksikse model çalışmaz.",
         "5. **Sağlıklı beyin görmemiştir.** \"Tümör var mı\" sorusu için eğitilmedi; \"tümör nerede\" sorusu için eğitildi.",
         "6. **Tek veri setinde ölçüldü.** Başka hastanelerin cihazlarına ve hastalarına genellenmeyebilir; "
-        "dış veriyle doğrulanmamıştır.",
+        "başka merkezin sonuçları bu kartta değil, `docs/MODEL_EGITIMI.md` 12. bölümdedir.",
         "",
         "## Kaynak dosyalar",
         "",

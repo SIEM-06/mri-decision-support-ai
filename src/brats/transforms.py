@@ -24,7 +24,7 @@ from monai.transforms import (
 from src.brats.data import MODALITIES, brats_labels_to_regions
 from src.brats.orientation import to_lps
 
-_LABELS = {"flair": "FLAIR", "t1": "T1", "t1ce": "T1ce", "t2": "T2"}
+MODALITY_LABELS = {"flair": "FLAIR", "t1": "T1", "t1ce": "T1ce", "t2": "T2"}
 
 
 class InputError(ValueError):
@@ -33,6 +33,9 @@ class InputError(ValueError):
 
 class LoadLPSd(MapTransform):
     """Read NIfTI files as float32, turned into LPS order: one path or a list -> (C, H, W, D).
+
+    ``None`` in a list means "this sequence was not acquired": its channel is all
+    zeros, exactly what the model saw when training hid a sequence from it.
 
     One NaN or infinite voxel would turn the whole normalised sequence into NaN,
     and "NaN > 0.5" is false everywhere: the model would silently report "no
@@ -43,17 +46,23 @@ class LoadLPSd(MapTransform):
         d = dict(data)
         for key in self.key_iterator(d):
             paths = [d[key]] if isinstance(d[key], (str, Path)) else list(d[key])
-            volumes = [self._read(p, self._name(i, len(paths), p)) for i, p in enumerate(paths)]
-            if len({v.shape for v in volumes}) != 1:
+            volumes = {i: self._read(p, self._name(i, len(paths), p)) for i, p in enumerate(paths) if p is not None}
+            if not volumes:
+                raise InputError("En az bir sekans gerekli; hiçbiri verilmedi.")
+            shapes = [v.shape for v in volumes.values()]
+            if len(set(shapes)) != 1:
                 raise InputError(
-                    "Dört sekansın boyutları aynı olmalı: " + ", ".join(str(v.shape) for v in volumes) + "."
+                    "Dört sekansın boyutları aynı olmalı: " + ", ".join(str(s) for s in shapes) + "."
                 )
-            d[key] = torch.from_numpy(np.stack(volumes))
+            stacked = np.zeros((len(paths), *shapes[0]), dtype=np.float32)
+            for i, volume in volumes.items():
+                stacked[i] = volume
+            d[key] = torch.from_numpy(stacked)
         return d
 
     @staticmethod
     def _name(index: int, count: int, path) -> str:
-        return _LABELS[MODALITIES[index]] if count == len(MODALITIES) else Path(path).name
+        return MODALITY_LABELS[MODALITIES[index]] if count == len(MODALITIES) else Path(path).name
 
     @staticmethod
     def _read(path, name: str) -> np.ndarray:

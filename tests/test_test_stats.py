@@ -69,7 +69,7 @@ def test_a_broken_file_is_refused(tmp_path, rows):
 
 
 def test_model_json_names_the_published_weights():
-    info = json.loads((RESULTS / "model.json").read_text())
+    info = json.loads((RESULTS / "model.json").read_text(encoding="utf-8"))
     assert len(info["sha256"]) == 64 and info["file"] == "best_model.pt"
     weights = RESULTS.parents[1] / "models" / "best_model.pt"
     if not weights.is_file():
