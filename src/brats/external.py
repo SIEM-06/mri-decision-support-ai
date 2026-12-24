@@ -3,7 +3,7 @@
     python -m src.brats.external --data-dir /path/to/UCSF-PDGM --metadata UCSF-PDGM-metadata.csv \
         --checkpoint runs/v3/best_model.pt --out-dir runs/v3/external
 
-Fixed before the first run (docs/MODEL_EGITIMI.md, section 11), and written into the summary:
+Fixed before the first run (docs/MODEL_EGITIMI.md, section 12), and written into the summary:
   * primary group : patients WITHOUT a "BraTS21 ID" in the metadata. The others were
     part of the BraTS 2021 collection and are reported separately.
   * primary metric: mean over patients of the average Dice of TC, WT and ET, with all
