@@ -333,14 +333,14 @@ def summary_sentence(analysis: dict, source: str = "model") -> str:
     """
     corrected = source == "corrected"
     if not analysis["has_tumor"]:
-        return ("Radyolog düzeltmesinde işaretli tümör bölgesi yok." if corrected
+        return ("Elle düzeltmede işaretli tümör bölgesi yok." if corrected
                 else "Model bu çalışmada tümör bölgesi işaretlemedi.")
 
     v, d = analysis["volumes_cm3"], analysis["diameters_mm"]
     # Analyses saved before foci were separated have no "lesions": treat them as one focus.
     count = len(analysis["lesions"]) if "lesions" in analysis else 1
     if count == 0:
-        found = ("Radyolog düzeltmesinde yalnızca çok küçük parçalar var" if corrected
+        found = ("Elle düzeltmede yalnızca çok küçük parçalar var" if corrected
                  else "Model yalnızca çok küçük parçalar işaretledi")
         return (f"{found} ({analysis['specks']['count']} parça, toplam {_cm3(v['WT'])}). "
                 "Bunlar ayrı bir odak sayılmaz; görüntü üzerinde kontrol edilmelidir.")

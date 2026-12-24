@@ -111,4 +111,4 @@ def test_an_old_correction_summary_that_names_the_model_is_reworded(tmp_path):
         "revision": 1, "analysis": empty, "summary": "Model bu çalışmada tümör bölgesi işaretlemedi."}}
     (folder / "case.json").write_text(json.dumps(case), encoding="utf-8")
     store = CaseStore(tmp_path / "cases", tmp_path / "models")
-    assert store.get("vaka-1")["correction"]["summary"].startswith("Radyolog düzeltmesinde")
+    assert store.get("vaka-1")["correction"]["summary"].startswith("Elle düzeltmede")

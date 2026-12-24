@@ -132,7 +132,7 @@ class _Builder:
 
     def observations(self, common: dict) -> list[dict]:
         analysis = self.analysis
-        source = (f"Çizim: radyolog düzeltmesi (sürüm {drawing_revision(self.case)})." if self.corrected
+        source = (f"Çizim: elle düzeltme (sürüm {drawing_revision(self.case)})." if self.corrected
                   else "Çizim: modelin kendi çizimi, elle düzeltilmedi.")
         common = common | {
             # "partial" is a status of reports only. For one measurement R4 defines "preliminary" as "initial or interim:
@@ -143,7 +143,7 @@ class _Builder:
         measurement = common | {
             "device": self.device_reference,
             "method": {"text": "Bölütleme maskesinden hesap; maske: "
-                               + ("model, ardından radyolog düzeltmesi" if self.corrected else "model")},
+                               + ("model, ardından elle düzeltme" if self.corrected else "model")},
             "note": [{"text": source}],
         }
 

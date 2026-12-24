@@ -114,8 +114,8 @@ def test_a_correction_replaces_the_numbers_but_not_the_identifiers():
     before, after = fhir.bundle(make_case()), fhir.bundle(corrected(make_case()))
     assert volumes(after) == [8.0, 1.2, 1.2 - 0.16]
     assert [e["fullUrl"] for e in before["entry"]] == [e["fullUrl"] for e in after["entry"]]
-    assert "radyolog düzeltmesi (sürüm 1)" in json.dumps(of_type(after, "Observation"), ensure_ascii=False)
-    assert "Radyolog düzeltmesi" not in of_type(before, "DiagnosticReport")[0]["conclusion"]
+    assert "elle düzeltme (sürüm 1)" in json.dumps(of_type(after, "Observation"), ensure_ascii=False)
+    assert "Elle düzeltme" not in of_type(before, "DiagnosticReport")[0]["conclusion"]
 
 
 def test_a_stale_review_is_visible_and_nothing_is_ever_final():

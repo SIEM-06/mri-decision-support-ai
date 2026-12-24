@@ -44,7 +44,7 @@ function renderSampleNote(current) {
 const WARNING_TOPIC = {
   spacing: "voksel boyutu", shape: "hacim boyutu", orientation: "yönelim",
   affine_mismatch: "hizalama", registration_failed: "hizalama", thick_slices: "kalın kesit", partial_coverage: "eksik kapsama",
-  missing_slices: "eksik kesit", dates_differ: "farklı tarihler", empty: "boş sekans", constant: "düz sekans", missing_sequence: "eksik sekans",
+  missing_slices: "eksik kesit", number_gaps: "eksik kesit", partial_volume: "eksik kesit", dates_differ: "farklı tarihler", empty: "boş sekans", constant: "düz sekans", missing_sequence: "eksik sekans",
 };
 
 // "strong" = the result is probably wrong: always open. The rest folds into one line.
@@ -113,7 +113,7 @@ function diameterValue(d, mm) {
 function renderMeasurements(current, analysis) {
   const v = analysis.volumes_cm3;
   for (const region of REGIONS) $(`vol-${region.toLowerCase()}`).textContent = volumeText(v[region]);
-  $("measure-source").textContent = isCorrected(current) ? "radyolog düzeltmesi" : "model çizimi";
+  $("measure-source").textContent = isCorrected(current) ? "elle düzeltme" : "model çizimi";
   renderComposition(v);
 
   $("facts").hidden = !analysis.has_tumor;

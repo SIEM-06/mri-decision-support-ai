@@ -123,10 +123,10 @@ def test_full_case_states_source_limits_and_fingerprints(tmp_path, printed):
     _write_study(folder, mask="seg_corrected")
     pdf_report.build_report(_full_case(), folder)
     text = _all_text(printed)
-    for expected in ("ÖRNEK VERİ", "Düzeltilmiş özet.", "RADYOLOG DÜZELTMESİ", "sürüm 2, 21.12.2026 23:05",
+    for expected in ("ÖRNEK VERİ", "Düzeltilmiş özet.", "ELLE DÜZELTME", "sürüm 2, 21.12.2026 23:05",
                      "RANO değerlendirmesi değildir", "kısa çap <10 mm", "3 küçük parça", "Ayrı odaklar",
                      "Model kararsızlığı", "0,91 [0,90–0,92]", "6/55", "3/55", "bu hastanın güveni değildir",
-                     "yalnızca glioma", "Sınırlar radyolog düzeltmesidir.", "düzeltmeden önce yapıldı", "İmza",
+                     "yalnızca glioma", "Sınırlar elle düzeltilmiştir.", "düzeltmeden önce yapıldı", "İmza",
                      "#ababababab", "FLAIR #cdcdcd", "FLAIR + çizim", "T1ce + çizim"):
         assert expected in text, expected
     pages = max(page for page, _, _ in printed)

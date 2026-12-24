@@ -625,7 +625,7 @@ pytest -q
 node --test tests/js/*.mjs
 ```
 
-2.0.0 sürümünde 282 Python testi ve 33 JavaScript testi vardır. `models/` klasöründe model yoksa bir Python testi atlanır. Hepsi CPU'da yaklaşık bir dakikada biter, çünkü `tests/conftest.py` iki ortak fikstür (fixture) sağlar:
+`models/` klasöründe model yoksa bir Python testi atlanır. Testler ekran kartı istemez, çünkü `tests/conftest.py` iki ortak fikstür (fixture) sağlar:
 
 - `fake_brats_dir`: 8 sahte hasta, 32³ boyutunda.
 - `tiny_checkpoint`: bu veriyle 1 epoch eğitilmiş küçük bir model. Neredeyse hiç öğrenmemiştir ama bütün hattı çalıştırmaya yeter.

@@ -42,8 +42,8 @@ LABEL_COLORS = {2: (239, 159, 39), 1: (55, 138, 221), 4: (226, 75, 74)}
 LABEL_NAMES = {2: "Ödem", 1: "Nekrotik çekirdek", 4: "Kontrast tutan"}
 REGION_NAMES = {"WT": "Tüm tümör (WT), ödem dahil", "TC": "Tümör çekirdeği (TC)", "ET": "Kontrast tutan (ET)"}
 VERDICT_TEXT = {"ok": "Uygun", "partial": "Kısmen uygun", "wrong": "Hatalı"}
-# Change map value -> (colour, name). Not the label colours: a map and an outline must never be mixed up.
-CHANGE_COLORS = {2: ((214, 84, 196), "Yeni / büyüyen"), 3: ((46, 184, 148), "Küçülen / kaybolan"),
+# Change map value -> (colour, name), as on the screen. Not the label colours: a map and an outline must never be mixed up.
+CHANGE_COLORS = {2: ((255, 201, 60), "Büyüyen"), 3: ((76, 141, 255), "Küçülen"),
                  1: ((205, 209, 214), "Kalan (sınır çizgisi)")}
 SEQUENCE_NAMES = {"flair": "FLAIR", "t1ce": "T1ce", "t1": "T1", "t2": "T2"}
 
@@ -155,7 +155,7 @@ def hd95_line(hd95: dict | None) -> str | None:
 def source_sentence(case: dict) -> str:
     """Which mask the numbers come from. Always printed."""
     if measurement_source(case) == "model":
-        return "Ölçümler modelin çiziminden gelir; radyolog düzeltmesi yoktur."
+        return "Ölçümler modelin çiziminden gelir; elle düzeltme yoktur."
     correction = case["correction"]
     revision = f"sürüm {correction['revision']}, " if correction.get("revision") else ""
     text = (f"Ölçümler radyologun düzelttiği çizimden gelir ({revision}"
@@ -755,7 +755,7 @@ def _alerts(case: dict) -> Block | None:
     boxes = []
     if case.get("sample"):
         note = case.get("sample_note") or "Açık veri setinden alınmış örnek vakadır; gerçek bir hasta kaydı değildir."
-        boxes.append(("ÖRNEK VERİ", note, NAVY, (228, 236, 247)))
+        boxes.append(("AÇIK VERİ", note, NAVY, (228, 236, 247)))
     if (case.get("model") or {}).get("is_demo"):
         boxes.append(("DEMO MODEL", "Bu sonuç sahte veriyle eğitilmiş deneme modelinden gelmiştir. "
                                     "Hiçbir tıbbi anlamı yoktur.", RED, (252, 232, 232)))
@@ -808,7 +808,7 @@ def _measurements(case: dict) -> Block:
     def draw(pdf: _Report) -> None:
         pdf.heading("Ölçümler")
         if measurement_source(case) == "corrected":
-            pdf.note_box("RADYOLOG DÜZELTMESİ", source_sentence(case), (20, 92, 70), (228, 243, 237))
+            pdf.note_box("ELLE DÜZELTME", source_sentence(case), (20, 92, 70), (228, 243, 237))
             pdf.ln(1)
         header, rows = volume_table(case)
         first = 58
@@ -857,7 +857,7 @@ def _mask_note(case: dict, key: KeySlice) -> str:
         return "Çizim dosyası bulunamadı; görüntüler çizimsiz verildi."
     if not (key.labels > 0).any():
         return "Bu kesitte işaretli bölge yok."
-    return "Sınırlar radyolog düzeltmesidir." if corrected else "Sınırlar modelin çizimidir."
+    return "Sınırlar elle düzeltilmiştir." if corrected else "Sınırlar modelin çizimidir."
 
 
 def _case_images(case: dict, case_dir: Path) -> ImageBlock | None:
@@ -901,7 +901,7 @@ def _comparison_table(comparison: dict, aligned: bool = False) -> Block:
                          f"{signed(change['long'], 0)} / {signed(change['short'], 0)} mm" if change else "–", ""])
         pdf.table(["", "Önceki", "Sonraki", "Değişim", "Yüzde"], rows, [70, 28, 28, 28, 28], bold_column=3)
         pdf.paragraph(comparison["sentence"], 9)
-        sources = {"corrected": "radyolog düzeltmesi", "model": "model çizimi"}
+        sources = {"corrected": "elle düzeltme", "model": "model çizimi"}
         if earlier.get("source") or later.get("source"):
             pdf.ln(0.6)
             pdf.paragraph(f"Ölçüm kaynağı: önceki {sources.get(earlier.get('source'), 'bilinmiyor')}, "

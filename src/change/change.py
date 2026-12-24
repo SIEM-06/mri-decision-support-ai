@@ -338,7 +338,7 @@ def change_map(earlier: Study, later: Study, out_dir: str | Path) -> dict:
     if shifted:
         warn("net_change_small",
              "Toplam hacim farkı belirsizliğin altında, ama işaretli yer değişmiş: " + ", ".join(REGION_TEXT[n] for n in shifted)
-             + ". Büyüyen ve küçülen kısımlar birbirini götürüyor; yüzdeye değil haritaya bak.")
+             + ". Büyüyen ve küçülen kısımlar toplamda birbirini kısmen dengeliyor; yüzdeye değil haritaya bak.")
     if any(limits[n] > 0 and not regions[n]["below_uncertainty"] for n in ORDER):
         warn("mask_variation",
              "Sınırın üstündeki bir fark da kesin değildir: model aynı başı farklı parlaklıkta bir çekimde bazen belirgin biçimde "

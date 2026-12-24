@@ -170,7 +170,7 @@ export function drawTimeline() {
   const key = (sign, text) => el("li", {}, el("span", { className: "sign", "aria-hidden": "true" }, sign), text);
   $("timeline-legend").replaceChildren(...[
     key("●", "Model çizimi"),
-    studies.some((s) => s.source === "corrected") && key("◆", "Radyolog düzeltmesi"),
+    studies.some((s) => s.source === "corrected") && key("◆", "Elle düzeltme"),
     studies.some((s) => s.warnings?.length) && key("△", "Girdi uyarısı var"),
     pairs.includes(false) && key("┊", "Model değişti"),
   ].filter(Boolean));
