@@ -19,6 +19,7 @@ import pydicom  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
+import backend.app as app_module  # noqa: E402
 import backend.cases as cases_module  # noqa: E402
 import backend.change_maps as change_module  # noqa: E402
 from backend.app import create_app  # noqa: E402
@@ -199,6 +200,36 @@ def test_registration_waits_for_the_analysis_lock(app_factory, finished, monkeyp
     assert ask(client, finished[1]).json()["status"] == "running" and called.wait(30)
 
 
+@pytest.mark.parametrize("event", ["fails at once", "deleted at once"])
+def test_the_answer_to_start_does_not_race_with_the_job(app_factory, finished, monkeypatch, event):
+    """The job may be over before the answer is written: it must still say "started", not "failed" or 404."""
+    app = app_factory(background=True)
+    client = TestClient(app)
+
+    class RunsFirst(threading.Thread):
+        def start(self):
+            super().start()
+            self.join()
+            if event == "deleted at once":
+                app.state.store.delete(finished[1][0])
+
+    if event == "fails at once":
+        monkeypatch.setattr(change_module, "change_map", lambda *_: 1 / 0)
+    monkeypatch.setattr(app_module, "threading", type("fake", (), {"Thread": RunsFirst}))
+    response = ask(client, finished[1])
+    assert response.status_code == 202 and response.json()["status"] == "running"
+
+
+def test_a_map_that_was_only_half_deleted_is_made_again(client, finished, tmp_path):
+    """Windows keeps files that are open: the record may stay behind without its pictures."""
+    first = ask(client, finished[1]).json()
+    folder = tmp_path / "cases" / finished[1][1] / f"degisim-{first['key']}"
+    (folder / "change_et.nii.gz").unlink()
+    assert client.get(f"/api/change/{first['key']}").status_code == 404
+    assert client.get(f"/api/cases/{finished[1][1]}/report.pdf?compare={finished[1][0]}").status_code == 200
+    assert ask(client, finished[1]).json()["status"] == "done" and (folder / "change_et.nii.gz").is_file()
+
+
 def test_another_head_is_refused_with_the_reason(client, finished, tmp_path):
     ids = finished[1]
     volumes, affine = raw_study.heads(seed=5)
@@ -249,6 +280,41 @@ def test_pdf_shows_preparation_and_map(client, finished, monkeypatch):
     assert not any("registrasyon yok" in t or "hizalanmadı" in t for t in said)
     pictures = [content.count(b"/Subtype /Image") for content in (without, with_map)]
     assert pictures[1] >= pictures[0] + 2
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_a_correction_during_the_pdf_never_mixes_two_drawings(client, finished, monkeypatch, which):
+    ids, real, built = finished[1], app_module.build_report, []
+    ask(client, ids)
+
+    def build(case, folder, **kwargs):
+        if not built:
+            grow(client, ids[which])        # also deletes the change map that was just looked up
+        built.append((case, kwargs))
+        return real(case, folder, **kwargs)
+
+    monkeypatch.setattr(app_module, "build_report", build)
+    response = client.get(f"/api/cases/{ids[1]}/report.pdf?compare={ids[0]}")
+    assert response.status_code == 200 and len(built) == 2
+    case, kwargs = built[-1]
+    assert (case if which else kwargs["other"])["correction"]["revision"] == 1 and kwargs["change"] is None
+
+    built.clear()
+    monkeypatch.setattr(app_module, "build_report", lambda *a, **k: grow(client, ids[which]) or b"%PDF")
+    assert client.get(f"/api/cases/{ids[1]}/report.pdf?compare={ids[0]}").status_code == 409
+    monkeypatch.setattr(app_module, "build_report", lambda *a, **k: client.delete(f"/api/cases/{ids[which]}") and real(*a, **k))
+    assert client.get(f"/api/cases/{ids[1]}/report.pdf?compare={ids[0]}").status_code == 404
+
+
+def test_deleting_a_case_while_something_works_on_it(client, finished, studies, monkeypatch):
+    """The answer is "not found", not "server error"."""
+    ids, store = finished[1], client.app.state.store
+    mask = (store.case_dir(ids[0]) / "seg.nii.gz").read_bytes()
+    monkeypatch.setattr(cases_module, "read_scan", lambda *a, real=cases_module.read_scan: (store.delete(ids[0]), real(*a))[1])
+    assert client.put(f"/api/cases/{ids[0]}/correction", content=mask).status_code == 404
+    monkeypatch.undo()
+    monkeypatch.setattr(app_module, "sort_files", lambda *a, real=app_module.sort_files: (store.delete(ids[1]), real(*a))[1])
+    assert dicom(client, ids[1], ("a.zip", studies["own"]), format="seg").status_code == 404
 
 
 # ---- FHIR and DICOM ----------------------------------------------------------------------------------------

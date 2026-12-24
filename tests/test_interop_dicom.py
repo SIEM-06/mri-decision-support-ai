@@ -339,3 +339,35 @@ def test_report_refuses_a_segmentation_of_an_older_mask(series, tmp_path):
     with pytest.raises(InteropError):
         dicom_sr.write(source, tmp_path / "seg.dcm", corrected(make_case()), tmp_path / "sr.dcm")
     assert not (tmp_path / "sr.dcm").exists()
+
+
+@pytest.mark.parametrize("charset", ["ISO 2022 IR 148", ["", "ISO 2022 IR 148"], ["ISO 2022 IR 6", "ISO 2022 IR 148"]])
+def test_turkish_name_survives_the_ways_scanners_declare_it(tmp_path, charset):
+    """highdicom refuses these declarations, which are common in real files, although the text is perfectly clear."""
+    where = make_series(tmp_path / "source", ORIENTATIONS["axial"], charset=charset)
+    mask = save_mask(tmp_path / "source", make_labels(), where, tmp_path / "mask.nii.gz")
+    case = make_case()
+    dicom_seg.write(tmp_path / "source", mask, case, tmp_path / "seg.dcm")
+    dicom_sr.write(tmp_path / "source", tmp_path / "seg.dcm", case, tmp_path / "sr.dcm")
+    for name in ("seg.dcm", "sr.dcm"):
+        assert str(pydicom.dcmread(tmp_path / name).PatientName) == NAME
+
+
+def test_headers_that_are_incomplete_or_unclear(tmp_path):
+    where = make_series(tmp_path / "source", ORIENTATIONS["axial"])
+    mask = save_mask(tmp_path / "source", make_labels(), where, tmp_path / "mask.nii.gz")
+
+    def change(edit):
+        for path in (tmp_path / "source").iterdir():
+            ds = pydicom.dcmread(path)
+            edit(ds)
+            ds.save_as(path)
+
+    change(lambda ds: ds.pop("SliceThickness"))
+    dicom_seg.write(tmp_path / "source", mask, make_case(), tmp_path / "seg.dcm")
+    assert np.array_equal(read_labels(tmp_path / "seg.dcm", where), make_labels())
+    # An unknown character set: a guess could file the patient under a garbled name.
+    change(lambda ds: setattr(ds, "SpecificCharacterSet", "ISO_IR 999"))
+    with pytest.raises(InteropError, match="karakter kümesi") as error:
+        dicom_seg.write(tmp_path / "source", mask, make_case(), tmp_path / "second.dcm")
+    assert "YILMAZ" not in str(error.value) and not (tmp_path / "second.dcm").exists()

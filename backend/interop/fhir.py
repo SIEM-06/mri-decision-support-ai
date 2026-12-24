@@ -135,7 +135,9 @@ class _Builder:
         source = (f"Çizim: radyolog düzeltmesi (sürüm {drawing_revision(self.case)})." if self.corrected
                   else "Çizim: modelin kendi çizimi, elle düzeltilmedi.")
         common = common | {
-            "status": "partial",
+            # "partial" is a status of reports only. For one measurement R4 defines "preliminary" as "initial or interim:
+            # data may be incomplete or unverified".
+            "status": "preliminary",
             "category": [{"coding": [{"system": _CATEGORY, "code": "imaging", "display": "Imaging"}]}],
         }
         measurement = common | {
@@ -186,7 +188,7 @@ class _Builder:
             lines.append("ÖRNEK VERİ: gerçek bir hasta kaydı değildir. " + (case.get("sample_note") or ""))
         if is_demo_model(case):
             lines.append("DEMO MODEL: sahte veriyle eğitilmiş deneme modelidir, sonucun tıbbi anlamı yoktur.")
-        lines.append("İMZASIZ ÖN SONUÇ. " + DISCLAIMER)
+        lines.append("İMZASIZ PROGRAM ÇIKTISI. " + DISCLAIMER)
         lines.append(effective_summary(case) or "")
         lines.append(_review_text(case))
         lines += [f"Uyarı: {w['message']}" for w in case.get("warnings") or [] if w.get("message")]

@@ -11,6 +11,7 @@ import time
 import urllib.request
 import webbrowser
 
+from backend import __version__
 from backend.folder_lock import CASES_DIR, FolderInUse, lock_folder
 
 HOST = "127.0.0.1"      # this computer only: the server is not reachable from the network
@@ -22,15 +23,16 @@ def port_in_use(port: int) -> bool:
         return probe.connect_ex((HOST, port)) == 0
 
 
-def is_neurascan(url: str) -> bool:
-    """Is the program already answering there NeuraScan?"""
+def running_version(url: str) -> str | None:
+    """Version of the NeuraScan that answers there ("" = older than 3.0, which did not say), or None: another program."""
     try:
         # No proxy: a company proxy setting must not redirect a request to our own machine.
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(f"{url}/api/model", timeout=5) as answer:
-            return "available" in json.load(answer)
-    except (OSError, ValueError):
-        return False
+            info = json.load(answer)
+            return str(info.get("app_version") or "") if "available" in info else None
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
 
 
 def wait_until_ready(port: int) -> bool:
@@ -71,9 +73,14 @@ def main() -> int:
     url = f"http://{HOST}:{args.port}"
 
     if port_in_use(args.port):
-        if not is_neurascan(url):
+        running = running_version(url)
+        if running is None:
             print(f"{args.port} numaralı port başka bir program tarafından kullanılıyor. "
                   f"Şunu dene: python -m backend --port {args.port + 1}")
+            return 1
+        if running != __version__:      # after an update: its old code would answer the new page
+            print(f"NeuraScan'in başka bir sürümü ({running or 'eski'}) hâlâ açık. Önce onun penceresini kapat, sonra "
+                  f"yeniden başlat; o zaman yeni sürüm ({__version__}) açılır.")
             return 1
         print(f"NeuraScan zaten çalışıyor: {url}")
         if not args.no_browser:
@@ -86,9 +93,15 @@ def main() -> int:
         return already_open(exc.port, args.port, browser=not args.no_browser)
 
     print("NeuraScan açılıyor...", flush=True)
-    import uvicorn                          # slow imports (torch) only once we know we will start
+    try:
+        import uvicorn                      # slow imports (torch) only once we know we will start
 
-    from backend.app import create_app
+        from backend.app import create_app
+    except ModuleNotFoundError as exc:
+        # Started by hand after an update, with the packages of the older version.
+        print(f"Gerekli bir paket kurulu değil: {exc.name}. Programı başlatma dosyasıyla aç (Windows: NeuraScan-Baslat.bat, "
+              "Linux/macOS: ./baslat.sh) ya da şunu çalıştır: python -m pip install -r requirements.txt")
+        return 1
 
     app = create_app()
     if not args.no_browser:

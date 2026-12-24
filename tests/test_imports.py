@@ -19,6 +19,7 @@ pytest.importorskip("monai")
 nib = pytest.importorskip("nibabel")
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
+from pydicom.uid import generate_uid  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
 import backend.app as app_module  # noqa: E402
@@ -30,6 +31,7 @@ from backend.imports import role_from_name  # noqa: E402
 from src.brats.data import MODALITIES, find_cases  # noqa: E402
 from tests import raw_study  # noqa: E402
 from tests.raw_study import BIRTH, HOSPITAL, NAME, NOTE  # noqa: E402
+from tests.test_prep_dicom import write_slice  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -511,3 +513,74 @@ def test_the_old_form_still_works(client, fake_brats_dir):
     paths = dict(zip(MODALITIES, find_cases(fake_brats_dir)[0]["image"]))
     response = client.post("/api/cases", files={m: (f"{m}.nii.gz", open(p, "rb")) for m, p in paths.items()})
     assert response.status_code == 201 and response.json()["preparation"] is None
+
+
+# ---- hostile and unusual input ---------------------------------------------------------------------------
+def test_expiry_also_holds_after_a_failed_form(tmp_path, monkeypatch):
+    """The cleaning thread stops when nothing is open. An import that is handed back must start it again."""
+    monkeypatch.setattr(imports_module, "CHECK_SECONDS", 0.02)
+    clock = [datetime(2026, 1, 1)]
+    store = imports_module.ImportStore(tmp_path, clock=lambda: clock[0])
+    folder = store.new_folder()
+    nib.save(nib.Nifti1Image(np.ones((20, 20, 20), np.int16), np.eye(4)), folder / "a.nii")
+    opened = store.open(folder, {folder / "a.nii": "a.nii"})
+    item, watcher = store.take(opened["id"]), store._watcher
+    watcher.join(10)
+    assert not watcher.is_alive()
+    store.give_back(item)
+    clock[0] += timedelta(hours=2)
+    for _ in range(500):
+        if not folder.exists():
+            break
+        time.sleep(0.02)
+    assert not folder.exists()
+
+
+def test_nifti_with_a_giant_header_extension_does_not_fill_the_memory(tmp_path):
+    """200 MB of "extension" in a file of 200 kB; nibabel would read it whole to show the header."""
+    import tracemalloc
+
+    header = nib.Nifti1Header()
+    header.set_data_shape((32, 32, 32))
+    header["vox_offset"], header["magic"] = 200_000_000, b"n+1"
+    path = tmp_path / "x.nii.gz"
+    with gzip.open(path, "wb", 1) as out:
+        out.write(header.binaryblock + b"\1\0\0\0" + np.array([199_999_648, 6], "<i4").tobytes())
+        for _ in range(200):
+            out.write(bytes(1_000_000))
+    tracemalloc.start()
+    volume = imports_module._raw_volume(path, "n1", "x.nii.gz")
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert "okunamadı" in volume.problem and peak < 20_000_000
+
+
+def test_side_and_volume_of_a_sagittal_acquisition(client, tmp_path):
+    """From raw sagittal DICOM to the sentence, the FHIR text and the DICOM SEG: the patient's right stays right."""
+    hd = pytest.importorskip("highdicom")
+    volumes, _ = raw_study.heads()              # voxel (i, j, k) lies at LPS -95 + 2 (i, j, k)
+    folder = tmp_path / "sagittal"
+    folder.mkdir()
+    frame, visit = generate_uid(), generate_uid()
+    for number, role in enumerate(MODALITIES, start=1):
+        volume, series = np.clip(volumes[role], 0, 60000), generate_uid()
+        for n in range(volume.shape[0]):
+            write_slice(folder / f"{role}{n:03d}", volume[n, :, ::-1].T, (-95 + 2 * n, -95, 95), (0, 1, 0, 0, 0, -1), (2, 2),
+                        series=series, SeriesDescription=role, SeriesNumber=number, InstanceNumber=n + 1,
+                        StudyInstanceUID=visit, FrameOfReferenceUID=frame, StudyID="", StudyTime="", AccessionNumber="",
+                        ReferringPhysicianName="", PatientSex="", Manufacturer="", ImageType=["ORIGINAL", "PRIMARY", "M"],
+                        ScanningSequence="SE", SequenceVariant="NONE", ScanOptions="", MRAcquisitionType="2D",
+                        EchoTrainLength=1, PositionReferenceIndicator="", **raw_study.TIMING[role])
+    packed = raw_study.zipped(folder, tmp_path / "s.zip").read_bytes()
+    case_id = make_case(client, send(client, ("s.zip", packed)).json()).json()["id"]
+    case = client.get(f"/api/cases/{case_id}").json()
+    # The box lies around RAS (25, 10, 5) mm, 24 x 20 x 16 mm: 25 mm to the patient's right.
+    assert case["status"] == "done" and case["summary"].startswith("Sağ hemisferde")
+    assert case["analysis"]["volumes_cm3"]["WT"] == pytest.approx(7.68, abs=0.01)
+    bundle = client.get(f"/api/cases/{case_id}/export.fhir.json").json()
+    report = next(e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "DiagnosticReport")
+    assert "Sağ hemisferde" in report["conclusion"] and "Sol" not in report["conclusion"]
+    response = client.post(f"/api/cases/{case_id}/dicom", files=[("files", ("s.zip", packed))])
+    drawn = hd.seg.segread(io.BytesIO(response.content)).get_volume(combine_segments=True)
+    middle = nib.affines.apply_affine(drawn.affine, np.argwhere(drawn.array)).mean(axis=0)
+    assert np.abs(middle - [-25, -10, 5]).max() < 2             # DICOM: x grows to the patient's left
