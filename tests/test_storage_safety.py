@@ -245,7 +245,7 @@ def test_a_half_made_environment_is_made_again(tmp_path, pip_works):
             printf '#!/usr/bin/env bash\\necho "new $*" >> "{log}"\\n' > .venv/bin/python
         fi
         ''')
-    result = subprocess.run(["bash", str(tmp_path / "baslat.sh"), "--no-browser"], capture_output=True, text=True,
+    result = subprocess.run(["bash", str(tmp_path / "baslat.sh"), "--no-browser"], capture_output=True, encoding="utf-8",
                             env=os.environ | {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"})
     assert result.returncode == 0, result.stderr
     lines = log.read_text().splitlines()
@@ -275,7 +275,7 @@ echo "$*" >> "{tmp_path}/log"
 exit 0
 ''')
     python.chmod(0o755)
-    result = subprocess.run(["bash", str(tmp_path / "baslat.sh")], capture_output=True, text=True)
+    result = subprocess.run(["bash", str(tmp_path / "baslat.sh")], capture_output=True, encoding="utf-8")
     lines, marker = (tmp_path / "log").read_text().splitlines(), (tmp_path / ".venv/kurulu-requirements.txt").read_text()
     assert python.is_file() and "install" in lines[2]
     if pip_install == "works":
