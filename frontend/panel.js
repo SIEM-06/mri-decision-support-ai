@@ -1,10 +1,10 @@
 // The right-hand panel: findings, measurements, warnings, the radiologist's review, study info.
 // Follow-up lives in followup.js, model quality and stability in quality.js.
 
-import { $, LAYERS, el, say, sendJson, state } from "./common.js";
+import { $, LAYERS, SEQUENCE_LABEL, el, say, sendJson, state } from "./common.js";
 import {
-  REGIONS, REGION_NAME, VERDICT_NAME, dateTimeTr, effectiveAnalysis, effectiveSummary, enhancingDiameter, isCorrected,
-  middleOf, midlineText, number, numberOr, reviewDirty, sideText, sizeText, sliceText, speckText, splitNote, volumeText,
+  REGIONS, REGION_NAME, VERDICT_NAME, dateTimeTr, duration, effectiveAnalysis, effectiveSummary, enhancingDiameter, inputWarnings, isCorrected,
+  middleOf, midlineText, number, numberOr, preparationRows, reviewDirty, sideText, sizeText, sliceText, speckText, splitNote, volumeText,
 } from "./format.js";
 import { viewer } from "./viewer.js";
 
@@ -13,14 +13,15 @@ export function renderPanel(current, { keepDraft = false } = {}) {
   const analysis = effectiveAnalysis(current);
   $("demo-banner").hidden = !current.model?.is_demo;
   renderSampleNote(current);
-  renderWarnings(current.warnings ?? []);
+  // What went less than well while preparing counts for the result too; the details are in "Hazırlık".
+  renderWarnings(inputWarnings(current, SEQUENCE_LABEL));
   $("summary").textContent = effectiveSummary(current);
   $("no-tumor-note").hidden = analysis.has_tumor;
   $("jump-button").hidden = !analysis.has_tumor;
   renderMeasurements(current, analysis);
   renderReview(current, keepDraft);
   renderStudy(current, keepDraft);
-  $("export-link").href = `/api/cases/${current.id}/export.json`;
+  renderPreparation(current.preparation);
   if (!keepDraft) say("report-status", "");
 }
 
@@ -42,7 +43,8 @@ function renderSampleNote(current) {
 // ---- input warnings (backend/quality.py) --------------------------------------
 const WARNING_TOPIC = {
   spacing: "voksel boyutu", shape: "hacim boyutu", orientation: "yönelim",
-  affine_mismatch: "hizalama", empty: "boş sekans", constant: "düz sekans",
+  affine_mismatch: "hizalama", registration_failed: "hizalama", thick_slices: "kalın kesit", partial_coverage: "eksik kapsama",
+  missing_slices: "eksik kesit", dates_differ: "farklı tarihler", empty: "boş sekans", constant: "düz sekans", missing_sequence: "eksik sekans",
 };
 
 // "strong" = the result is probably wrong: always open. The rest folds into one line.
@@ -57,6 +59,35 @@ function renderWarnings(warnings) {
   const topics = [...new Set(mild.map((w) => WARNING_TOPIC[w.code] ?? "girdi"))];
   $("warning-summary").textContent = `${mild.length === 1 ? "Girdi uyarısı" : `${mild.length} girdi uyarısı`}: ${topics.join(", ")}`;
   $("warning-list").replaceChildren(...mild.map((w) => el("li", {}, w.message)));
+}
+
+// ---- preparation of a hospital scan (src/prep) ------------------------------------
+// The lowest edge agreement that src/prep/register.py accepts.
+const MIN_FIT = 0.25;
+
+function renderPreparation(preparation) {
+  $("preparation").hidden = !preparation;
+  $("preparation-source").textContent = { dicom: "ham DICOM'dan", nifti: "NIfTI'den" }[preparation?.source] ?? "";
+  if (preparation) $("preparation-body").replaceChildren(...preparationView(preparation));
+}
+
+// Steps, how well the sequences lie on each other, warnings. Also shown when the preparation is what failed.
+export function preparationView(preparation) {
+  const { steps = [], warnings = [], missing = [] } = preparation;
+  const rows = preparationRows(preparation, SEQUENCE_LABEL);
+  const fits = rows.some((r) => /\d/.test(r.fit));
+  return [
+    missing.length ? el("p", {}, `${missing.map((r) => SEQUENCE_LABEL[r] ?? r).join(", ")} olmadan analiz edildi.`) : null,
+    warnings.length ? el("ul", { className: "cautions" }, ...warnings.map((w) => el("li", {}, w.message))) : null,
+    rows.length ? el("table", { className: "table" },
+      el("thead", {}, el("tr", {}, ...["Sekans", "Kesit", "En kalın", "Uyum"].map((t) => el("th", { scope: "col" }, t)))),
+      el("tbody", {}, ...rows.map((r) => el("tr", {}, el("th", { scope: "row" }, r.name),
+        ...[r.slices, r.voxel].map((t) => el("td", {}, t)), el("td", { className: /\d|–/.test(r.fit) ? "" : "words" }, r.fit))))) : null,
+    fits ? el("p", { className: "fine" }, `Uyum: sekansın kenarlarının referansla örtüşmesi, 1 tam örtüşme. ${number(MIN_FIT, 2)}'in altı kabul edilmez. Doğruluk yüzdesi değildir.`) : null,
+    steps.length ? el("details", {}, el("summary", {}, `Yapılan işlemler (${steps.length})`),
+      el("ol", { className: "prep-steps" }, ...steps.map((s) => el("li", { "data-state": s.ok === false ? "failed" : "done" }, el("span", {}, s.message),
+        Number.isFinite(s.seconds) ? el("span", { className: "num fine" }, duration(s.seconds)) : null)))) : null,
+  ].filter(Boolean);
 }
 
 // ---- measurements ----------------------------------------------------------------

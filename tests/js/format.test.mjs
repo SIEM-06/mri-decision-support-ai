@@ -90,11 +90,54 @@ test("sequence from file name", () => {
 });
 
 test("progress steps follow the server's stage and never run ahead", () => {
-  const states = (stage) => f.stageSteps("running", stage).map((s) => s.state).join(" ");
-  assert.equal(states("queued"), "now later later later");
-  assert.equal(states("model"), "done done now later");
-  assert.equal(states(undefined), "now later later later");
-  assert.equal(states("bilinmeyen"), "now later later later");
+  const states = (progress, raw) => f.stageSteps(progress, raw).map((s) => s.state).join(" ");
+  assert.equal(states({ stage: "queued" }), "now later later later");
+  assert.equal(states({ stage: "model" }), "done done now later");
+  assert.equal(states(null), "now later later later");
+  assert.equal(states({ stage: "bilinmeyen" }), "now later later later");
+  assert.equal(states({ stage: "queued" }, true), "now later later later later later later");
+  assert.equal(states({ stage: "align" }), "done done done now later later later");       // seen without being told
+  assert.equal(states({ stage: "model" }, true), "done done done done done now later");
+});
+
+test("a step says which piece is being worked on, never more than there are", () => {
+  const note = (progress) => f.stageSteps(progress, true).map((s) => s.note).join("");
+  assert.equal(note({ stage: "align", done: 0, total: 3 }), "hazırlık 1/3");
+  assert.equal(note({ stage: "align", done: 3, total: 3 }), "hazırlık 3/3");
+  assert.equal(note({ stage: "brain", done: 0, total: 1 }), "");
+  assert.equal(note({ stage: "align" }), "");
+});
+
+test("preparation table: reference, missing sequence, no quality", () => {
+  const labels = { flair: "FLAIR", t1: "T1", t1ce: "T1ce", t2: "T2" };
+  const rows = f.preparationRows({ reference_role: "t1ce", missing: ["t2"], roles: {
+    flair: { registration_quality: 0.463, voxel_mm: [0.9, 0.9, 3], num_slices: 60 },
+    t1: { registration_quality: null, voxel_mm: [], num_slices: null },
+    t1ce: { registration_quality: null, voxel_mm: [1, 1, 1], num_slices: 192 },
+  } }, labels);
+  assert.deepEqual(rows, [
+    { name: "FLAIR", slices: "60", voxel: "3,0 mm", fit: "0,46" },
+    { name: "T1", slices: "–", voxel: "–", fit: "–" },
+    { name: "T1ce", slices: "192", voxel: "1,0 mm", fit: "referans" },
+    { name: "T2", slices: "–", voxel: "–", fit: "yok" },
+  ]);
+  assert.deepEqual(f.preparationRows(null, labels), []);
+});
+
+test("input warnings: each once, and a missing sequence is always said", () => {
+  const thick = { code: "thick_slices", message: "FLAIR: kalın kesit." };
+  const both = { warnings: [{ ...thick, level: "warn", source: "preparation" }], preparation: { warnings: [thick], missing: [] } };
+  assert.equal(f.inputWarnings(both, {}).length, 1);
+  assert.equal(f.inputWarnings(both, {})[0].level, "warn");                 // the server's own entry wins
+  assert.match(f.inputWarnings({ preparation: { missing: ["t2"] } }, { t2: "T2" })[0].message, /^T2 yok/);
+  assert.deepEqual(f.inputWarnings({ warnings: [] }, {}), []);
+});
+
+test("a case whose raw files are gone cannot be tried again", () => {
+  assert.equal(f.canRetry({ shape: [] }), false);
+  assert.equal(f.canRetry({ shape: [240, 240, 155] }), true);
+  assert.equal(f.canRetry({ shape: [240, 240, 155], broken: true }), false);
+  assert.equal(f.canRetry({}), true);
 });
 
 test("a note without a verdict counts as unsaved", () => {

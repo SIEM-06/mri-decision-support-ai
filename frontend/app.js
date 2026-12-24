@@ -1,8 +1,10 @@
 // NeuraScan frontend. Plain ES modules, no build step.
 //
 //   app.js      - which screen is shown, leaving a case safely, reports, deleting, keyboard   (this file)
-//   start.js    - start screen: sample patient, upload, stored cases
+//   start.js    - start screen: sample patient, prepared files, stored cases
+//   import.js   - a scan from the hospital: sending it, which series is which sequence   (helpers: import-core.js)
 //   panel.js    - the panel beside the images: findings, measurements, review, study info
+//   change.js   - the change map in the panel (helpers: change-core.js)       exports.js - JSON, FHIR, DICOM
 //   followup.js - comparison and timeline            quality.js - model results and stability
 //   charts.js   - the two SVG charts                 format.js  - pure helpers (tested in tests/js)
 //   viewer.js   - the images (NiiVue)                common.js  - shared state, API client
@@ -11,15 +13,18 @@
 // brings you back to the same case.
 
 import { $, SEQUENCES, api, busy, el, say, state } from "./common.js";
-import { caseLabel, duration, effectiveAnalysis, stageSteps } from "./format.js";
+import { toggleMap } from "./change.js";
+import { wireExports } from "./exports.js";
+import { canRetry, caseLabel, duration, effectiveAnalysis, isRawStage, stageSteps } from "./format.js";
 import { comparedCaseId, renderFollowup, resetFollowup, wireFollowup } from "./followup.js";
-import { metaIsDirty, renderPanel, reviewIsDirty, saveMeta, saveReview, setVerdict, showReviewStatus } from "./panel.js";
+import { dropImport, importOpen, importedKey, renderImport, wireImport } from "./import.js";
+import { metaIsDirty, preparationView, renderPanel, reviewIsDirty, saveMeta, saveReview, setVerdict, showReviewStatus } from "./panel.js";
 import { refreshModel, renderModel, renderStability, stopStability } from "./quality.js";
 import { refreshCaseList, renderRecent, showModelState, showUploadError, wireStart } from "./start.js";
 import * as V from "./viewer.js";
 
 // ---- screens ---------------------------------------------------------------
-const TITLE = { start: "start-title", progress: "progress-title", failed: "failed-title", case: "case-title" };
+const TITLE = { start: "start-title", import: "import-title", progress: "progress-title", failed: "failed-title", case: "case-title" };
 let screen = null;
 
 // Show one screen and move the focus to its heading, so keyboard and screen reader users land in the
@@ -31,8 +36,8 @@ function show(name) {
   if ((changed && screen !== null) || document.activeElement === $("case-select")) $(TITLE[name]).focus({ preventScroll: true });
   if (changed) scrollTo(0, 0);
   screen = name;
-  const c = name === "start" ? null : state.current;
-  document.title = c ? `${caseLabel(c)} – NeuraScan` : "NeuraScan";
+  const c = ["start", "import"].includes(name) ? null : state.current;
+  document.title = c ? `${caseLabel(c)} – NeuraScan` : name === "import" ? "Seri eşleştirme – NeuraScan" : "NeuraScan";
   $("sample-badge").hidden = !c?.sample;
 }
 
@@ -52,6 +57,7 @@ function ask({ title, text, ok, cancel }) {
 }
 
 function unsavedWork() {
+  if (screen === "import") return importOpen() ? ["açılan çekimin seri eşleştirmesi"] : [];
   if (screen !== "case" || !state.current) return [];
   return [
     reviewIsDirty() && "değerlendirme",
@@ -73,15 +79,16 @@ async function route() {
   leaving = false;
   if (unsaved.length) {
     history.replaceState(null, "", shownHash);          // stay until the question is answered
-    $("case-select").value = state.caseId;
+    $("case-select").value = state.caseId ?? "";
     asking = true;
     const leave = await ask({
       title: "Kaydedilmemiş çalışma var",
       text: `Kaydedilmeyen: ${unsaved.join(", ")}. Çıkarsan kaybolur.`,
-      ok: "Kaydetmeden çık", cancel: "Vakada kal",
+      ok: "Kaydetmeden çık", cancel: "Burada kal",
     });
     asking = false;
     if (leave) {
+      dropImport();
       V.discardCorrection?.();                          // already answered; the viewer must not ask again
       leaving = true;
       location.hash = wanted;
@@ -89,6 +96,7 @@ async function route() {
     return undefined;
   }
   shownHash = wanted;
+  if (wanted === "#/yeni/eslestir") return importOpen() ? openImport() : backToStart("");
   const match = wanted.match(/^#\/vaka\/([a-z0-9-]+)$/);
   return match ? openCase(match[1]) : openStart(wanted === "#/yeni");
 }
@@ -120,6 +128,13 @@ function openStart(atUpload = false, message = "") {
   show("start");
   if (atUpload) focusUpload();
   refreshCaseList().catch(() => {});
+}
+
+function openImport() {
+  closeCase();
+  $("case-select").value = "";
+  renderImport();
+  show("import");
 }
 
 function backToStart(message) {
@@ -154,7 +169,8 @@ async function showCase(current) {
   $("case-title").textContent = caseLabel(current);
   show("case");
   document.querySelector(".panel").scrollTop = 0;
-  Object.assign(state, { sequence: "flair", view: "multi", visible: { 1: true, 2: true, 4: true }, maskOff: false });
+  const missing = current.preparation?.missing ?? [];
+  Object.assign(state, { sequence: SEQUENCES.find((s) => !missing.includes(s)) ?? "flair", view: "multi", visible: { 1: true, 2: true, 4: true }, maskOff: false });
   for (const box of $("layers").querySelectorAll("input")) box.checked = true;
   renderPanel(current);
   renderModel();
@@ -187,12 +203,14 @@ function showProgress(current) {
   $("progress-since").textContent = retried ? "Yeniden denemeden bu yana" : "Yüklemeden bu yana";
   $("progress-offline").hidden = true;
   let misses = 0, announced = "";
+  let raw = sessionStorage.getItem(importedKey(caseId)) !== null;
 
   const draw = (c) => {
     $("progress-time").textContent = duration((Date.now() - since) / 1000);
-    const steps = stageSteps(c.status, c.progress?.stage);
+    raw ||= isRawStage(c.progress?.stage) || Boolean(c.preparation);
+    const steps = stageSteps(c.progress, raw);
     $("progress-steps").replaceChildren(...steps.map((s) =>
-      el("li", { "data-state": s.state, ...(s.state === "now" ? { "aria-current": "step" } : {}) }, s.name)));
+      el("li", { "data-state": s.state, ...(s.state === "now" ? { "aria-current": "step" } : {}) }, s.name, s.note && el("span", { className: "num" }, s.note))));
     const now = steps.find((s) => s.state === "now").name;
     if (now !== announced) $("progress-live").textContent = announced = now;     // spoken once per step
   };
@@ -222,8 +240,16 @@ function showFailed(current) {
   $("failed-title").textContent = current.broken ? "Vaka kaydı bozuk" : "Analiz tamamlanamadı";
   $("failed-name").textContent = caseLabel(current);
   $("failed-message").textContent = current.error || "Neden kaydedilmedi.";
-  $("retry-button").hidden = $("failed-hint").hidden = Boolean(current.broken);
+  const again = canRetry(current);
+  $("retry-button").hidden = !again;
+  $("failed-new").classList.toggle("btn-primary", !again);
+  $("failed-hint").hidden = Boolean(current.broken);
+  $("failed-hint").textContent = again ? "Yüklenen dosyalar duruyor; yeniden denemek için tekrar yüklemen gerekmez."
+    : "Ham dosyalar silindi; yeniden denemek için çekimi baştan aç. Kendi dosyaların yerinde.";
   say("retry-error", "");
+  const steps = current.preparation ? preparationView(current.preparation) : [];
+  $("failed-steps").hidden = !steps.length;
+  $("failed-steps-body").replaceChildren(...steps);
   show("failed");
 }
 
@@ -323,6 +349,7 @@ function onKey(event) {
   else if (VIEW_KEYS[key]) V.setView(state.view === VIEW_KEYS[key] ? "multi" : VIEW_KEYS[key]);   // again: back to three
   else if (key === "m") V.toggleMask();
   else if (key === "g") V.jumpToLargest();
+  else if (key === "h") toggleMap();
   else return;
   stop(event);
 }
@@ -346,6 +373,7 @@ function wireViewerControls() {
   $("sequence-control").addEventListener("click", (e) => V.setSequence(e.target.dataset.sequence));
   $("view-control").addEventListener("click", (e) => V.setView(e.target.dataset.view));
   $("jump-button").addEventListener("click", V.jumpToLargest);
+  $("map-button").addEventListener("click", toggleMap);
   $("shortcut-button").addEventListener("click", toggleHelp);
   $("layers").addEventListener("change", (e) => {
     state.visible[Number(e.target.dataset.label)] = e.target.checked;
@@ -400,11 +428,13 @@ function wireCaseSelect() {
 
 function wire() {
   wireStart();
+  wireImport();
+  wireExports();
   wireFollowup();
   wireViewerControls();
   wirePanel();
   $("new-case").addEventListener("click", newCase);
-  document.querySelector('[data-action="new-case"]').addEventListener("click", newCase);
+  $("failed-new").addEventListener("click", newCase);
   wireCaseSelect();
   $("model-chip").addEventListener("click", () => {
     if (screen !== "case") return;

@@ -9,8 +9,11 @@ import { SEQUENCES } from "./common.js";
 const whenIdle = (work) => (window.requestIdleCallback ? requestIdleCallback(work, { timeout: 1500 }) : setTimeout(work, 300));
 
 export class CaseVolumes {
-  constructor(caseId) {
+  // ``base``: where the files are; another address than the case's own for a change map.
+  constructor(caseId, { base = `/api/cases/${caseId}/volumes`, missing = [] } = {}) {
     this.caseId = caseId;
+    this.base = base;
+    this.missing = missing;             // sequences this case was analysed without
     this.pending = new Map();           // file name -> promise of the decoded volume
     this.abort = new AbortController();
   }
@@ -36,7 +39,7 @@ export class CaseVolumes {
   // Load the other sequences one after the other while nothing else happens.
   prefetch() {
     const next = () => {
-      const name = this.closed ? null : SEQUENCES.find((s) => !this.pending.has(s));
+      const name = this.closed ? null : SEQUENCES.find((s) => !this.pending.has(s) && !this.missing.includes(s));
       if (name) this.sequence(name).then(() => whenIdle(next), () => {});
     };
     whenIdle(next);
@@ -59,7 +62,7 @@ export class CaseVolumes {
 
   async #image(name) {
     const file = `${name}.nii.gz`;
-    const response = await fetch(`/api/cases/${this.caseId}/volumes/${file}`, { signal: this.abort.signal });
+    const response = await fetch(`${this.base}/${file}`, { signal: this.abort.signal });
     if (!response.ok) throw new Error(`${file} sunucudan alınamadı (${response.status}).`);
     return NVImage.new(await response.arrayBuffer(), file, "gray", 1);
   }

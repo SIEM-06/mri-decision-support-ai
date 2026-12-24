@@ -1,12 +1,13 @@
 // Follow-up: comparing two studies, opening them side by side, and all studies of a patient over time.
-// Only measurements are compared. The scans are not aligned to each other, and nothing here
-// names a response category or predicts anything.
+// The comparison is about measurements; where something changed is shown by the change map (change.js).
+// Nothing here names a response category or predicts anything.
 
-import { $, api, el, say, state } from "./common.js";
+import { $, api, el, state } from "./common.js";
 import {
   REGIONS, REGION_NAME, caseLabel, cautionTexts, compareCandidates, dateTr, orderPair, percentText, sameModel, signed, sizeText, volumeText,
 } from "./format.js";
 import { hideTooltip, timelineChart } from "./charts.js";
+import { hideChange, showChange } from "./change.js";
 import * as V from "./viewer.js";
 
 let timeline = null;                // the last /api/timeline answer, kept to redraw on resize
@@ -97,14 +98,15 @@ function renderCompare(result) {
   $("compare-cautions").hidden = !cautions.length;
   $("compare-cautions").replaceChildren(...cautions.map((text) => el("li", {}, text)));
 
-  const notes = [result.note];
+  $("compare-note").textContent = result.note ?? "";
+  const notes = [];
   if (d.before && d.after && !d.change) notes.push("Çaplar farklı kurallarla ölçüldüğü için farkı verilmedi.");
   // null = unknown, which is not the same as different (that one arrives as a caution).
   if (result.same_model === null && [earlier, later].some((c) => c.source !== "corrected"))
     notes.push("Eski vakada model kaydı yok; iki çalışmanın aynı modelle analiz edilip edilmediği bilinmiyor.");
-  $("compare-note").textContent = notes.join(" ");
-  $("side-by-side-button").hidden = !V.openSideBySide;
+  $("compare-remark").textContent = notes.join(" ");
   $("compare-result").hidden = false;
+  showChange(earlier.id, later.id);
   showReportPlan();
 }
 
@@ -112,6 +114,7 @@ function closeCompare() {
   request += 1;                    // an answer still on its way must not open it again
   state.compare = null;
   $("compare-result").hidden = true;
+  hideChange();
   $("compare-status").textContent = "";
   V.closeSideBySide?.();
   showReportPlan();

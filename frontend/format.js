@@ -118,18 +118,62 @@ export function sequenceFromName(fileName) {
 }
 
 // ---- progress ----------------------------------------------------------------------
-export const STAGES = [
-  ["queued", "Sırada bekliyor"],
-  ["prepare", "Dosyalar hazırlanıyor"],
-  ["model", "Model bölgeleri çiziyor"],
-  ["measure", "Ölçümler hesaplanıyor"],
+// [stage of the server, while it runs, when it is done]
+const STAGES = [
+  ["queued", "Sırada bekliyor", "Sıraya alındı"],
+  ["import", "Kesitler okunuyor", "Kesitler okundu"],
+  ["brain", "Beyin kafatasından ayrılıyor", "Beyin ayrıldı"],
+  ["align", "Sekanslar üst üste hizalanıyor", "Sekanslar hizalandı"],
+  ["prepare", "Görüntüler denetleniyor", "Görüntüler denetlendi"],
+  ["model", "Tümör bölgeleri çiziliyor", "Tümör bölgeleri çizildi"],
+  ["measure", "Ölçülüyor", "Ölçüldü"],
 ];
+const RAW_STAGES = ["import", "brain", "align"];       // only for scans straight from the hospital
 
-// [{name, state: "done" | "now" | "later"}] from what the server says. Unknown stage: guess nothing past "queued".
-export function stageSteps(status, stage) {
-  const at = Math.max(0, STAGES.findIndex(([key]) => key === (stage ?? "queued")));
-  return STAGES.map(([, name], i) => ({ name, state: i < at ? "done" : i === at ? "now" : "later" }));
+export const isRawStage = (stage) => RAW_STAGES.includes(stage);
+
+// [{name, state: "done" | "now" | "later", note}] from what the server says. Unknown stage: guess nothing past
+// "queued". ``raw``: the case comes from a hospital scan, so it is prepared first.
+export function stageSteps(progress, raw = false) {
+  const { stage, done, total } = progress ?? {};
+  const stages = STAGES.filter(([key]) => raw || isRawStage(stage) || !isRawStage(key));
+  const at = Math.max(0, stages.findIndex(([key]) => key === (stage ?? "queued")));
+  // The server counts the finished pieces of the whole preparation; people count the one being worked on.
+  const note = total > 1 && Number.isFinite(done) ? `hazırlık ${Math.min(done + 1, total)}/${total}` : "";
+  return stages.map(([, doing, finished], i) => ({
+    name: i < at ? finished : doing, state: i < at ? "done" : i === at ? "now" : "later", note: i === at ? note : "",
+  }));
 }
+
+// ---- preparation ------------------------------------------------------------------------
+// Rows of the "Hazırlık" table: how each sequence arrived and how well it lies on the reference.
+export function preparationRows(preparation, labels) {
+  const roles = preparation?.roles ?? {};
+  return Object.keys(labels).filter((role) => roles[role] || preparation?.missing?.includes(role)).map((role) => {
+    const r = roles[role];
+    if (!r) return { name: labels[role], slices: "–", voxel: "–", fit: "yok" };
+    const isReference = role === preparation.reference_role;
+    return {
+      name: labels[role],
+      slices: Number.isFinite(r.num_slices) ? String(r.num_slices) : "–",
+      voxel: r.voxel_mm?.length ? `${number(Math.max(...r.voxel_mm))} mm` : "–",
+      fit: isReference ? "referans" : numberOr(r.registration_quality, 2),
+    };
+  });
+}
+
+// The amber block of the panel. The server puts the remarks of the preparation among the case's warnings; whatever
+// is not there is added, each message once. That a sequence is missing is always said.
+export function inputWarnings(current, labels) {
+  const { warnings = [], missing = [] } = current.preparation ?? {};
+  const all = [...(current.warnings ?? []), ...warnings];
+  if (missing.length && !all.some((w) => w.code === "missing_sequence"))
+    all.push({ code: "missing_sequence", message: `${missing.map((r) => labels[r] ?? r).join(", ")} yok; model öteki sekanslarla çizdi. Çizim daha az güvenilir olabilir.` });
+  return all.filter((w, i) => all.findIndex((other) => other.message === w.message) === i);
+}
+
+// A case from raw files that was never prepared has no images (``shape`` is empty), and its raw files are deleted.
+export const canRetry = (current) => !current.broken && current.shape?.length !== 0;
 
 // ---- review --------------------------------------------------------------------------
 // A note without a verdict cannot be saved by the server, but it is still the user's work: it counts as unsaved.

@@ -4,6 +4,7 @@
 // Surfaces are drawn from the inside out. For each one the depth is written first and the colour second,
 // so only its nearest layer is blended and no sorting of triangles is needed.
 
+import { CHANGE_LAYERS } from "./change-core.js";
 import { LAYERS } from "./common.js";
 import { blur, boundingBox, clamp, cropField, halve, surfaceNets, vertexNormals } from "./viewer-core.js";
 
@@ -21,9 +22,11 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 in vec3 n; in vec3 p;
-uniform vec3 colour; uniform float alpha; uniform float rim;
+uniform vec3 colour; uniform float alpha; uniform float rim; uniform float stripes;
 out vec4 result;
 void main() {
+  // Bands across the body, a fixed distance apart in mm: a class that is recognised without its colour.
+  if (stripes > 0.0 && fract((p.x + p.y) / stripes) > 0.6) discard;
   vec3 m = normalize(n);
   float facing = clamp(m.z, 0.0, 1.0);
   float light = 0.42 + 0.55 * max(dot(m, normalize(vec3(-0.45, 0.65, 0.7))), 0.0) + 0.12 * max(dot(m, normalize(vec3(0.8, -0.2, 0.3))), 0.0);
@@ -40,6 +43,11 @@ const PARTS = [
   { label: 4, keep: (v) => (v === 4 ? 1 : 0), colour: rgb(4), alpha: 0.72, rim: 0.28 },
   { label: 2, keep: (v) => (v > 0 ? 1 : 0), colour: rgb(2), alpha: 0.34, rim: 0.5 },
 ];
+// The change map, inside out: what stayed, what is new (solid), what is gone (an open, striped shell).
+export const CHANGE_PARTS = CHANGE_LAYERS.map(({ value, rgb: colour, hatch }) => ({
+  label: value, keep: (v) => (v === value ? 1 : 0), colour: colour.map((v) => v / 255), rim: hatch ? 0.3 : 0,
+  alpha: hatch ? 0.62 : 1, stripes: hatch ? 3.6 : 0, order: hatch ? 2 : 1,
+})).sort((a, b) => a.order - b.order);
 const BRAIN = { label: 0, colour: [0.82, 0.87, 0.92], alpha: 0.2, rim: 0.55 };
 const START = { yaw: 0.6, pitch: 0.28 };
 
@@ -67,7 +75,8 @@ export class Surface3D {
   }
 
   // `scan`: intensities of one sequence in RAS order, `mask`: { labels, dims, spacing }.
-  setScene(scan, mask) {
+  // `parts`: which labels become which surface.
+  setScene(scan, mask, parts = PARTS) {
     if (this.lost) return;
     this.clear();
     const { labels, dims, spacing } = mask;
@@ -77,7 +86,7 @@ export class Surface3D {
         for (let k = 0; k < 3; k++) positions[i + k] = ((positions[i + k] + origin[k]) * dimsStep + (dimsStep - 1) / 2) * spacing[k];
       return surface;
     };
-    for (const part of PARTS) {
+    for (const part of parts) {
       const box = boundingBox(labels, dims, part.keep);
       if (!box) continue;
       const crop = cropField(labels, dims, box, part.keep);
@@ -147,6 +156,7 @@ export class Surface3D {
       gl.uniform3fv(at.colour, mesh.part.colour);
       gl.uniform1f(at.alpha, mesh.part.alpha);
       gl.uniform1f(at.rim, mesh.part.rim);
+      gl.uniform1f(at.stripes, mesh.part.stripes ?? 0);
       gl.bindVertexArray(mesh.vao);
       gl.colorMask(false, false, false, false);
       gl.depthFunc(gl.LESS);
@@ -202,7 +212,7 @@ export class Surface3D {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || "3B çizici başlatılamadı.");
     this.program = program;
-    this.uniforms = Object.fromEntries(["turn", "centre", "zoom", "colour", "alpha", "rim"].map((name) => [name, gl.getUniformLocation(program, name)]));
+    this.uniforms = Object.fromEntries(["turn", "centre", "zoom", "colour", "alpha", "rim", "stripes"].map((name) => [name, gl.getUniformLocation(program, name)]));
   }
 
   #upload(part, { positions, indices }) {
