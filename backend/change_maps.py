@@ -32,14 +32,14 @@ class ChangeNotFound(LookupError):
     """No map with this key, or it belongs to a drawing that no longer counts."""
 
 
-def _version(case: dict) -> str:
+def drawing_version(case: dict) -> str:
     """Names one drawing of one case; differs for every correction and for a case that was made again."""
     mask = corrected_mask_file(case) if measurement_source(case) == "corrected" else "seg"
     return f"{case['id']}/{mask}/{case.get('finished_at')}"
 
 
 def key_of(earlier: dict, later: dict) -> str:
-    return hashlib.sha256(f"{_version(earlier)}>{_version(later)}".encode()).hexdigest()[:24]
+    return hashlib.sha256(f"{drawing_version(earlier)}>{drawing_version(later)}".encode()).hexdigest()[:24]
 
 
 class ChangeMaps:
@@ -55,12 +55,17 @@ class ChangeMaps:
         return {"key": key, "status": status, "earlier": earlier, "later": later, "result": result, "error": error}
 
     def _saved(self, key: str) -> tuple[dict, Path] | None:
-        """The stored map with this key, if both of its cases still have the drawings it was made from."""
+        """The stored map with this key, if both of its cases still have the drawings it was made from.
+
+        A folder that could only be deleted in part (Windows: a file was open) counts as gone and is made again.
+        """
         for path in self.store.cases_dir.glob(f"*/{CHANGE_FOLDER}{key}/{CHANGE_RECORD}"):
             try:
                 record = json.loads(path.read_text(encoding="utf-8"))
                 cases = [self.store.get(record[side]) for side in ("earlier", "later")]
             except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if record.get("status") == "done" and not all((path.parent / name).is_file() for name in VOLUMES):
                 continue
             if all(c and c["status"] == "done" for c in cases) and key_of(*cases) == key and record["key"] == key:
                 return record, path.parent

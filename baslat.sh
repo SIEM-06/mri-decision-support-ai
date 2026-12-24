@@ -5,8 +5,18 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 PY=.venv/bin/python
 
-# pip'in çalışması da aranır: yarıda kesilen bir kurulumda python var, pip yoktur.
-if ! "$PY" -m pip --version >/dev/null 2>&1; then
+# pip'in çalışması da aranır: yarıda kesilen bir kurulumda python var, pip yoktur. Bir kez açılamaması yetmez: dosya o an
+# başka bir programca tutuluyor olabilir ("text file busy") ve çalışan bir ortamı silmek yeniden internet ister.
+works() {
+    [ -x "$PY" ] || return 1
+    for pause in 1 1 0; do
+        "$PY" -m pip --version >/dev/null 2>&1 && return 0
+        sleep "$pause"
+    done
+    return 1
+}
+
+if ! works; then
     FOUND=""
     for candidate in python3.13 python3.12 python3.11 python3; do
         if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
@@ -24,7 +34,10 @@ fi
 
 if ! cmp -s requirements.txt .venv/kurulu-requirements.txt; then
     echo "Paketler yükleniyor. İlk kurulumda ve güncellemeden sonra bir kez yapılır; birkaç dakika sürer, internet gerekir..."
-    "$PY" -m pip install --disable-pip-version-check -r requirements.txt
+    "$PY" -m pip install --disable-pip-version-check -r requirements.txt || {
+        echo "Paketler yüklenemedi. İnternet bağlantını kontrol et. NeuraScan başka bir pencerede açıksa önce onu kapat." >&2
+        exit 1
+    }
     cp requirements.txt .venv/kurulu-requirements.txt
 fi
 

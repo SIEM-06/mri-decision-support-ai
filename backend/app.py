@@ -25,8 +25,9 @@ from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend import __version__
 from backend.cases import DISK_FULL, VOLUME_NAMES, CaseBusy, CaseError, CaseNotFound, CaseStore, is_disk_full
-from backend.change_maps import ChangeMaps, ChangeNotFound
+from backend.change_maps import ChangeMaps, ChangeNotFound, drawing_version
 from backend.compare import CompareError, compare_cases, order_pair
 from backend.dicom_export import FORMATS, export_dicom
 from backend.effective import corrected_mask_file
@@ -146,7 +147,10 @@ def create_app(
     app.add_exception_handler(CaseBusy, lambda _, exc: answer(409, str(exc)))
 
     @app.exception_handler(OSError)
-    def disk_error(_: Request, exc: OSError) -> JSONResponse:
+    def disk_error(request: Request, exc: OSError) -> JSONResponse:
+        case_id = request.path_params.get("case_id")
+        if isinstance(exc, FileNotFoundError) and case_id and store.case_dir(case_id) is None:
+            return answer(404, "Vaka bulunamadı.")      # deleted in another window while this was being worked on
         if is_disk_full(exc):
             return answer(507, DISK_FULL)
         if isinstance(exc, PermissionError):        # Windows: a file of the case is open elsewhere
@@ -201,6 +205,7 @@ def create_app(
     @app.get("/api/model")
     def model() -> dict:
         info = describe_model(models_dir)
+        info["app_version"] = __version__       # the start script asks: is the copy that is already open this one?
         info["demo_case_available"] = all((demo_case_dir / f"{m}.nii.gz").is_file() for m in MODALITIES)
         return info
 
@@ -371,10 +376,12 @@ def create_app(
     def start_change(body: ChangeRequest) -> dict:
         """Where did the tumour change between two cases? Returns at once; ask GET /api/change/{key} for the result."""
         record, start = changes.request(body.earlier, body.later)
-        if start:
-            run_job(changes.run, record["key"])
-            return changes.get(record["key"])
-        return record
+        if not start:
+            return record
+        run_job(changes.run, record["key"])
+        # The answer to "start this" is that it started. Asking again here would race with the job: it may already
+        # have failed, or be finished and deleted together with its case, and then this would be a 404.
+        return record if background else changes.get(record["key"])
 
     @app.get("/api/change/{key}")
     def get_change(key: str) -> dict:
@@ -422,14 +429,26 @@ def create_app(
     @app.get("/api/cases/{case_id}/report.pdf")
     def report(case_id: str, compare: str | None = None) -> Response:
         """``?compare=<id>`` adds a comparison with that case (order: see compare.order_pair)."""
-        case = require_done(case_id, "Rapor")
-        comparison = change = None
-        if compare:
-            pair = order_pair(case, require_case(compare))
-            comparison, change = compare_cases(*pair), changes.for_report(*pair)
-        pdf = build_report(case, store.case_dir(case_id), comparison=comparison, change=change)
-        return Response(pdf, media_type="application/pdf",
-                        headers={"Content-Disposition": f'inline; filename="neurascan-{case_id}.pdf"'})
+        for _ in range(3):
+            case, other = require_done(case_id, "Rapor"), require_case(compare) if compare else None
+            comparison = change = None
+            if other:
+                pair = order_pair(case, other)
+                comparison, change = compare_cases(*pair), changes.for_report(*pair)
+            pdf = problem = None
+            try:
+                pdf = build_report(case, store.case_dir(case_id) or Path(), comparison=comparison, change=change,
+                                   other=other)
+            except OSError as exc:          # perhaps a file that a correction or deletion has just removed
+                problem = exc
+            # Drawing takes seconds. Numbers and pictures must belong to the same drawings, so look again.
+            drawn = [drawing_version(c) for c in (case, other) if c]
+            if drawn == [drawing_version(require_case(c["id"])) for c in (case, other) if c]:
+                if problem:
+                    raise problem
+                return Response(pdf, media_type="application/pdf",
+                                headers={"Content-Disposition": f'inline; filename="neurascan-{case_id}.pdf"'})
+        raise CaseBusy("Rapor hazırlanırken çizim değişti. Yeniden dene.")
 
     # The frontend is plain files; mounted last so /api/* wins.
     app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

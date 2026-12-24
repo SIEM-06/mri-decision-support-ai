@@ -7,6 +7,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 from pydicom import dcmread
+from pydicom.charset import python_encoding
 from pydicom.dataset import FileDataset
 from pydicom.errors import InvalidDicomError
 from pydicom.uid import MRImageStorage
@@ -19,6 +20,22 @@ SAME_GRID_VOXELS = 0.1
 _NEEDED = ("SOPInstanceUID", "SeriesInstanceUID", "StudyInstanceUID", "FrameOfReferenceUID", "Rows", "Columns",
            "PixelSpacing", "ImagePositionPatient", "ImageOrientationPatient")
 _LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])
+
+
+def _settle(header: FileDataset) -> None:
+    """Make up for two ways in which real headers trip highdicom. Changes only the copy in memory."""
+    if "SliceThickness" not in header:
+        header.SliceThickness = None        # "not known", as the standard writes it
+    declared = header.get("SpecificCharacterSet")
+    names = [declared] if isinstance(declared, str) else list(declared or [])
+    if any(name and name not in python_encoding for name in names):
+        # Guessing here would put a garbled patient name into the hospital's archive.
+        raise InteropError("Kaynak serideki yazıların karakter kümesi tanınmıyor; hasta adı bozulabileceği için DICOM "
+                           "dosyası üretilmedi.")
+    if len(names) > 1 or names and names[0].startswith("ISO 2022"):
+        # Scanners use "ISO 2022 IR 148" (Turkish) and the like alone or after an empty value. The same text as UTF-8.
+        header.decode()
+        header.SpecificCharacterSet = "ISO_IR 192"
 
 
 def read_series(folder: Path, series_uid: str | None = None) -> list[FileDataset]:
@@ -43,6 +60,8 @@ def read_series(folder: Path, series_uid: str | None = None) -> list[FileDataset
                            "dosyaları henüz desteklenmiyor.")
     if any(header.get(name) in (None, "") for header in slices for name in _NEEDED):
         raise InteropError("Kaynak seride konum ya da kimlik bilgisi eksik; DICOM dosyası üretilemedi.")
+    for header in slices:
+        _settle(header)
     if len({s.SeriesInstanceUID for s in slices}) != 1:
         raise InteropError("Kaynak klasörde birden fazla MR serisi var. Ölçümün yapıldığı seri seçilmeli.")
 

@@ -18,7 +18,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-from backend.cases import CaseError, CaseStore
+from backend.cases import CaseError, CaseNotFound, CaseStore
 from backend.interop import dicom_seg, dicom_sr
 from backend.preparation import prepared_of
 from backend.scans import same_grid
@@ -47,7 +47,9 @@ def find_source(series: list[Series], preparation: dict, reference_image: Path) 
     placed = [s for s in series if s.usable and _on_grid(s, tuple(grid["shape"]), np.array(grid["affine"]))]
     if not placed:
         raise CaseError("Seçilen dosyalarda bu vakanın ölçüldüğü seri yok: hiçbir serinin boyutu ve konumu uymuyor. "
-                        "Vakayı oluştururken kullandığın çekimi seç.")
+                        "Vakayı oluştururken kullandığın çekimi seç. (Doğru çekimi seçtiysen: kesiti eksik, eşit aralıklı "
+                        "olmayan ya da eğik dizilmiş bir seride çizim özgün kesitlere birebir oturmaz; o zaman DICOM dosyası "
+                        "üretilemez.)")
     alike = [likeness(s, reference_image) for s in placed]
     if max(alike) < MIN_LIKENESS:
         raise CaseError("Seçilen dosyalardaki seri aynı konumda ama görüntüsü bu vakanınki değil; başka bir hastaya ya da "
@@ -62,6 +64,8 @@ def export_dicom(store: CaseStore, case_id: str, dicom: Path, work: Path, kind: 
     unique number of one particular SEG file, so alone it would point at nothing.
     """
     case = store.get(case_id)
+    if case is None:            # deleted while the files were arriving
+        raise CaseNotFound(case_id)
     if not case.get("preparation"):
         raise CaseError("Bu vaka hazır (hizalanmış) dosyalardan açıldı. Çizimin özgün DICOM serisindeki yeri "
                         "bilinmediği için DICOM dosyası üretilemez.")

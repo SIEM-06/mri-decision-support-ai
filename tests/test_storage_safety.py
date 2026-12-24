@@ -1,11 +1,13 @@
 """What must survive crashes and second copies: a correction's mask with its numbers, a running analysis, the grid."""
 
+import http.server
 import json
 import os
 import shutil
 import subprocess
 import sys
 import textwrap
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +16,7 @@ import pytest
 pytest.importorskip("fastapi")
 nib = pytest.importorskip("nibabel")
 
+import backend  # noqa: E402
 import backend.cases as cases_module  # noqa: E402
 from backend import __main__ as launcher  # noqa: E402
 from backend.cases import CaseStore, measure, new_case  # noqa: E402
@@ -242,7 +245,7 @@ def test_a_half_made_environment_is_made_again(tmp_path, pip_works):
             printf '#!/usr/bin/env bash\\necho "new $*" >> "{log}"\\n' > .venv/bin/python
         fi
         ''')
-    result = subprocess.run(["bash", str(tmp_path / "baslat.sh"), "--no-browser"], capture_output=True, text=True,
+    result = subprocess.run(["bash", str(tmp_path / "baslat.sh"), "--no-browser"], capture_output=True, encoding="utf-8",
                             env=os.environ | {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"})
     assert result.returncode == 0, result.stderr
     lines = log.read_text().splitlines()
@@ -252,11 +255,80 @@ def test_a_half_made_environment_is_made_again(tmp_path, pip_works):
         assert "base -m venv --clear .venv" in lines and lines[-1] == "new -m backend --no-browser"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="baslat.sh is for Linux and macOS")
+@pytest.mark.parametrize("pip_install", ["works", "fails"])
+def test_an_environment_that_is_busy_for_a_moment_is_kept(tmp_path, pip_install):
+    """Update from version 2: the environment is complete but older, and its python cannot be started the first time.
+
+    That happens when another program holds the file ("text file busy", on Windows a virus scan). One failure used to
+    delete the working environment, after which the program needed the internet just to start.
+    """
+    shutil.copy(ROOT / "baslat.sh", tmp_path / "baslat.sh")
+    (tmp_path / "requirements.txt").write_text("new\n")
+    python = tmp_path / ".venv/bin/python"
+    python.parent.mkdir(parents=True)
+    (tmp_path / ".venv/kurulu-requirements.txt").write_text("old\n")
+    python.write_text(f'''#!/usr/bin/env bash
+echo "$*" >> "{tmp_path}/log"
+[ "$(wc -l < "{tmp_path}/log")" = 1 ] && exit 126
+[[ "$*" == *install* && {pip_install} == fails ]] && exit 1
+exit 0
+''')
+    python.chmod(0o755)
+    result = subprocess.run(["bash", str(tmp_path / "baslat.sh")], capture_output=True, encoding="utf-8")
+    lines, marker = (tmp_path / "log").read_text().splitlines(), (tmp_path / ".venv/kurulu-requirements.txt").read_text()
+    assert python.is_file() and "install" in lines[2]
+    if pip_install == "works":
+        assert result.returncode == 0 and lines[-1] == "-m backend" and marker == "new\n"
+    else:       # said clearly, not started with missing packages, and tried again next time
+        assert result.returncode == 1 and "İnternet" in result.stderr
+        assert not any("backend" in line for line in lines) and marker == "old\n"
+
+
+def test_started_by_hand_with_the_packages_of_the_old_version(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(launcher, "CASES_DIR", tmp_path / "cases")
+    monkeypatch.setattr(launcher, "port_in_use", lambda port: False)
+    monkeypatch.setattr(sys, "argv", ["backend", "--no-browser"])
+    monkeypatch.setitem(sys.modules, "uvicorn", None)
+    assert launcher.main() == 1
+    said = capsys.readouterr().out
+    assert "uvicorn" in said and "requirements.txt" in said
+
+
+@pytest.mark.parametrize("answer, code, said", [
+    ({"available": True}, 1, "eski"),                                  # version 2 did not say its version
+    ({"available": True, "app_version": "9.9.9"}, 1, "9.9.9"),
+    ({"available": True, "app_version": backend.__version__}, 0, "zaten çalışıyor"),
+    (["something else"], 1, "başka bir program"),
+])
+def test_an_open_copy_of_another_version_is_not_shown_as_this_one(monkeypatch, capsys, answer, code, said):
+    """Its old server code would answer, while the page files on the disk are already new."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(answer).encode())
+
+        def log_message(self, *_):
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setattr(sys, "argv", ["backend", "--no-browser", "--port", str(server.server_port)])
+        assert launcher.main() == code
+        server.shutdown()
+    assert said in capsys.readouterr().out
+
+
 def test_the_windows_launcher_notices_every_failure():
     raw = (ROOT / "NeuraScan-Baslat.bat").read_bytes()
     text = raw.decode("ascii")
     # "if errorlevel 1" means >= 1, but a crashed program ends with a negative code (0xC0000005 = -1073741819).
     assert "if errorlevel" not in text and "if not errorlevel" not in text
     assert "-m pip --version" in text and "-m venv --clear .venv" in text
+    # A python folder copied together with the program is used when none is installed, but only to make the .venv: so
+    # the packages are always compared with requirements.txt, also after an update.
+    assert 'if exist "python\\python.exe" set "FOUND=python\\python.exe"' in text
+    assert text.count("-m backend") == 1 and '"%PY%" -m backend' in text
     labels = {line[1:].strip() for line in text.splitlines() if line.startswith(":")}
     assert {line.split("goto ")[1].strip() for line in text.splitlines() if "goto " in line} <= labels

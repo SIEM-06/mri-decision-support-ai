@@ -951,7 +951,8 @@ def _change_images(record: dict, folder: Path, cases_dir: Path) -> ImageBlock | 
                       change=True)
 
 
-def _comparison_images(case: dict, case_dir: Path, comparison: dict, aligned: bool = False) -> ImageBlock | None:
+def _comparison_images(case: dict, case_dir: Path, comparison: dict, aligned: bool = False,
+                       other: dict | None = None) -> ImageBlock | None:
     """Both studies at the same scale: FLAIR pair, then T1ce pair."""
     slices = []
     for side in ("earlier", "later"):
@@ -961,7 +962,7 @@ def _comparison_images(case: dict, case_dir: Path, comparison: dict, aligned: bo
             folder = case_dir.parent / comparison[side]["id"]
             if not ((folder / "case.json").is_file() and reference_scan(folder).is_file()):
                 return None
-            study = json.loads((folder / "case.json").read_text(encoding="utf-8"))
+            study = other or json.loads((folder / "case.json").read_text(encoding="utf-8"))
         slices.append((study, load_key_slice(study, folder)))
     fov = field_of_view([key for _, key in slices])
     panels = []
@@ -1102,12 +1103,13 @@ def _choose_layout(orders: list[list[Block | ImageBlock]], scratch: _Report) -> 
 
 
 def build_report(case: dict, case_dir: Path, comparison: dict | None = None,
-                 change: tuple[dict, Path] | None = None) -> bytes:
+                 change: tuple[dict, Path] | None = None, other: dict | None = None) -> bytes:
     """Build the PDF for a finished case and return it as bytes.
 
     ``comparison`` is the result of backend.compare.compare_cases; when given, a second
     page shows both studies side by side. ``change`` is (record, folder) of their change map
-    (backend.change_maps), if one was made. Fields that old cases do not have are left out.
+    (backend.change_maps), if one was made. ``other`` is the second case of the comparison as it was when its numbers
+    were taken (default: read from its folder). Fields that old cases do not have are left out.
     """
     case_dir = Path(case_dir)
     case = _clean(case)
@@ -1126,7 +1128,7 @@ def build_report(case: dict, case_dir: Path, comparison: dict | None = None,
             maps = [_change(record), _change_images(record, change[1], case_dir.parent)]
         aligned = bool(change) and change[0]["status"] == "done"
         orders = [[*opening, images, lesions, preparation, _comparison_table(comparison, aligned),
-                   _comparison_images(case, case_dir, comparison, aligned), *maps, model, *review]]
+                   _comparison_images(case, case_dir, comparison, aligned, _clean(other)), *maps, model, *review]]
     else:
         # If one page is not enough, all text on page 1 and large images on page 2 fills both.
         orders = [[*opening, images, lesions, preparation, model, *review],

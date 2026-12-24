@@ -26,7 +26,7 @@ import pydicom
 from PIL import Image
 
 from backend.cases import IMPORTING, CaseError
-from backend.scans import ScanError, _check_affine
+from backend.scans import ScanError, _check_affine, is_sound_nifti
 from backend.uploads import sort_files
 from src.brats.data import MODALITIES
 from src.prep.dicom import MAX_SERIES_VOXELS, MIN_SLICES, Series, middle_slice, scan_folder
@@ -146,6 +146,8 @@ def _raw_volume(path: Path, key: str, name: str) -> RawVolume:
     """Header checks of one NIfTI file; the voxels are read when the case is prepared."""
     volume = RawVolume(key, path, name)
     try:
+        if not is_sound_nifti(path):
+            raise ValueError
         image = nib.load(path, mmap=False)
         shape, affine = image.shape, np.asarray(image.affine, dtype=float)
         if len(shape) == 4 and shape[3] == 1:
@@ -307,6 +309,7 @@ class ImportStore:
         with self._lock:
             self._open[item.id] = item
         self.sweep()
+        self._watch()       # the thread may have stopped while nothing was open
 
     def cancel(self, import_id: str) -> None:
         self.discard(self.take(import_id).folder)
