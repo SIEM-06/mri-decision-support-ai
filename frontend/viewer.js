@@ -13,6 +13,7 @@
 //   "neurascan:side-by-side"   the two-scan view was opened or closed; detail = { open, map } (map: key of the change map)
 
 import { $, LAYERS, SEQUENCES, SEQUENCE_LABEL, api, dateTr, number, state } from "./common.js";
+import { isArtificial } from "./format.js";
 import { Drawing, PLANES, autoWindow, clamp, linkedPosition, scaleWindow, sliceProfile, updateProfileSlice } from "./viewer-core.js";
 import { CHANGE_LAYERS, EARLIER_LAYERS, MAPS, STAYED, changeProfile, changedPoint, earlierMask } from "./change-core.js";
 import { changeHeader } from "./viewer-change.js";
@@ -771,7 +772,7 @@ export async function openSideBySide(earlierCase, laterCase) {
   const token = ++state.loadToken, box = $("side-by-side"), before = state.view;
   box.replaceChildren(compareHeader());
   const row = box.appendChild(Object.assign(document.createElement("div"), { className: "compare-row" }));
-  compare = { before, linked: true, anchors: null, leader: null, sides: [compareSide(row, earlierCase, "Önceki"), compareSide(row, laterCase, "Sonraki")] };
+  compare = { before, linked: true, anchors: null, leader: null, sides: [compareSide(row, earlierCase, "Önceki"), compareSide(row, laterCase, isArtificial(laterCase) ? "YAPAY sonraki" : "Sonraki")] };
   const mine = compare;
   state.view = "axial";
   box.hidden = false;
@@ -938,7 +939,7 @@ export async function openChangeMap(map, earlierCase, laterCase) {
   new ResizeObserver(([entry]) => $("canvas-wrap").style.setProperty("--change-head", `${Math.ceil(entry.target.offsetHeight)}px`)).observe(shown.header.element);
   compare = { before, linked: true, anchors: null, map: shown, sides: [
     compareSide(row, earlierCase, "Önceki, sonrakinin üzerine hizalandı", changeLook(shown, true)),
-    compareSide(row, laterCase, "Sonraki, değişim haritasıyla", changeLook(shown, false)),
+    compareSide(row, laterCase, isArtificial(laterCase) ? "YAPAY sonraki, değişim haritasıyla" : "Sonraki, değişim haritasıyla", changeLook(shown, false)),
   ] };
   const mine = compare, [earlier, later] = compare.sides;
   state.view = "axial";

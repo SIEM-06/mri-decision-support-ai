@@ -61,3 +61,10 @@ test("dates for the date box", () => {
   assert.equal(c.isoDate("2008"), "");
   assert.equal(c.isoDate(null), "");
 });
+
+test("two dates of prepared files with the same names are noticed before sending", () => {
+  const four = ["flair", "t1", "t1ce", "t2"].map((s) => file(`${s}.nii.gz`));
+  assert.deepEqual(c.repeatedNames(four), []);
+  assert.deepEqual(c.repeatedNames([...four, file("T1.nii.gz"), file("t2.nii")]), ["T1.nii.gz"]);
+  assert.deepEqual(c.repeatedNames([file("IM0001"), file("IM0001"), file("a.dcm"), file("a.dcm")]), [], "DICOM names may repeat");
+});

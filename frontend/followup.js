@@ -4,7 +4,7 @@
 
 import { $, api, el, state } from "./common.js";
 import {
-  REGIONS, REGION_NAME, caseLabel, cautionTexts, compareCandidates, dateTr, orderPair, percentText, sameModel, signed, sizeText, volumeText,
+  REGIONS, REGION_NAME, caseLabel, cautionTexts, compareCandidates, dateTr, isArtificial, orderPair, percentText, sameModel, signed, sizeText, volumeText,
 } from "./format.js";
 import { hideTooltip, timelineChart } from "./charts.js";
 import { hideChange, showChange } from "./change.js";
@@ -79,6 +79,7 @@ async function runCompare(otherId = $("compare-select").value) {
 function renderCompare(result) {
   const { earlier, later, days } = result;
   const when = (c) => (c.study_date ? dateTr(c.study_date) : `${c.name} (tarih yok)`);
+  $("artificial-note").hidden = !state.cases.some((c) => [earlier.id, later.id].includes(c.id) && isArtificial(c));
   $("compare-heading").textContent = `${when(earlier)} → ${when(later)}${days !== null ? ` · ${days} gün` : ""}`;
 
   const row = (name, ...cells) => el("tr", {}, el("th", { scope: "row" }, name), ...cells.map((c) => el("td", {}, c)));
@@ -113,7 +114,7 @@ function renderCompare(result) {
 function closeCompare() {
   request += 1;                    // an answer still on its way must not open it again
   state.compare = null;
-  $("compare-result").hidden = true;
+  $("compare-result").hidden = $("artificial-note").hidden = true;
   hideChange();
   $("compare-status").textContent = "";
   V.closeSideBySide?.();
@@ -177,6 +178,8 @@ export function drawTimeline() {
   const undated = timeline.undated ?? [];
   $("timeline-note").textContent = [
     "Birim cm³. Her bölgenin ölçeği ayrıdır ve sıfırdan başlar. Çizgi yalnızca ölçümleri bağlar; tahmin değildir.",
+    ...studies.filter((s) => state.cases.some((c) => c.id === s.id && isArtificial(c)))
+      .map((s) => `${dateTr(s.study_date)} noktası gerçek değildir: bilgisayarla üretilmiş yapay çekim.`),
     pairs.includes(null) && "Eski vakalarda model kaydı yok; model değişmiş olabilir.",
     undated.length && `Tarihi girilmediği için grafikte yok: ${undated.map((u) => u.name).join(", ")}.`,
   ].filter(Boolean).join(" ");

@@ -19,8 +19,8 @@ import { canRetry, caseLabel, duration, effectiveAnalysis, isRawStage, stageStep
 import { comparedCaseId, renderFollowup, resetFollowup, wireFollowup } from "./followup.js";
 import { dropImport, importOpen, importedKey, renderImport, wireImport } from "./import.js";
 import { metaIsDirty, preparationView, renderPanel, reviewIsDirty, saveMeta, saveReview, setVerdict, showReviewStatus } from "./panel.js";
-import { refreshModel, renderModel, renderStability, stopStability } from "./quality.js";
-import { refreshCaseList, renderRecent, showModelState, showUploadError, wireStart } from "./start.js";
+import { openModelDialog, refreshModel, renderModel, renderStability, stopStability } from "./quality.js";
+import { refreshCaseList, renderRecent, showModelState, showStartMessage, wireStart } from "./start.js";
 import * as V from "./viewer.js";
 
 // ---- screens ---------------------------------------------------------------
@@ -108,7 +108,7 @@ function newCase() {
 
 function focusUpload() {
   $("upload-title").focus({ preventScroll: true });
-  $("upload-form").scrollIntoView({ block: "nearest" });
+  $("dropzone").scrollIntoView({ block: "nearest" });
 }
 
 // Nothing of the previous case may keep running or stay visible.
@@ -123,7 +123,7 @@ function closeCase() {
 function openStart(atUpload = false, message = "") {
   closeCase();
   $("case-select").value = "";
-  showUploadError(message);
+  showStartMessage(message);
   renderRecent();
   show("start");
   if (atUpload) focusUpload();
@@ -437,7 +437,7 @@ function wire() {
   $("failed-new").addEventListener("click", newCase);
   wireCaseSelect();
   $("model-chip").addEventListener("click", () => {
-    if (screen !== "case") return;
+    if (screen !== "case") return openModelDialog();
     $("model-title").focus({ preventScroll: true });
     $("model-block").scrollIntoView({ block: "start" });
   });
@@ -459,7 +459,7 @@ async function start() {
   } catch (error) {
     shownHash = location.hash || "#/";
     show("start");
-    return showUploadError(error.message);
+    return showStartMessage(error.message);
   }
   return route();
 }

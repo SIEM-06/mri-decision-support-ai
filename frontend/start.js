@@ -6,7 +6,10 @@ import { caseLabel, dateTimeTr, dateTr, sequenceFromName } from "./format.js";
 const RECENT = 6;           // how many stored cases are listed before "show all"
 let showAll = false;
 
-export const showUploadError = (message) => say("upload-error", message);
+const showUploadError = (message) => say("upload-error", message);
+
+// What concerns the whole page ("vaka bulunamadı", no server). Not beside the four-file form: that is folded away.
+export const showStartMessage = (message) => say("start-message", message);
 
 // The real public scan. The server answers with the newest study of the sample, which is the artificial follow-up;
 // what people see first must be the real one. Both ids are fixed in backend/sample.py.

@@ -49,10 +49,10 @@ export function changeHeader(result, on) {
       button.setAttribute("aria-pressed", String(Boolean(visible[layer.value])));
       button.querySelector(".num").textContent = volumeText(result.regions[shown][layer.key]);
     }
-    const { below, title, text } = changeSentence(result, shown);
+    const { below, near, title, text } = changeSentence(result, shown);
     if (sentence.dataset.region !== shown) {           // spoken when the region changes, not at every redraw
       sentence.dataset.region = shown;
-      sentence.classList.toggle("is-below", below);
+      sentence.classList.toggle("is-below", Boolean(below || near));
       sentence.replaceChildren(el("strong", {}, title), " ", text);
     }
     blink.textContent = blinking ? "Sonrakine dön" : "Öncekini göster";

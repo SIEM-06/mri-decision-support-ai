@@ -61,6 +61,10 @@ export function caseLabel(item) {
   return [item.patient, date, item.name, !date && `yükleme ${dateTimeTr(item.created_at)}`].filter(Boolean).join(" · ");
 }
 
+// The bundled follow-up is made by the computer (backend/sample.py puts it in the name). Wherever a difference is
+// shown, that has to stand beside it.
+export const isArtificial = (item) => Boolean(item?.sample) && /yapay/i.test(item.name ?? "");
+
 // Which numbers count: the radiologist's correction if there is one. Same rule as backend/effective.py.
 export const isCorrected = (c) => Boolean(c?.correction?.analysis);
 export const effectiveAnalysis = (c) => (isCorrected(c) ? c.correction.analysis : c?.analysis);

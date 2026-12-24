@@ -4,7 +4,7 @@
 
 import { $, SEQUENCES, SEQUENCE_LABEL, api, busy, el, say, sendFiles, sendJson, state } from "./common.js";
 import { dateTr } from "./format.js";
-import { assign, guessedRoles, isoDate, mappingState, megabytes, scanFiles, seriesFacts, sizeOf, usable } from "./import-core.js";
+import { assign, guessedRoles, isoDate, mappingState, megabytes, repeatedNames, scanFiles, seriesFacts, sizeOf, usable } from "./import-core.js";
 
 // What to look for, so that a wrong guess is noticed.
 const LOOKS = {
@@ -48,6 +48,11 @@ export async function sendScan(all) {
   say("import-error", "");
   if (!files.length) {
     say("import-error", all.length ? "Seçilenler arasında MR dosyası yok. DICOM klasörünü, ZIP dosyasını ya da NIfTI dosyalarını seç." : "Klasör boş görünüyor.");
+    return;
+  }
+  const repeated = repeatedNames(files);
+  if (repeated.length) {
+    say("import-error", `Aynı adlı birden çok dosya var (${repeated.slice(0, 4).join(", ")}); hangisi hangi çekimin, anlaşılamaz. Her çekimin klasörünü ayrı ayrı aç.`);
     return;
   }
   const form = new FormData();
