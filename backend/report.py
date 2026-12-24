@@ -29,6 +29,7 @@ from PIL import Image
 from scipy import ndimage
 
 from backend.compare import REGION_TEXT, percent_text, signed
+from backend.cases import reference_scan
 from backend.effective import corrected_mask_file, effective_analysis, effective_summary, measurement_source
 from src.brats.data import brats_labels_to_regions
 from src.brats.numbers import tr_number, tr_volume
@@ -41,6 +42,9 @@ LABEL_COLORS = {2: (239, 159, 39), 1: (55, 138, 221), 4: (226, 75, 74)}
 LABEL_NAMES = {2: "Ödem", 1: "Nekrotik çekirdek", 4: "Kontrast tutan"}
 REGION_NAMES = {"WT": "Tüm tümör (WT), ödem dahil", "TC": "Tümör çekirdeği (TC)", "ET": "Kontrast tutan (ET)"}
 VERDICT_TEXT = {"ok": "Uygun", "partial": "Kısmen uygun", "wrong": "Hatalı"}
+# Change map value -> (colour, name). Not the label colours: a map and an outline must never be mixed up.
+CHANGE_COLORS = {2: ((214, 84, 196), "Yeni / büyüyen"), 3: ((46, 184, 148), "Küçülen / kaybolan"),
+                 1: ((205, 209, 214), "Kalan (sınır çizgisi)")}
 SEQUENCE_NAMES = {"flair": "FLAIR", "t1ce": "T1ce", "t1": "T1", "t2": "T2"}
 
 DISCLAIMER = (
@@ -310,6 +314,53 @@ def comparison_cautions(comparison: dict) -> list[str]:
     return cautions
 
 
+PREPARATION_SOURCES = {"dicom": "hastane DICOM'undan", "nifti": "ham NIfTI dosyalarından"}
+
+
+def preparation_table(preparation: dict) -> tuple[list[str], list[list[str]]]:
+    """Per sequence: how it was acquired and how well it was aligned."""
+    header = ["Sekans", "Özgün voksel (mm)", "Kesit", "Hizalama uyumu (0–1)"]
+    rows = []
+    for role in SEQUENCE_NAMES:
+        facts = preparation["roles"].get(role)
+        if facts is None:
+            continue
+        quality = facts.get("registration_quality")
+        rows.append([SEQUENCE_NAMES[role], " × ".join(f"{round(v, 2):g}".replace(".", ",") for v in facts["voxel_mm"]),
+                     str(facts["num_slices"]), "referans" if role == preparation["reference_role"] else _num(quality, 2)])
+    return header, rows
+
+
+def preparation_sentence(preparation: dict) -> str:
+    text = (f"Görüntüler {PREPARATION_SOURCES.get(preparation['source'], 'ham dosyalardan')} bu bilgisayarda hazırlandı: "
+            + " ".join(step["message"] for step in preparation["steps"] if step["code"] in ("brain", "write")))
+    if len(preparation["roles"]) > 1:
+        text += (f" Sekanslar {SEQUENCE_NAMES[preparation['reference_role']]} üzerine yalnızca döndürülüp kaydırılarak "
+                 "hizalandı (esnetme yok).")
+    if preparation.get("missing"):
+        text += " Eksik sekans: " + ", ".join(SEQUENCE_NAMES[m] for m in preparation["missing"]) + "."
+    return text
+
+
+def change_table(result: dict) -> tuple[list[str], list[list[str]]]:
+    header = ["Değişim haritası (cm³)", "Büyüyen", "Küçülen", "Kalan", "Belirsizlik"]
+    rows = []
+    for region in ("WT", "TC", "ET"):
+        v = result["regions"][region]
+        rows.append([REGION_TEXT[region].capitalize(), _volume(v["grown_cm3"]), _volume(v["shrunk_cm3"]),
+                     _volume(v["stable_cm3"]), "± " + _volume(result["boundary_uncertainty_cm3"][region])])
+    return header, rows
+
+
+def change_sentence(result: dict) -> str:
+    text = ("Önceki çekim yenisinin üzerine hizalandı (döndürme ve kaydırma). Belirsizlik: tümör kenarının 1 mm oynamasının "
+            "hacmi; bundan küçük büyüme ya da küçülme, hiç değişmemiş bir tümörde de çıkabilir.")
+    foci = result.get("new_foci") or []
+    if foci:
+        text += f" Yeni ayrı odak: {len(foci)} (toplam {_volume(sum(f['volume_cm3'] for f in foci))} cm³)."
+    return text
+
+
 def provenance_line(case: dict) -> str:
     """Short fingerprints: enough to find the exact model file and inputs again."""
     provenance, model = case.get("provenance") or {}, case.get("model") or {}
@@ -350,7 +401,8 @@ def _to_display(plane: np.ndarray) -> np.ndarray:
 
 def load_key_slice(case: dict, case_dir: Path, sequences: tuple[str, ...] = ("flair", "t1ce")) -> KeySlice | None:
     """The slice where the reported diameter was measured; the middle slice when nothing is marked."""
-    original = nib.load(case_dir / "flair.nii.gz")
+    reference_path = reference_scan(case_dir)
+    original = nib.load(reference_path)
     # Reorienting to RAS makes the display code independent of how the file was stored. Its slices count
     # from the feet, and so does slice_index.
     flair = nib.as_closest_canonical(original)
@@ -376,14 +428,14 @@ def load_key_slice(case: dict, case_dir: Path, sequences: tuple[str, ...] = ("fl
         path = case_dir / f"{name}.nii.gz"
         if not path.is_file():
             continue
-        image = flair if name == "flair" else nib.as_closest_canonical(nib.load(path))
+        image = flair if path == reference_path else nib.as_closest_canonical(nib.load(path))
         if image.shape == flair.shape:
             planes[name] = _to_display(np.asarray(image.dataobj[:, :, k], dtype=np.float32))
 
     label_plane = _to_display(labels[:, :, k]) if labels is not None else None
     dx, dy = (float(v) for v in flair.header.get_zooms()[:2])
     # Crop to the brain, and never cut off a part of the mask.
-    reference = np.nan_to_num(planes["flair"])
+    reference = np.nan_to_num(_to_display(np.asarray(flair.dataobj[:, :, k], dtype=np.float32)))
     inside = reference > 0.05 * np.percentile(reference, 99)
     if label_plane is not None:
         inside |= label_plane > 0
@@ -402,13 +454,56 @@ def field_of_view(slices: list[KeySlice]) -> tuple[float, float]:
     return max(height, width * 1.1), max(width, height / 1.3)
 
 
+def load_change_slices(later_dir: Path, folder: Path, role: str) -> list[tuple[KeySlice, KeySlice]]:
+    """[(aligned earlier scan, later scan)] on the slice that grew most and the one that shrank most.
+
+    ``labels`` of both hold the change map (0-3), not tumour labels.
+    """
+    def load(path: Path) -> nib.Nifti1Image:
+        return nib.as_closest_canonical(nib.load(path))
+
+    later, earlier, change = (load(p) for p in (
+        later_dir / f"{role}.nii.gz", folder / "earlier_aligned.nii.gz", folder / "change.nii.gz"))
+    labels = np.asarray(change.dataobj).astype(np.uint8)
+    if not labels.any() or later.shape != labels.shape or earlier.shape != labels.shape:
+        return []
+    chosen: list[int] = []
+    for value in (2, 3, 1):             # grown, shrunk; where nothing moved at all, the largest remaining part
+        area = (labels == value).sum(axis=(0, 1))
+        if area.any() and len(chosen) < 2 and int(np.argmax(area)) not in chosen and (value != 1 or not chosen):
+            chosen.append(int(np.argmax(area)))
+    dx, dy = (float(v) for v in later.header.get_zooms()[:2])
+    pairs = []
+    for k in chosen:
+        plane = _to_display(labels[:, :, k])
+        both = [np.nan_to_num(_to_display(np.asarray(image.dataobj[:, :, k], dtype=np.float32)))
+                for image in (earlier, later)]
+        inside = (both[1] > 0.05 * np.percentile(both[1], 99)) | (plane > 0)
+        rows, columns = np.flatnonzero(inside.any(axis=1)), np.flatnonzero(inside.any(axis=0))
+        box = (rows[0] * dy, (rows[-1] + 1) * dy, columns[0] * dx, (columns[-1] + 1) * dx)
+        pairs.append(tuple(KeySlice({role: image}, plane, (dy, dx), f"kesit {k + 1}/{labels.shape[2]}", box)
+                           for image in both))
+    return pairs
+
+
 PIXELS_PER_MM = 3
 
 
-def render_panel(key: KeySlice, sequence: str, fov: tuple[float, float], outline: bool) -> Image.Image:
+def _tint_change(picture: np.ndarray, change: np.ndarray) -> None:
+    """New and gone tissue half transparent, the part that stayed only as an outline."""
+    for value, (color, _) in CHANGE_COLORS.items():
+        region = change == value
+        edge = region & ~ndimage.binary_erosion(region, iterations=2)
+        if value != 1:
+            picture[region] = 0.5 * picture[region] + 0.5 * np.array(color)
+        picture[edge] = color
+
+
+def render_panel(key: KeySlice, sequence: str, fov: tuple[float, float], outline: bool, change: bool = False) -> Image.Image:
     """One picture: the slice at true proportions, optionally with the mask's outline.
 
     Only the border of each label is coloured, so the tissue below stays readable.
+    ``change``: ``key.labels`` is a change map, drawn as areas.
     """
     plane = np.nan_to_num(key.planes[sequence])
     brain = plane[plane > 0]
@@ -421,7 +516,9 @@ def render_panel(key: KeySlice, sequence: str, fov: tuple[float, float], outline
     if outline and key.labels is not None:
         # Nearest neighbour: the outline follows the voxels that were counted, not a smoothed copy.
         labels = np.asarray(Image.fromarray(key.labels).resize((size[1], size[0]), Image.NEAREST))
-        for label, color in LABEL_COLORS.items():
+        if change:
+            _tint_change(picture, labels)
+        for label, color in () if change else LABEL_COLORS.items():
             region = labels == label
             picture[region & ~ndimage.binary_erosion(region, iterations=2)] = color
 
@@ -549,12 +646,12 @@ class _Report(FPDF):
         self.cell(bar, 3, "5 cm", align="C")
         self.set_y(y + height)
 
-    def legend(self, x: float, vertical: bool) -> None:
-        """Colour key: a filled square per label, in the colour used on the images."""
+    def legend(self, x: float, vertical: bool, entries: list[tuple[tuple[int, int, int], str]]) -> None:
+        """Colour key: a filled square per entry, in the colour used on the images."""
         self.set_x(x)
-        for label, name in LABEL_NAMES.items():
+        for color, name in entries:
             left, top = (x if vertical else self.get_x()), self.get_y()
-            self.set_fill_color(*LABEL_COLORS[label])
+            self.set_fill_color(*color)
             self.rect(left, top + 0.8, 2.8, 2.8, style="F")
             self.set_xy(left + 4, top)
             self.style(8, INK)
@@ -582,6 +679,7 @@ class ImageBlock:
     fov: tuple[float, float]
     notes: list[str]
     legend: bool = True
+    change: bool = False              # the colours are those of a change map
 
     def options(self) -> list[float]:
         """Picture widths to try: below 50 mm (or fewer than four pictures) a single row, else two by two."""
@@ -590,6 +688,7 @@ class ImageBlock:
         return [row * 0.77, row * 0.9, row] + ([float(w) for w in range(50, 90, 3)] if count == 4 else [])
 
     def drawer(self, width: float) -> Callable[[_Report], None]:
+        entries = list(CHANGE_COLORS.values()) if self.change else [(LABEL_COLORS[k], n) for k, n in LABEL_NAMES.items()]
         per_row = 2 if width >= 50 and len(self.panels) == 4 else len(self.panels)
 
         def draw(pdf: _Report) -> None:
@@ -605,7 +704,7 @@ class ImageBlock:
             if per_row < len(self.panels) and 210 - MARGIN - x > 38:   # explanation in the free column on the right
                 pdf.set_y(first + 4.3)
                 if self.legend:
-                    pdf.legend(x, vertical=True)
+                    pdf.legend(x, True, entries)
                     pdf.ln(2)
                 for note in self.notes:
                     pdf.paragraph(note, 8, SOFT, x=x, width=210 - MARGIN - x)
@@ -615,7 +714,7 @@ class ImageBlock:
                 pdf.set_y(bottom + 1.5)
                 x = MARGIN
                 if self.legend:
-                    pdf.legend(MARGIN, vertical=False)
+                    pdf.legend(MARGIN, False, entries)
                     x = pdf.get_x() + 2
                 pdf.set_y(bottom + 1.8)
                 pdf.paragraph(" ".join(self.notes), 7.5, SOFT, x=x, width=210 - MARGIN - x)
@@ -661,6 +760,9 @@ def _alerts(case: dict) -> Block | None:
         boxes.append(("DEMO MODEL", "Bu sonuç sahte veriyle eğitilmiş deneme modelinden gelmiştir. "
                                     "Hiçbir tıbbi anlamı yoktur.", RED, (252, 232, 232)))
     for warning in case.get("warnings") or []:
+        # The preparation's milder remarks stand in its own section, next to what they are about.
+        if warning.get("source") == "preparation" and warning["level"] != "strong" and case.get("preparation"):
+            continue
         strong = warning["level"] == "strong"
         boxes.append(("ÖNEMLİ GİRDİ UYARISI:" if strong else "Girdi uyarısı:", warning["message"],
                       RED if strong else AMBER, (252, 232, 232) if strong else (253, 245, 228)))
@@ -670,6 +772,23 @@ def _alerts(case: dict) -> Block | None:
             pdf.ln(1 if index else 0)
             pdf.note_box(*box)
     return Block(draw) if boxes else None
+
+
+def _preparation(case: dict) -> Block | None:
+    """What was done to the raw scans before the model saw them."""
+    preparation = case.get("preparation")
+    if not preparation:
+        return None
+
+    def draw(pdf: _Report) -> None:
+        pdf.heading("Görüntü hazırlığı")
+        pdf.table(*preparation_table(preparation), [40, 50, 30, 62], size=8.5)
+        pdf.paragraph(preparation_sentence(preparation), 8.2)
+        for warning in case.get("warnings") or []:
+            if warning.get("source") == "preparation" and warning["level"] != "strong":
+                pdf.ln(0.6)
+                pdf.paragraph("Uyarı: " + warning["message"], 8.2, AMBER)
+    return Block(draw)
 
 
 def _finding(case: dict) -> Block:
@@ -742,11 +861,12 @@ def _mask_note(case: dict, key: KeySlice) -> str:
 
 
 def _case_images(case: dict, case_dir: Path) -> ImageBlock | None:
-    if not (case_dir / "flair.nii.gz").is_file():
+    if not reference_scan(case_dir).is_file():
         return None
     marked = effective_analysis(case)["has_tumor"]
     # Without a mask there is nothing to outline, so the space goes to the other two sequences.
-    key = load_key_slice(case, case_dir, ("flair", "t1ce") if marked else ("flair", "t1ce", "t1", "t2"))
+    present = [m for m in SEQUENCE_NAMES if (case_dir / f"{m}.nii.gz").is_file()]
+    key = load_key_slice(case, case_dir, tuple(present[:2] if marked else present))
     fov = field_of_view([key])
     panels = []
     for name in key.planes:
@@ -757,7 +877,7 @@ def _case_images(case: dict, case_dir: Path) -> ImageBlock | None:
     return ImageBlock(heading, panels, fov, [_mask_note(case, key), RADIOLOGICAL_NOTE], legend=marked)
 
 
-def _comparison_table(comparison: dict) -> Block:
+def _comparison_table(comparison: dict, aligned: bool = False) -> Block:
     earlier, later = comparison["earlier"], comparison["later"]
 
     def draw(pdf: _Report) -> None:
@@ -789,12 +909,49 @@ def _comparison_table(comparison: dict) -> Block:
         for caution in comparison_cautions(comparison):
             pdf.ln(1)
             pdf.note_box("Dikkat:", caution, AMBER, (253, 245, 228))
-        pdf.ln(1)
-        pdf.paragraph(comparison["note"], 8, SOFT)
+        if not aligned:                 # with a change map the two scans *were* aligned
+            pdf.ln(1)
+            pdf.paragraph(comparison["note"], 8, SOFT)
     return Block(draw, starts_page=True)
 
 
-def _comparison_images(case: dict, case_dir: Path, comparison: dict) -> ImageBlock | None:
+def _change(record: dict) -> Block:
+    """The change map in numbers, or why there is none."""
+    result = record.get("result")
+
+    def draw(pdf: _Report) -> None:
+        pdf.heading("Değişim haritası")
+        if record["status"] != "done":
+            pdf.note_box("Harita çıkarılmadı:", record.get("error") or "sebep kaydedilmemiş.", AMBER, (253, 245, 228))
+            return
+        pdf.table(*change_table(result), [62, 30, 30, 30, 30], bold_column=1)
+        pdf.paragraph(change_sentence(result), 8.5)
+        for warning in result.get("warnings") or []:
+            pdf.ln(1)
+            pdf.note_box("Dikkat:", warning["message"], AMBER, (253, 245, 228))
+        pdf.ln(0.8)
+        pdf.paragraph(result["note"], 8, SOFT)
+    return Block(draw)
+
+
+def _change_images(record: dict, folder: Path, cases_dir: Path) -> ImageBlock | None:
+    if record["status"] != "done":
+        return None
+    role = record["result"]["reference_role"]
+    pairs = load_change_slices(cases_dir / record["later"], folder, role)
+    if not pairs:
+        return None
+    fov = field_of_view([key for pair in pairs for key in pair])
+    panels = []
+    for earlier, later in pairs:
+        panels.append(Panel(f"Önceki, {earlier.caption}", render_panel(earlier, role, fov, outline=False)))
+        panels.append(Panel(f"Değişim, {later.caption}", render_panel(later, role, fov, True, change=True)))
+    return ImageBlock(f"Değişimin yeri ({SEQUENCE_NAMES[role]}, tüm tümör)", panels, fov,
+                      ["En çok büyüyen ve en çok küçülen kesit. Numaralar sonraki çekimindir.", RADIOLOGICAL_NOTE],
+                      change=True)
+
+
+def _comparison_images(case: dict, case_dir: Path, comparison: dict, aligned: bool = False) -> ImageBlock | None:
     """Both studies at the same scale: FLAIR pair, then T1ce pair."""
     slices = []
     for side in ("earlier", "later"):
@@ -802,7 +959,7 @@ def _comparison_images(case: dict, case_dir: Path, comparison: dict) -> ImageBlo
         if comparison[side]["id"] != case["id"]:
             # Cases are sibling folders; the id was already validated by the server.
             folder = case_dir.parent / comparison[side]["id"]
-            if not ((folder / "case.json").is_file() and (folder / "flair.nii.gz").is_file()):
+            if not ((folder / "case.json").is_file() and reference_scan(folder).is_file()):
                 return None
             study = json.loads((folder / "case.json").read_text(encoding="utf-8"))
         slices.append((study, load_key_slice(study, folder)))
@@ -813,8 +970,8 @@ def _comparison_images(case: dict, case_dir: Path, comparison: dict) -> ImageBlo
             if name in key.planes:
                 panels.append(Panel(f"{title}, {SEQUENCE_NAMES[name]}, {key.caption}",
                                     render_panel(key, name, fov, outline=True)))
-    notes = ["İki çekim hizalanmadı: her görüntü kendi çalışmasının anahtar kesitidir, düzeyler farklı olabilir. "
-             "Ölçek aynıdır."]
+    notes = [("" if aligned else "İki çekim hizalanmadı: ") + ("Her" if aligned else "her")
+             + " görüntü kendi çalışmasının anahtar kesitidir, düzeyler farklı olabilir. Ölçek aynıdır."]
     return ImageBlock("İki çalışmanın anahtar kesitleri", panels, fov, notes)
 
 
@@ -944,11 +1101,13 @@ def _choose_layout(orders: list[list[Block | ImageBlock]], scratch: _Report) -> 
     return best[1], best[2]
 
 
-def build_report(case: dict, case_dir: Path, comparison: dict | None = None) -> bytes:
+def build_report(case: dict, case_dir: Path, comparison: dict | None = None,
+                 change: tuple[dict, Path] | None = None) -> bytes:
     """Build the PDF for a finished case and return it as bytes.
 
     ``comparison`` is the result of backend.compare.compare_cases; when given, a second
-    page shows both studies side by side. Fields that old cases do not have are left out.
+    page shows both studies side by side. ``change`` is (record, folder) of their change map
+    (backend.change_maps), if one was made. Fields that old cases do not have are left out.
     """
     case_dir = Path(case_dir)
     case = _clean(case)
@@ -958,13 +1117,20 @@ def build_report(case: dict, case_dir: Path, comparison: dict | None = None) -> 
     scratch.add_page()
 
     opening = [_header(case, datetime.now()), _alerts(case), _finding(case), _measurements(case)]
-    images, lesions, model, review = _case_images(case, case_dir), _lesions(case), _model(case), _review(case, scratch)
+    images, lesions, review = _case_images(case, case_dir), _lesions(case), _review(case, scratch)
+    preparation, model = _preparation(case), _model(case)
     if comparison:
-        orders = [[*opening, images, lesions, _comparison_table(comparison),
-                   _comparison_images(case, case_dir, comparison), model, *review]]
+        maps = []
+        if change:
+            record = _clean(change[0])
+            maps = [_change(record), _change_images(record, change[1], case_dir.parent)]
+        aligned = bool(change) and change[0]["status"] == "done"
+        orders = [[*opening, images, lesions, preparation, _comparison_table(comparison, aligned),
+                   _comparison_images(case, case_dir, comparison, aligned), *maps, model, *review]]
     else:
         # If one page is not enough, all text on page 1 and large images on page 2 fills both.
-        orders = [[*opening, images, lesions, model, *review], [*opening, lesions, model, images, *review]]
+        orders = [[*opening, images, lesions, preparation, model, *review],
+                  [*opening, lesions, preparation, model, images, *review]]
     pages, gap = _choose_layout([[part for part in order if part is not None] for order in orders], scratch)
 
     identity = (f"{case.get('patient') or 'Hasta etiketi yok'} · {_date_tr(case.get('study_date'))} · "

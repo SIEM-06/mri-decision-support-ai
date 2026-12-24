@@ -11,6 +11,8 @@ Two tricks matter:
 
 from __future__ import annotations
 
+import re
+
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
@@ -48,9 +50,11 @@ def _is_foreign(headers: Headers) -> bool:
 class LocalOnlyMiddleware:
     """Refuse foreign writes and oversized bodies; add the security headers to every answer."""
 
-    def __init__(self, app, max_body_bytes: int):
+    def __init__(self, app, max_body_bytes: int, large_paths: str = "(?!)", large_body_bytes: int = 0):
+        """``large_paths``: pattern of the addresses that take a whole hospital study, up to ``large_body_bytes``."""
         self.app = app
         self.max_body_bytes = max_body_bytes
+        self.large_paths, self.large_body_bytes = re.compile(large_paths), large_body_bytes
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -65,8 +69,9 @@ class LocalOnlyMiddleware:
         if scope["method"] not in SAFE_METHODS and _is_foreign(headers):
             answer = JSONResponse({"detail": "Bu istek başka bir siteden geldi; reddedildi."}, 403)
             return await answer(scope, receive, send_with_headers)
+        limit = self.large_body_bytes if self.large_paths.fullmatch(scope["path"]) else self.max_body_bytes
         length = headers.get("content-length", "")
-        if length.isdigit() and int(length) > self.max_body_bytes:
+        if length.isdigit() and int(length) > limit:
             answer = JSONResponse({"detail": "Gönderilen dosyalar çok büyük."}, 413)
             return await answer(scope, receive, send_with_headers)
 
@@ -77,7 +82,7 @@ class LocalOnlyMiddleware:
             nonlocal received
             message = await receive()
             received += len(message.get("body", b""))
-            if received > self.max_body_bytes:
+            if received > limit:
                 raise HTTPException(413, "Gönderilen dosyalar çok büyük.")
             return message
 

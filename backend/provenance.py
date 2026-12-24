@@ -18,6 +18,7 @@ from src.brats.model import pick_device
 
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARIES = ("torch", "monai", "numpy", "scipy", "nibabel")
+PREPARATION_LIBRARIES = ("SimpleITK", "pydicom", "numpy", "scipy", "nibabel", "torch")
 
 
 def sha256_file(path: Path) -> str:
@@ -47,14 +48,19 @@ def _version(name: str) -> str | None:
         return None
 
 
+def library_versions(names: tuple[str, ...] = LIBRARIES) -> dict:
+    return {"python": platform.python_version()} | {name: _version(name) for name in names}
+
+
 def describe_run(case_dir: Path, model_sha256: str, settings: dict) -> dict:
     """The ``provenance`` field of a case. ``input_sha256`` is of the stored files, so it can be re-checked later."""
     return {
         "model_sha256": model_sha256,
         "app_version": __version__,
         "git_commit": git_commit(),
-        "libraries": {"python": platform.python_version()} | {name: _version(name) for name in LIBRARIES},
+        "libraries": library_versions(),
         "device": str(pick_device()),
         "settings": dict(settings),
-        "input_sha256": {m: sha256_file(case_dir / f"{m}.nii.gz") for m in MODALITIES},
+        "input_sha256": {m: sha256_file(case_dir / f"{m}.nii.gz") for m in MODALITIES
+                         if (case_dir / f"{m}.nii.gz").is_file()},
     }

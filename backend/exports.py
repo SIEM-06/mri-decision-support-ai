@@ -30,7 +30,7 @@ def timeline(cases: list[dict], patient: str) -> dict:
 def export_case(case: dict) -> dict:
     """Measurements, where they came from, and the review. ``measurements`` is what the screen shows."""
     keys = ("id", "name", "patient", "study_date", "created_at", "finished_at", "shape", "sample", "sample_note",
-            "warnings", "provenance", "model", "stability", "review", "reviews", "correction")
+            "warnings", "preparation", "provenance", "model", "stability", "review", "reviews", "correction")
     return {
         "app": "NeuraScan", "app_version": __version__, "exported_at": now(), "note": EXPORT_NOTE,
         "measurement_source": measurement_source(case),

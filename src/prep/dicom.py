@@ -12,6 +12,7 @@ headers is written to disk.
 
 from __future__ import annotations
 
+import errno
 import logging
 import math
 import os
@@ -46,6 +47,8 @@ MAX_SERIES_VOXELS = 400_000_000    # 1.6 GB as float32
 MAX_SIDE = 4096
 MIN_SLICES = 10                    # fewer cannot cover a brain: localizers, single images
 MAX_VOLUMES_PER_SERIES = 6         # more repeats than this is a time series (perfusion, fMRI, DTI)
+
+DISK_FULL = "Diskte yer kalmadı. Biraz yer açıp yeniden dene."
 
 # ---- geometry tolerances -----------------------------------------------------------
 SAME_POSITION_MM = 0.05
@@ -155,8 +158,11 @@ class Series:
 
 
 # ---- ZIP -----------------------------------------------------------------------------
-def unpack_zip(source: str | Path, target: str | Path) -> int:
+def unpack_zip(source: str | Path, target: str | Path, names: dict[Path, str] | None = None) -> int:
     """Unpack a ZIP into the new or empty folder ``target``; returns the number of files.
+
+    ``names``, if given, is filled with written file -> its name in the archive, to show on the
+    screen. It can hold the patient's name, so it must stay in memory.
 
     Files are written as 000001.dcm, 000002.dcm, ... Names from the archive are
     never used: they could point outside the folder, be illegal on Windows, or
@@ -169,7 +175,7 @@ def unpack_zip(source: str | Path, target: str | Path) -> int:
     created = not target.exists()
     target.mkdir(parents=True, exist_ok=True)
     try:
-        return _unpack(source, target)
+        return _unpack(source, target, names)
     except PrepError:
         _empty(target, created)
         raise
@@ -178,6 +184,8 @@ def unpack_zip(source: str | Path, target: str | Path) -> int:
         raise PrepError("zip_broken", "ZIP dosyası bozuk ya da desteklenmeyen biçimde; açılamadı.") from None
     except OSError as exc:
         _empty(target, created)
+        if exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None)):
+            raise PrepError("disk_full", DISK_FULL) from None
         raise PrepError("zip_io", f"ZIP açılırken dosya yazılamadı ya da okunamadı ({exc.strerror}).") from None
 
 
@@ -188,7 +196,7 @@ def _empty(target: Path, remove_folder: bool) -> None:
         target.rmdir()
 
 
-def _unpack(source: str | Path, target: Path) -> int:
+def _unpack(source: str | Path, target: Path, names: dict[Path, str] | None) -> int:
     count, total = 0, 0
     with zipfile.ZipFile(source) as archive:
         entries = [e for e in archive.infolist() if not e.is_dir()]
@@ -204,11 +212,16 @@ def _unpack(source: str | Path, target: Path) -> int:
             suffix = next((s for s in (".nii.gz", ".nii") if name.endswith(s)), ".dcm")
             count += 1
             written = 0
-            with archive.open(entry) as stream, open(target / f"{count:06d}{suffix}", "xb") as out:
+            path = target / f"{count:06d}{suffix}"
+            if names is not None:
+                names[path] = entry.filename.replace("\\", "/").rsplit("/", 1)[-1]
+            with archive.open(entry) as stream, open(path, "xb") as out:
                 while chunk := stream.read(1024 * 1024):
                     written += len(chunk)
                     total += len(chunk)
-                    if written > MAX_FILE_BYTES or total > MAX_ZIP_BYTES or total > free:
+                    if total > free:
+                        raise PrepError("disk_full", DISK_FULL)
+                    if written > MAX_FILE_BYTES or total > MAX_ZIP_BYTES:
                         raise PrepError("zip_too_large", "ZIP açılınca izin verilenden büyük oluyor; açılmadı.")
                     # Small files may compress extremely well; only a large ratio at a large size is a bomb.
                     if written > 64 * 1024 * 1024 and written > MAX_ZIP_RATIO * max(entry.compress_size, 1):
@@ -638,6 +651,36 @@ def _decode_compressed(path: Path, frames: int, rows: int, columns: int) -> np.n
     return sitk.GetArrayFromImage(reader.Execute()).reshape(frames, rows, columns)
 
 
+def middle_slice(series: Series) -> tuple[np.ndarray, tuple[float, float]]:
+    """(pixels [row, column], mm between rows and columns) of the middle image, for a preview."""
+    if not series.usable:
+        raise PrepError("series_unusable", f"Bu seri kullanılamaz: {series.problem}")
+    item = series.slices[len(series.slices) // 2]
+    frames = _decode(item.path, series.rows, series.columns)
+    if item.frame >= len(frames):
+        raise PrepError("pixels", "Çok kareli dosyada beklenen kesit yok.")
+    return frames[item.frame], series.pixel_spacing
+
+
+def _axes(series: Series) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Unit vectors (LPS): along a row, along a column, from slice to slice."""
+    row, column = np.array(series.row_direction), np.array(series.column_direction)
+    row = row / np.linalg.norm(row)
+    column = column - row * (row @ column)
+    column = column / np.linalg.norm(column)
+    return row, column, np.cross(row, column)
+
+
+def grid_of(series: Series) -> tuple[tuple[int, int, int], np.ndarray]:
+    """(shape, affine) load_volume gives for a complete, straight series, from the headers alone."""
+    row, column, normal = _axes(series)
+    between_rows, between_columns = series.pixel_spacing
+    affine = np.eye(4)
+    affine[:3, 0], affine[:3, 1] = row * between_columns, column * between_rows
+    affine[:3, 2], affine[:3, 3] = normal * series.slice_spacing, series.slices[0].position
+    return (series.columns, series.rows, series.num_slices), np.diag([-1.0, -1.0, 1.0, 1.0]) @ affine
+
+
 def load_volume(series: Series) -> tuple[np.ndarray, np.ndarray]:
     """The voxels of one series and where they lie: (float32 array [column, row, slice], affine).
 
@@ -661,11 +704,7 @@ def load_volume(series: Series) -> tuple[np.ndarray, np.ndarray]:
         raise PrepError("not_finite", "Seride geçersiz (NaN ya da sonsuz) voksel değeri var.")
     volume = volume.transpose(2, 1, 0)
 
-    row, column = np.array(series.row_direction), np.array(series.column_direction)
-    row = row / np.linalg.norm(row)
-    column = column - row * (row @ column)
-    column = column / np.linalg.norm(column)
-    normal = np.cross(row, column)
+    row, column, normal = _axes(series)
     between_rows, between_columns = series.pixel_spacing
     positions = np.array([s.position for s in series.slices])
     along = positions @ normal

@@ -104,8 +104,22 @@ def _group(facts: dict[str, dict], key: str) -> dict:
     return {value: ", ".join(names) for value, names in groups.items()}
 
 
-def quality_warnings(facts: dict[str, dict]) -> list[dict]:
-    """Turn per-sequence facts (modality -> sequence_facts) into a list of warnings."""
+# Remarks of the preparation step after which the result is likely wrong, not just less reliable.
+_STRONG_PREPARATION = {"partial_coverage", "dates_differ"}
+
+
+def preparation_warnings(found: list[dict]) -> list[dict]:
+    """The preparation step's own remarks ({code, message, role?}) as case warnings."""
+    return [{"code": w["code"], "level": "strong" if w["code"] in _STRONG_PREPARATION else "warn",
+             "message": w["message"], "source": "preparation"} for w in found]
+
+
+def quality_warnings(facts: dict[str, dict], prepared_here: bool = False) -> list[dict]:
+    """Turn per-sequence facts (modality -> sequence_facts) into a list of warnings.
+
+    ``prepared_here``: the grid was made by our own preparation step, which cuts it to the brain on purpose. Then
+    another size than BraTS says nothing about the input.
+    """
     warnings: list[dict] = []
 
     def add(code: str, level: str, message: str) -> None:
@@ -132,7 +146,7 @@ def quality_warnings(facts: dict[str, dict]) -> list[dict]:
 
     # 3. Grid size different from BraTS (same for all four after the hard check).
     shape = facts[reference]["shape"]
-    if facts[reference]["lps_shape"] != BRATS_SHAPE:
+    if not prepared_here and facts[reference]["lps_shape"] != BRATS_SHAPE:
         add("shape", "warn",
             f"Hacim boyutu {' × '.join(map(str, shape))}; BraTS çekimleri 240 × 240 × 155. "
             "Girdi BraTS biçiminde hazırlanmamış olabilir.")

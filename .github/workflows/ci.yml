@@ -18,7 +18,7 @@ jobs:
           - { os: ubuntu-latest, python: "3.13" }
           - { os: windows-latest, python: "3.13" }    # where the program is mostly used
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PYTHONUTF8: "1"           # only for printing Turkish text in the log
     steps:
@@ -32,7 +32,7 @@ jobs:
       - run: pip install "torch>=2.8,<2.16" --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -r requirements-dev.txt
       - run: pip check
-      - run: python -m pytest -v
+      - run: python -m pytest -v -n 2 --durations=15
       # Pure frontend helpers; Node ships with the runners, nothing to install.
       - if: runner.os == 'Linux'
         run: node --test tests/js/*.mjs

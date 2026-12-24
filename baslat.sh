@@ -23,7 +23,7 @@ if ! "$PY" -m pip --version >/dev/null 2>&1; then
 fi
 
 if ! cmp -s requirements.txt .venv/kurulu-requirements.txt; then
-    echo "Paketler yükleniyor. İlk seferde birkaç dakika sürer ve internet gerekir..."
+    echo "Paketler yükleniyor. İlk kurulumda ve güncellemeden sonra bir kez yapılır; birkaç dakika sürer, internet gerekir..."
     "$PY" -m pip install --disable-pip-version-check -r requirements.txt
     cp requirements.txt .venv/kurulu-requirements.txt
 fi
