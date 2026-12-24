@@ -26,7 +26,8 @@ def place(data, spacing=2.0):
     return to_sitk(data, affine)
 
 
-@pytest.mark.parametrize("angles, shift", [((0, 0, 0), (0, 0, 0)), ((6, -4, 8), (7, -5, 4)), ((0, 0, -12), (25, 10, -30))])
+@pytest.mark.parametrize("angles, shift", [((0, 0, 0), (0, 0, 0)), ((6, -4, 8), (7, -5, 4)), ((0, 0, -12), (25, 10, -30)),
+                                           ((26, 0, 0), (0, 20, 0))])
 def test_known_movement_is_found_across_contrasts(angles, shift):
     a, inside = head(1)
     b, _ = head(1, contrast=2)

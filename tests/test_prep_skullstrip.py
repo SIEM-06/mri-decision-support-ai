@@ -64,7 +64,7 @@ def test_mask_lands_on_the_grid_of_the_input(monkeypatch):
     """With a stand-in network ("bright is brain") the mask must come back exactly where the ball is."""
     monkeypatch.setattr(K, "_run", lambda volume: volume - 0.5)
     image = fake_head()
-    mask = K.brain_mask(image)
+    mask = K.on_grid(K.find_brain(image), image)
     assert mask.GetSize() == image.GetSize() and mask.GetOrigin() == image.GetOrigin()
     truth = sitk.GetArrayFromImage(image) > 500
     found = sitk.GetArrayFromImage(mask) > 0
@@ -80,19 +80,19 @@ def test_only_the_largest_piece_counts_and_holes_are_filled(monkeypatch):
         return score
 
     monkeypatch.setattr(K, "_run", network)
-    blobs, count = ndimage.label(sitk.GetArrayFromImage(K.brain_mask(fake_head())))
+    blobs, count = ndimage.label(sitk.GetArrayFromImage(K.find_brain(fake_head())))
     assert count == 1 and ndimage.binary_fill_holes(blobs).sum() == (blobs > 0).sum()
 
 
 def test_implausible_results_are_refused(monkeypatch):
     monkeypatch.setattr(K, "_run", lambda volume: np.full(volume.shape, -1.0))
     with pytest.raises(PrepError) as error:
-        K.brain_mask(fake_head())
+        K.find_brain(fake_head())
     assert error.value.code == "no_brain"
     monkeypatch.setattr(K, "_run", lambda volume: volume - 0.5)
     with pytest.raises(PrepError) as error:
-        K.brain_mask(fake_head(spacing=1.3))         # a ball of 430 cm3 is no adult brain
+        K.find_brain(fake_head(spacing=1.3))         # a ball of 430 cm3 is no adult brain
     assert error.value.code == "brain_volume"
     empty = sitk.Image(64, 64, 64, sitk.sitkFloat32)
     with pytest.raises(PrepError):
-        K.brain_mask(empty)
+        K.find_brain(empty)

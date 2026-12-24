@@ -32,12 +32,8 @@ def world(contrast, seed=1):
 @pytest.fixture
 def fake_brain(monkeypatch):
     """The brain finder answers with the true ellipsoid."""
-    def brain_mask(image):
-        _, affine, inside = world(1)
-        truth = to_sitk(inside.astype(np.uint8), affine)
-        return sitk.Resample(truth, image, sitk.Transform(), sitk.sitkNearestNeighbor, 0)
-
-    monkeypatch.setattr(P, "brain_mask", brain_mask)
+    _, affine, inside = world(1)
+    monkeypatch.setattr(P, "find_brain", lambda image: to_sitk(inside.astype(np.float32), affine))
 
 
 def save(path, data, affine):

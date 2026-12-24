@@ -397,7 +397,7 @@ def scan_folder(path: str | Path) -> list[Series]:
         raise PrepError("not_found", "Klasör bulunamadı.")
     subjects = _Counter()
     groups: dict[tuple, list[_Image]] = {}
-    seen: set[tuple[str, int]] = set()
+    seen: set[tuple] = set()
     duplicates: Counter = Counter()
     found = 0
     for file in ([root] if root.is_file() else _files(root)):
@@ -416,10 +416,12 @@ def scan_folder(path: str | Path) -> list[Series]:
         for image in images:
             group = (image.subject, image.series)
             # The same image exported twice (copied folders on a CD) must not count as a second volume.
-            if image.instance and (image.instance, image.frame) in seen:
+            # The position is part of the test because bad anonymisers give every slice the same id.
+            identity = (image.series, image.instance, image.frame, image.position)
+            if image.instance and identity in seen:
                 duplicates[group] += 1
                 continue
-            seen.add((image.instance, image.frame))
+            seen.add(identity)
             groups.setdefault(group, []).append(image)
     if found == 0:
         raise PrepError("no_dicom", "Klasörde okunabilen DICOM dosyası yok.")

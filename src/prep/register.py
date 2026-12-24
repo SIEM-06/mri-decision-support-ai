@@ -10,6 +10,8 @@ decided afterwards by two measured things:
 * ``quality``: how well edges of the two images run along each other inside the
   brain (0 = unrelated, 1 = identical). Different heads, or the same head left
   crooked, score low because their folds do not coincide.
+* ``sharpness``: how much of that is lost when the scan is pushed 6 mm away. Two
+  different heads fit equally badly everywhere, so they lose almost nothing.
 * ``spread_mm``: the search is started from different positions; a trustworthy
   answer does not depend on the start.
 """
@@ -25,7 +27,9 @@ from scipy import ndimage
 from src.prep.errors import PrepError
 
 WORK_SPACING_MM = 2.0
-MIN_QUALITY = 0.35
+# Set from right and wrong pairs of real scans; the measured numbers are in docs/HAZIRLIK_HATTI.md.
+MIN_QUALITY = 0.25
+MIN_SHARPNESS = 0.12
 MAX_SPREAD_MM = 2.0
 _SAMPLING_SEED = 1234
 
@@ -37,6 +41,7 @@ class Registration:
     transform: sitk.Euler3DTransform
     ok: bool
     quality: float
+    sharpness: float
     spread_mm: float
     rotation_deg: float
     shift_mm: float                      # how far the centre of the fixed brain (or image) moves
@@ -102,12 +107,12 @@ def edge_agreement(fixed: np.ndarray, moving: np.ndarray, inside: np.ndarray) ->
     T1 and T2 can be compared. Unrelated images give 1/3 (random directions),
     which is mapped to 0.
     """
-    a = np.stack(np.gradient(ndimage.gaussian_filter(fixed.astype(np.float32), 1.0)))
-    b = np.stack(np.gradient(ndimage.gaussian_filter(moving.astype(np.float32), 1.0)))
+    a = np.stack(np.gradient(ndimage.gaussian_filter(fixed.astype(np.float32), 0.5)))
+    b = np.stack(np.gradient(ndimage.gaussian_filter(moving.astype(np.float32), 0.5)))
     size_a, size_b = np.sqrt((a ** 2).sum(axis=0)), np.sqrt((b ** 2).sum(axis=0))
     if inside.sum() < 100:
         return 0.0
-    clear = inside & (size_a > np.percentile(size_a[inside], 60)) & (size_b > np.percentile(size_b[inside], 30))
+    clear = inside & (size_a > np.percentile(size_a[inside], 40)) & (size_b > np.percentile(size_b[inside], 30))
     if clear.sum() < 100:
         return 0.0
     cosine = (a * b).sum(axis=0)[clear] / (size_a[clear] * size_b[clear])
@@ -145,32 +150,79 @@ def register(fixed: sitk.Image, moving: sitk.Image, mask: sitk.Image | None = No
     header = sitk.Euler3DTransform(centre.tolist(), 0.0, 0.0, 0.0)
     shifted = sitk.Euler3DTransform(header)
     shifted.SetTranslation((_centre_of_mass(m) - _centre_of_mass(f)).tolist())
+    judge = _Judge(small_fixed, small_moving, inside, corners, centre)
+    result = _search(f, m, wide_mask, [header, shifted], (4, 2, 1), judge)
+    if not result.ok:
+        # Rare: the head was turned by 20 degrees or more. Try many turned starts coarsely, keep the best three.
+        tries = []
+        for nod in (-25.0, 0.0, 25.0):
+            for turn in (-25.0, 0.0, 25.0):
+                start = sitk.Euler3DTransform(shifted)
+                start.SetRotation(float(np.radians(nod)), 0.0, float(np.radians(turn)))
+                try:
+                    tries.append(_optimise(f, m, wide_mask, start, (4,)))
+                except RuntimeError:
+                    continue
+        tries.sort(key=lambda run: run[1])
+        if tries:
+            second = _search(f, m, wide_mask, [t for t, _ in tries[:3]], (2, 1), judge)
+            result = second if second.ok or second.quality > result.quality else result
+    return result
+
+
+@dataclass(frozen=True)
+class _Judge:
+    """Turns a found transform into a :class:`Registration` with its measured quality."""
+
+    fixed: sitk.Image
+    moving: sitk.Image
+    inside: np.ndarray
+    corners: np.ndarray
+    centre: np.ndarray
+
+    def __call__(self, best: sitk.Euler3DTransform, spread: float) -> Registration:
+        # The outline of any two heads can be made to match, so only the inside is judged.
+        deep = ndimage.binary_erosion(self.inside, iterations=2)
+        pushed = sitk.Euler3DTransform(best)
+        pushed.SetParameters(np.add(best.GetParameters(), [0, 0, 0, 4.0, 4.0, 0]).tolist())
+        still = sitk.GetArrayFromImage(self.fixed)
+        quality, elsewhere = (edge_agreement(still, sitk.GetArrayFromImage(
+            sitk.Resample(self.moving, self.fixed, t, sitk.sitkLinear, 0.0)), deep) for t in (best, pushed))
+        sharpness = quality - elsewhere
+        reason = None
+        if quality < MIN_QUALITY or sharpness < MIN_SHARPNESS:
+            reason = ("Görüntülerin kenarları üst üste gelmiyor (başka bir hasta, başka bir bölge ya da "
+                      "çok bozuk görüntü olabilir).")
+        elif spread > MAX_SPREAD_MM:
+            reason = "Hizalama başlangıç konumuna göre değişiyor; sonuç güvenilir değil."
+        shift = float(np.linalg.norm(np.subtract(best.TransformPoint(self.centre.tolist()), self.centre)))
+        return Registration(best, reason is None, quality, sharpness, spread, rotation_degrees(best), shift, reason)
+
+
+def _search(f: sitk.Image, m: sitk.Image, mask: sitk.Image | None, starts: list[sitk.Euler3DTransform],
+            levels: tuple[int, ...], judge: _Judge) -> Registration:
+    """Optimise from every start, take the best match and check that another start agrees with it."""
     runs = []
-    for start in (header, shifted):
+    for start in starts:
         try:
-            runs.append(_optimise(f, m, wide_mask, start, (4, 2, 1)))
-        except RuntimeError:                       # the start does not overlap at all
+            runs.append(_optimise(f, m, mask, start, levels))
+        except RuntimeError:                       # this start does not overlap at all
             continue
     if not runs:
-        return Registration(header, False, 0.0, float("inf"), 0.0, 0.0, "Seriler hiç örtüşmüyor.")
+        return Registration(starts[0], False, 0.0, 0.0, float("inf"), 0.0, 0.0, "Seriler hiç örtüşmüyor.")
     runs.sort(key=lambda run: run[1])
     best = runs[0][0]
-    # How far the answers of the different starts lie apart. One start failing outright is
-    # normal (a header may be far off); then a restart near the best answer must return to it.
+    # One start failing outright is normal (a header may be far off); then a restart
+    # from a nudged position must come back to the best answer.
     nudged = sitk.Euler3DTransform(best)
     nudged.SetParameters(np.add(best.GetParameters(), [0.07, -0.07, 0.07, 5.0, -5.0, 5.0]).tolist())
-    again = _optimise(f, m, wide_mask, nudged, (2, 1))[0]
-    spread = min([_shift_between(best, again, corners)] + [_shift_between(best, r[0], corners) for r in runs[1:]])
-
-    moved = sitk.GetArrayFromImage(sitk.Resample(small_moving, small_fixed, best, sitk.sitkLinear, 0.0))
-    quality = edge_agreement(sitk.GetArrayFromImage(small_fixed), moved, inside)
-    reason = None
-    if quality < MIN_QUALITY:
-        reason = "Görüntülerin kenarları üst üste gelmiyor (başka bir hasta, başka bir bölge ya da çok bozuk görüntü olabilir)."
-    elif spread > MAX_SPREAD_MM:
-        reason = "Hizalama başlangıç konumuna göre değişiyor; sonuç güvenilir değil."
-    return Registration(best, reason is None, quality, spread, rotation_degrees(best),
-                        float(np.linalg.norm(np.subtract(best.TransformPoint(centre.tolist()), centre))), reason)
+    others = [transform for transform, _ in runs[1:]]
+    try:
+        others.append(_optimise(f, m, mask, nudged, (2, 1))[0])
+    except RuntimeError:
+        pass
+    spread = min((_shift_between(best, other, judge.corners) for other in others), default=float("inf"))
+    return judge(best, spread)
 
 
 def rotation_degrees(transform: sitk.Euler3DTransform) -> float:

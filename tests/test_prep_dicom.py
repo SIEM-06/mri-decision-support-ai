@@ -121,6 +121,12 @@ def test_same_image_twice_is_used_once(tmp_path):
     assert s.num_slices == 20 and s.warnings[0]["code"] == "duplicate_files"
 
 
+def test_slices_that_share_one_id_are_all_kept(tmp_path):
+    write_series(tmp_path / "a", SOPInstanceUID="1.2.3.4")
+    (s,) = scan_folder(tmp_path)
+    assert s.num_slices == 20 and not s.warnings
+
+
 def test_two_echoes_in_one_series_become_two_volumes(tmp_path):
     write_series(tmp_path / "a", EchoTime=20.0)
     write_series(tmp_path / "b", EchoTime=90.0)

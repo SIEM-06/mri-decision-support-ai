@@ -30,7 +30,7 @@ from src.prep.dicom import MAX_SERIES_VOXELS, Series, load_volume
 from src.prep.errors import PrepError
 from src.prep.register import Registration, register
 from src.prep.series import NAMES, ROLES
-from src.prep.skullstrip import PLAUSIBLE_CM3, brain_mask
+from src.prep.skullstrip import PLAUSIBLE_CM3, find_brain, on_grid
 
 logger = logging.getLogger(__name__)
 
@@ -315,13 +315,15 @@ def prepare(inputs: Mapping[str, str | Path | Series], out_dir: str | Path, prog
     fixed = scans[reference].image
     if scans[reference].stripped:
         found = ndimage.binary_fill_holes(sitk.GetArrayViewFromImage(fixed) != 0)
-        mask = sitk.GetImageFromArray(found.astype(np.uint8))
-        mask.CopyInformation(fixed)
+        brain = sitk.GetImageFromArray(found.astype(np.float32))
+        brain.CopyInformation(fixed)
         step("brain", "Kafatası zaten ayrılmış; beyin maskesi görüntünün kendisinden alındı.", role=reference)
     else:
-        mask = brain_mask(fixed)
-        volume = float(sitk.GetArrayViewFromImage(mask).sum()) * float(np.prod(fixed.GetSpacing())) / 1000.0
+        brain = find_brain(fixed)
+        volume = float(sitk.GetArrayViewFromImage(brain).sum()) * float(np.prod(brain.GetSpacing())) / 1000.0
         step("brain", "Beyin kafatasından ayrıldı.", role=reference, brain_cm3=round(volume))
+
+    mask = on_grid(brain, fixed)
 
     # 3. Align the others to it.
     aligned: dict[str, Registration] = {}
@@ -330,7 +332,8 @@ def prepare(inputs: Mapping[str, str | Path | Series], out_dir: str | Path, prog
         result = register(fixed, scans[role].image, mask)
         aligned[role] = result
         step("align", f"{NAMES[role]}, {NAMES[reference]} üzerine hizalandı." if result.ok
-             else f"{NAMES[role]} hizalanamadı.", role=role, ok=result.ok, quality=round(result.quality, 3),
+             else f"{NAMES[role]} hizalanamadı.", role=role, ok=result.ok,
+             quality=round(result.quality, 3), sharpness=round(result.sharpness, 3),
              spread_mm=round(result.spread_mm, 2) if np.isfinite(result.spread_mm) else None,
              rotation_deg=round(result.rotation_deg, 2), shift_mm=round(result.shift_mm, 2))
         if not result.ok:
@@ -340,8 +343,7 @@ def prepare(inputs: Mapping[str, str | Path | Series], out_dir: str | Path, prog
     report("write", total - 1, total)
     grid = _prepared_grid(fixed, mask)
     affine = _affine_of(grid)
-    soft = sitk.Resample(mask, grid, sitk.Transform(), sitk.sitkLinear, 0.0, sitk.sitkFloat32)
-    brain = _voxels(soft) > 0.5
+    inside = _voxels(on_grid(brain, grid)) > 0
     images, transforms = {}, {}
     for role in roles:
         if role in aligned and not aligned[role].ok:
@@ -350,17 +352,17 @@ def prepare(inputs: Mapping[str, str | Path | Series], out_dir: str | Path, prog
         source = scans[role].image
         data = _resample(source, grid, transform)
         seen = _field_of_view(source, grid, transform)
-        coverage = float(np.count_nonzero(seen & brain)) / max(int(brain.sum()), 1)
+        coverage = float(np.count_nonzero(seen & inside)) / max(int(inside.sum()), 1)
         if coverage < FULL_COVERAGE:
             warn("partial_coverage", f"{NAMES[role]} beynin yalnızca %{coverage * 100:.0f} kadarını gösteriyor; "
                                      "görünmeyen bölgede sonuç eksik olur.", role)
-        data[~brain] = 0.0
+        data[~inside] = 0.0
         images[role] = _save(data.astype(np.float32), affine, out / f"{role}.nii.gz")
         transforms[role] = _matrix(transform).tolist()
-    mask_path = _save(brain.astype(np.uint8), affine, out / "brain_mask.nii.gz")
+    mask_path = _save(inside.astype(np.uint8), affine, out / "brain_mask.nii.gz")
     native = str(scans[reference].source) if scans[reference].source else _save(
         _voxels(fixed).astype(np.float32), scans[reference].affine, out / "native_reference.nii.gz")
-    step("write", "1 mm ızgaraya yazıldı; beyin dışı sıfırlandı.", shape=list(brain.shape))
+    step("write", "1 mm ızgaraya yazıldı; beyin dışı sıfırlandı.", shape=list(inside.shape))
     report("write", total, total)
     return Prepared(images, mask_path, native, reference, transforms, grids, steps, warnings)
 

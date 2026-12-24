@@ -109,9 +109,11 @@ def _head_box(volume: np.ndarray) -> tuple[slice, ...]:
     return tuple(slice(max(s.start - 8, 0), s.stop + 8) for s in ndimage.find_objects(head.astype(np.uint8))[0])
 
 
-def brain_mask(image: sitk.Image) -> sitk.Image:
-    """Mask (uint8, 0/1) of the brain on the grid of ``image``, a 3D head scan with the skull on.
+def find_brain(image: sitk.Image) -> sitk.Image:
+    """The brain in ``image``, a 3D head scan with the skull on, as a 1 mm float image (1 inside, 0 outside).
 
+    It has its own grid, finer than most scans, so that it can be put on any
+    other grid without the stair steps of thick slices: see :func:`on_grid`.
     Raises PrepError when no plausible brain is found.
     """
     cube, volume = _network_input(image)
@@ -122,11 +124,14 @@ def brain_mask(image: sitk.Image) -> sitk.Image:
     if count == 0:
         raise PrepError("no_brain", "Görüntüde beyin bulunamadı. Bu bir kafa MR'ı mı?")
     found = ndimage.binary_fill_holes(blobs == int(np.argmax(np.bincount(blobs.ravel())[1:])) + 1)
-
-    soft = sitk.GetImageFromArray(found.transpose(2, 1, 0).astype(np.float32))
-    soft.CopyInformation(cube)
-    mask = sitk.Resample(soft, image, sitk.Transform(), sitk.sitkLinear, 0.0, sitk.sitkFloat32) > 0.5
-    volume_cm3 = float(sitk.GetArrayViewFromImage(mask).sum()) * float(np.prod(image.GetSpacing())) / 1000.0
+    volume_cm3 = float(np.count_nonzero(found)) / 1000.0
     if not PLAUSIBLE_CM3[0] <= volume_cm3 <= PLAUSIBLE_CM3[1]:
         raise PrepError("brain_volume", f"Bulunan beyin hacmi olağandışı ({volume_cm3:.0f} cm³); beyin ayrılamadı.")
-    return mask
+    soft = sitk.GetImageFromArray(found.transpose(2, 1, 0).astype(np.float32))
+    soft.CopyInformation(cube)
+    return soft
+
+
+def on_grid(brain: sitk.Image, grid: sitk.Image) -> sitk.Image:
+    """The brain as a mask (uint8, 0/1) on the voxels of ``grid``."""
+    return sitk.Resample(brain, grid, sitk.Transform(), sitk.sitkLinear, 0.0, sitk.sitkFloat32) > 0.5
