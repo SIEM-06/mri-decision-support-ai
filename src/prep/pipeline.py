@@ -373,6 +373,23 @@ def _field_of_view(source: sitk.Image, grid: sitk.Image, transform: sitk.Transfo
     return _voxels(sitk.Resample(ones, grid, transform, sitk.sitkNearestNeighbor, 0)) > 0
 
 
+def likeness(series: Series, prepared_image: str | Path) -> float:
+    """Is ``prepared_image`` what prepare() made of ``series`` (as the reference scan)? 1 = yes, lower = another scan.
+
+    The step is simply repeated and the grey values correlated inside the brain. Position alone cannot tell apart the
+    scans before and after contrast, which often lie on the same grid, nor two patients scanned with one protocol.
+    """
+    stored = nib.load(str(prepared_image), mmap=False)
+    values = np.asarray(stored.dataobj, dtype=np.float32)
+    data, affine = load_volume(series)
+    grid = to_sitk(np.zeros(values.shape, dtype=np.uint8), stored.affine)
+    again = _resample(to_sitk(data, affine), grid, sitk.Transform(3, sitk.sitkIdentity))
+    inside = values != 0
+    if inside.sum() < 1000 or again[inside].std() == 0 or values[inside].std() == 0:
+        return 0.0
+    return float(np.corrcoef(values[inside], again[inside])[0, 1])
+
+
 def to_native(mask_path: str | Path, prepared: Prepared, out_path: str | Path, role: str | None = None) -> str:
     """Bring a label mask from the prepared grid back to a source scan (default: the reference). Nearest neighbour."""
     role = role or prepared.reference_role
