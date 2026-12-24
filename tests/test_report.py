@@ -322,3 +322,12 @@ def test_picture_labels_stand_on_the_side_where_the_anatomy_is(tmp_path, monkeyp
     pdf.add_page()
     pdf.panel(pdf_report.Panel("FLAIR", picture), 20, 20, 60, fov)
     assert 20 <= placed["Sağ"] < 30 and 70 < placed["Sol"] < 80
+
+
+def test_model_sentences_give_the_published_external_result_only_for_the_weights_it_was_measured_on():
+    measured = "6668a1cbaba7f38b4a463a26043731dafa16ce913774586c2ca826c4561224a4"
+    sentences = pdf_report.model_sentences({"sha256": measured})
+    assert any("UCSF-PDGM, 202 hasta" in s and "0,64" in s for s in sentences)
+    assert not any("doğrulanmadı" in s for s in sentences)
+    for other in ({"sha256": "ab" * 32}, {}):
+        assert "Bu model başka hastane verisiyle doğrulanmadı." in pdf_report.model_sentences(other)

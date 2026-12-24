@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("torch")
 
-from backend.model_info import describe_model  # noqa: E402
+from backend.model_info import describe_model, external_result  # noqa: E402
 
 DICE = {r: {"mean": v} for r, v in (("TC", 0.81), ("WT", 0.9), ("ET", 0.76))}   # illustrative values
 
@@ -58,3 +58,24 @@ def test_report_hd95_line_uses_turkish_decimals_and_says_yok_for_undefined():
 @pytest.mark.parametrize("hd95", [None, {}, {"TC": None, "WT": None, "ET": None}, [1, 2]])
 def test_report_hd95_line_is_left_out_when_there_is_nothing_to_show(hd95):
     assert hd95_line(hd95) is None
+
+
+def _external(tmp_path, **changes):
+    summary = {"checkpoint_sha256": "ab" * 32, "complete": True, "primary_group": "main",
+               "groups": {"main": {"num_cases": 12, "dice_mean": {"mean": 0.7, "ci95": [0.6, 0.8]}}}} | changes
+    folder = tmp_path / "run" / "external_some_site"
+    folder.mkdir(parents=True)
+    (folder / "external_summary.json").write_text(json.dumps(summary))
+    return tmp_path
+
+
+def test_external_result_is_read_for_the_measured_weights_only(tmp_path):
+    results = _external(tmp_path)
+    assert external_result("ab" * 32, results) == {"dataset": "SOME-SITE", "patients": 12, "dice_mean": 0.7,
+                                                   "ci95": [0.6, 0.8]}
+    assert external_result("cd" * 32, results) is None
+    assert external_result(None, results) is None
+
+
+def test_an_unfinished_external_run_is_not_reported(tmp_path):
+    assert external_result("ab" * 32, _external(tmp_path, complete=False)) is None

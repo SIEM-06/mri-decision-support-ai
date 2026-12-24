@@ -31,6 +31,7 @@ from scipy import ndimage
 from backend.compare import REGION_TEXT, percent_text, signed
 from backend.cases import reference_scan
 from backend.effective import corrected_mask_file, effective_analysis, effective_summary, measurement_source
+from backend.model_info import external_result
 from src.brats.data import brats_labels_to_regions
 from src.brats.numbers import tr_number, tr_volume
 
@@ -299,8 +300,19 @@ def model_sentences(model: dict) -> list[str]:
         if model.get("test_unverified"):
             lines.append("DOĞRULANMADI: Test sonuçlarının bu model dosyasına ait olduğu doğrulanamadı.")
     lines.append("Model yalnızca glioma (BraTS) gördü; menenjiyom, metastaz, inme ya da MS'i tanımaz, sağlıklı beyin "
-                 "görmedi. Hizalı, kafatası çıkarılmış, 1 mm girdi bekler. Başka hastane verisiyle doğrulanmadı.")
+                 "görmedi. Hizalı, kafatası çıkarılmış, 1 mm girdi bekler.")
+    lines.append(external_sentence(external_result(model.get("sha256"))))
     return lines
+
+
+def external_sentence(external: dict | None) -> str:
+    """What is known about these weights on another hospital's data."""
+    if not external:
+        return "Bu model başka hastane verisiyle doğrulanmadı."
+    low, high = external["ci95"]
+    return (f"Başka hastane verisinde ({external['dataset']}, {external['patients']} hasta) ortalama Dice "
+            f"{_num(external['dice_mean'], 2)} (%95 GA {_num(low, 2)}–{_num(high, 2)}). Başarı başka hastaneye "
+            "olduğu gibi geçmeyebilir.")
 
 
 def comparison_cautions(comparison: dict) -> list[str]:

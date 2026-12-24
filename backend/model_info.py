@@ -92,6 +92,28 @@ def published_scores(sha256: str, results_dir: Path = RESULTS) -> dict | None:
     return None
 
 
+def external_result(sha256: str | None, results_dir: Path = RESULTS) -> dict | None:
+    """The finished measurement on another hospital's data for exactly these weights, if one is published.
+
+    Read from results/<run>/external_<dataset>/external_summary.json; only its pre-fixed primary group counts.
+    """
+    if not sha256:
+        return None
+    for path in sorted(results_dir.glob("*/external_*/external_summary.json")):
+        summary = _read_json(path)
+        if summary.get("checkpoint_sha256") != sha256 or not summary.get("complete"):
+            continue
+        try:
+            group = summary["groups"][summary["primary_group"]]
+            low, high = group["dice_mean"]["ci95"]
+            return {"dataset": path.parent.name.removeprefix("external_").replace("_", "-").upper(),
+                    "patients": int(group["num_cases"]), "dice_mean": float(group["dice_mean"]["mean"]),
+                    "ci95": [float(low), float(high)]}
+        except (KeyError, ValueError, TypeError):
+            continue
+    return None
+
+
 def _test_scores(path: Path, sha256: str, results_dir: Path) -> dict:
     """Scores are only shown for the weights they were measured on.
 
