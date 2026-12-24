@@ -277,7 +277,7 @@ def build_model_card(
         "4. **Dört sekansın dördü de gerekir.** Biri eksikse model çalışmaz.",
         "5. **Sağlıklı beyin görmemiştir.** \"Tümör var mı\" sorusu için eğitilmedi; \"tümör nerede\" sorusu için eğitildi.",
         "6. **Tek veri setinde ölçüldü.** Başka hastanelerin cihazlarına ve hastalarına genellenmeyebilir; "
-        "dış veriyle doğrulanmamıştır.",
+        "başka merkezin sonuçları bu kartta değil, `docs/MODEL_EGITIMI.md` 12. bölümdedir.",
         "",
         "## Kaynak dosyalar",
         "",

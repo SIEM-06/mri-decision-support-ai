@@ -373,7 +373,7 @@ python -m src.brats.external ... --max-hours 0      # bütün hastaların tablos
 
 ## 12. Dış doğrulama: UCSF-PDGM
 
-> **Durum:** Kod hazır, sahte hastalarla denendi. Gerçek veriye bu çalışmada erişilemedi; dosya düzeni tariflere göre yazıldı ve doğrulanmadı.
+> **Durum:** v2 modeli 24 Aralık 2026'da ana gruptaki 202 hastanın hepsinde ölçüldü (sonuçlar bölümün sonunda). BraTS 2021'de de bulunan 293 hasta ölçülmedi. Veri: Hugging Face `MedOtter/UCSF-PDGM`, sürüm `e937221`.
 
 Aynı veri setindeki başarı başka hastaneye geçmeyebilir. `external.py` modeli UCSF hastalarında ölçer. Kurallar **ilk ölçümden önce** sabitlendi:
 
@@ -398,3 +398,27 @@ python -m src.brats.external --data-dir <UCSF-PDGM> --metadata UCSF-PDGM-metadat
 ```
 
 Çıktılar: `external_summary.json` (iki grup, hasta listeleri, denetimler), `external_per_case.csv`, `patients/` (hasta başına bir dosya; kesilen koşu buradan sürer). Kaggle için: `notebooks/kaggle_dis_dogrulama.ipynb`.
+
+### v2 modelinin sonucu (202 hasta, ana grup)
+
+**Önceden sabitlenen ana ölçüt: ortalama Dice 0,639 (%95 aralık 0,602-0,677).** Kendi testimizde (55 BraTS2020 hastası) bu değer 0,818'di. Yani başarı başka hastaneye olduğu gibi geçmedi.
+
+| Bölge | Ortalama Dice (%95 aralık) | Medyan | 0,5 altı |
+|---|---|---|---|
+| WT | 0,880 (0,856-0,902) | 0,932 | 8 |
+| TC | 0,489 (0,426-0,551) | 0,633 | 98 |
+| ET | 0,549 (0,493-0,606) | 0,797 | 77 |
+
+**Neden? (Sonuç görüldükten sonra yapılan inceleme; ana sonucun yerine geçmez.)**
+
+| Derece (WHO) | Hasta | WT | TC | ET |
+|---|---|---|---|---|
+| 4 | 103 | 0,902 | 0,866 | 0,817 |
+| 3 | 43 | 0,865 | 0,145 | 0,275 |
+| 2 | 56 | 0,849 | 0,061 | 0,268 |
+
+- Bu grup dereceye göre dengeli değildir: BraTS 2021'e alınan 293 UCSF hastasının hepsi derece 4 olduğu için derece 2 ve 3'ün tamamı ana gruptadır.
+- **Çekirdek (TC):** Uzman, kontrast tutan bölge çizmediği 75 hastanın çoğunda çekirdek de çizmemiş (medyan 0 cm³); model medyan 20 cm³ çizmiş. Etiket tanımı farklıdır: [BraTS 2020](https://www.med.upenn.edu/cbica/brats2020/data.html)'de kontrast tutmayan tümör etiket 1'e (çekirdek), BraTS 2021 tanımında ([makale](https://arxiv.org/pdf/2107.02314)) etiket 2'ye girer. Farkın büyük bölümünün buradan geldiğini düşünüyoruz; hasta hasta doğrulanmadı.
+- **Kontrast tutan (ET):** Bu 75 hastanın 59'unda model yine de kontrast tutan yer işaretledi (medyan 0,15 cm³, 11 hastada en az 0,5 cm³). Bu gerçek bir model hatasıdır. Hiç yokken tek voksel bile Dice'ı 0 yapar.
+
+Hasta başına değerler: `results/segresnet_brats2020/external_ucsf_pdgm/`. Bu 202 hasta hiçbir eğitimde ya da ayar seçiminde kullanılmamalıdır; yoksa v3 için temiz bir dış test kalmaz.

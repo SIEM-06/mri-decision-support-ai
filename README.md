@@ -75,6 +75,18 @@ A 3D SegResNet (MONAI) trained for 100 epochs on BraTS2020 (369 patients: 259 tr
 
 The intervals are bootstrap intervals of the group mean, not a confidence for one patient. For ET, HD95 is undefined in 3 patients (region missed or invented) and leaves them out. These are research measurements on one public glioma dataset, not clinical validation. Details: [`docs/MODEL_KARTI.md`](docs/MODEL_KARTI.md); raw files: [`results/segresnet_brats2020/`](results/segresnet_brats2020/).
 
+### On another hospital (UCSF-PDGM)
+
+The same model on 202 patients that are not part of BraTS 2021. Group and metric were fixed before the run. **Mean Dice over the three regions: 0.639 (95 % CI 0.602 to 0.677)**, against 0.818 on our own test patients.
+
+| Region | All 202 | WHO grade 4 (103) | Grade 2 and 3 (99) |
+|---|---|---|---|
+| Whole tumour (WT) | 0.880 | 0.902 | 0.856 |
+| Tumour core (TC) | 0.489 | 0.866 | 0.097 |
+| Enhancing tumour (ET) | 0.549 | 0.817 | 0.271 |
+
+The split by grade was made after seeing the result. In lower-grade tumours the model often marks small enhancing spots that are not there. The core score is also affected by a different label definition: non-enhancing tumour counts as core in BraTS 2020 but not in BraTS 2021, which UCSF appears to follow. Details: [`docs/MODEL_EGITIMI.md`](docs/MODEL_EGITIMI.md), section 12.
+
 ### Training your own
 
 ```bash
@@ -87,16 +99,16 @@ python -m src.brats.model_card --summary runs/segresnet/eval/test_summary.json \
                                --history runs/segresnet/history.json --out runs/segresnet/MODEL_KARTI.md
 ```
 
-- `evaluate` reports Dice, HD95 and volume error (cm³) per region. Volume error was added after the published run, so **it has no published result yet**; [`notebooks/kaggle_degerlendirme.ipynb`](notebooks/kaggle_degerlendirme.ipynb) is there to measure it, and to compare with and without `--tta` on the validation patients.
+- `evaluate` reports Dice, HD95 and volume error (cm³) per region. Volume error was added after the published run, so **it has no result on the BraTS test patients yet**; [`notebooks/kaggle_degerlendirme.ipynb`](notebooks/kaggle_degerlendirme.ipynb) is there to measure it, and to compare with and without `--tta` on the validation patients.
 - `--tta` (average over mirrored copies, 4x slower) and `--min-component-voxels N` (remove small blobs) are off by default; the workstation runs with both off.
-- [`notebooks/kaggle_egitim.ipynb`](notebooks/kaggle_egitim.ipynb) runs the published recipe on a free Kaggle GPU, [`notebooks/kaggle_egitim_v3.ipynb`](notebooks/kaggle_egitim_v3.ipynb) the new one (`--recipe v3`) with the same test patients, and [`notebooks/kaggle_dis_dogrulama.ipynb`](notebooks/kaggle_dis_dogrulama.ipynb) tests a model on patients of another hospital (UCSF-PDGM). The last two have not been run on the real data yet.
+- [`notebooks/kaggle_egitim.ipynb`](notebooks/kaggle_egitim.ipynb) runs the published recipe on a free Kaggle GPU, [`notebooks/kaggle_egitim_v3.ipynb`](notebooks/kaggle_egitim_v3.ipynb) the new one (`--recipe v3`) with the same test patients, and [`notebooks/kaggle_dis_dogrulama.ipynb`](notebooks/kaggle_dis_dogrulama.ipynb) tests a model on patients of another hospital (UCSF-PDGM). The last two notebooks have not been run on Kaggle yet.
 
 ## Known limits
 
-- Not a medical device. No clinical or external validation: the published scores come from one public dataset and one split.
+- Not a medical device. No clinical validation. On another hospital's patients the scores were clearly lower, above all for tumours without contrast enhancement.
 - Trained on glioma patients only. It has never seen a healthy brain or another disease.
 - The enhancing tumour is the weakest region: in 5 of 55 test patients Dice was 0.
-- The error of the volume measurement (cm³) has not been measured yet.
+- Volume error on those 202 patients (median, absolute): whole tumour 4.2 cm³ (7.5 %), core 5.9 cm³, enhancing 0.6 cm³. Single patients were off by far more (whole tumour up to 142 cm³).
 - The published model needs all four sequences; a study without one of them cannot be analysed with it.
 - Preparation was tried on 9 real patients from two research archives, the change map on 12 real patients from one centre. No export from a Turkish hospital, no children and no real multi-frame ("enhanced") DICOM has been tried.
 - The change map is the difference of two drawings. When the same head was segmented twice (second scan simulated), the model marked a clearly different region in about a quarter of the patients. Brain tissue also moves after surgery; a rigid alignment does not correct that.
@@ -155,12 +167,12 @@ node --test tests/js/*.mjs      # frontend helpers, needs Node
 - [x] 3D SegResNet training and held-out evaluation on BraTS2020, with a model card
 - [x] Radiologist workstation: viewer, measurements, review, PDF
 - [x] Mask correction, separate foci, follow-up timeline, model instability map, provenance
-- [ ] Volume-error evaluation (cm³) on the test patients (code and notebook ready, not run yet)
+- [ ] Volume-error evaluation (cm³) on the BraTS test patients (measured on UCSF only)
 - [x] DICOM import, alignment and skull stripping for scans that are not in BraTS form
 - [x] Change map: follow-up scans aligned to each other
 - [x] FHIR R4, DICOM SEG and DICOM SR exports
 - [ ] Training with the version 3 recipe and comparison with the published model (code and notebook ready)
-- [ ] External validation on data from another hospital (code and notebook ready)
+- [x] External validation of the published model on another hospital's patients (UCSF-PDGM, 202 patients)
 - [ ] Usability study with clinicians
 - [ ] Lobe-level location (atlas)
 
@@ -184,7 +196,7 @@ Beyin MR görüntülerini **tamamen yerelde** analiz eden bir karar destek proto
 
 **Bilinen sınırlar**
 
-- Klinik ya da dış veriyle doğrulama yok. Hacim ölçümünün hatası (cm³) henüz ölçülmedi.
+- Klinik doğrulama yok. Başka bir hastanenin (UCSF) 202 hastasında ortalama Dice 0,639'a düştü (kendi testimizde 0,818): tüm tümör 0,880, çekirdek 0,489, kontrast tutan 0,549. Derece 4 tümörlerde 0,902 / 0,866 / 0,817; kontrast tutmayan düşük dereceli tümörlerde çekirdek ve kontrast tutan bölgeye güvenilmez.
 - Yalnızca glioma vakalarıyla eğitildi; sağlıklı beyin ve başka hastalık görmedi.
 - Yeni (v3) eğitim tarifi hazır ama onunla eğitilmiş, ölçülmüş bir model henüz yok; yukarıdaki sonuçlar v2 modelinindir. O model dört sekansın dördünü de ister.
 - Hazırlık 9, değişim haritası 12 gerçek hastada denendi; hepsi araştırma arşivlerinden. Türkiye'deki bir hastanenin dosyalarıyla denenmedi.
