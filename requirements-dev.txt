@@ -3,3 +3,4 @@
 pytest>=8,<10
 httpx>=0.28,<1
 pytest-xdist>=3.6,<4
+fhir.resources>=8,<9       # checks the FHIR export against the R4B models; not needed to run the program

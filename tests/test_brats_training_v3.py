@@ -296,6 +296,8 @@ def test_planned_run_keeps_its_plan_after_resuming(fake_brats_dir, cache, tmp_pa
 def test_two_processes_train_one_model(fake_brats_dir, cache, tmp_path):
     """The two-GPU path, on two CPU processes: same steps, one set of files, same validation as one process."""
     env = {**os.environ, "OMP_NUM_THREADS": "1", "PYTHONPATH": str(ROOT)}
+    if os.name == "nt":
+        env["USE_LIBUV"] = "0"      # PyTorch's Windows builds come without libuv, yet torchrun asks for it
     command = [sys.executable, "-m", "torch.distributed.run", "--standalone", "--nproc-per-node", "2",
                "-m", "src.brats.train", "--recipe", "v3", "--data-dir", str(fake_brats_dir), "--cache-dir", str(cache),
                "--out-dir", str(tmp_path), "--roi", "16", "16", "16", "--init-filters", "8", "--batch-size", "1",
