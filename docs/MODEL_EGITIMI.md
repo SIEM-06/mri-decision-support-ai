@@ -343,6 +343,9 @@ Eğitimden önce `results/segresnet_brats2020/split.json` dosyasını `runs/v3/s
 
 `paired.py` her hastada yeni eksi eski farkını alır ve ortalama farkın %95 aralığını bootstrap ile hesaplar. **Aralık 0'ı içeriyorsa "bu testte fark gösterilemedi" denir; "daha iyi" denmez.** 55 hastada küçük farklar görünmeyebilir.
 
+İki model aynı kuralla puanlanır: temizlik sınırları 0 ise ham çıktı. Yeni modelin sınırı 0'dan büyük seçilirse onun bölgeleri ayrıca iç içe
+yerleştirilir, eskisininki yerleştirilmez. Yerleştirmenin tek başına etkisi v2 modeliyle 8 MSD hastasında ölçüldü: ortalama Dice'ta en çok 0,0003.
+
 ### Süre
 
 Aşağıdakilerin hiçbiri v3 için ekran kartında ölçülmedi.

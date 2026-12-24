@@ -101,9 +101,15 @@ def test_external_notebook_runs_and_continues(tiny_checkpoint, fake_repo, tmp_pa
     (inputs / "eski").mkdir()
     (inputs / "eski/best_model.pt").write_bytes(tiny_checkpoint.read_bytes())
     model, ckpt = load_checkpoint(tiny_checkpoint)
-    save_checkpoint(inputs / "yeni/best_model.pt", model, {**ckpt["config"], "supports_missing": True})
+    config = {**ckpt["config"], "supports_missing": True}
+    save_checkpoint(inputs / "yarim/best_model.pt", model, config)         # best epoch so far of an unfinished training
+    with pytest.raises(AssertionError, match="Eğitimi bitmiş tam bir yeni model gerekli"):
+        _run("kaggle_dis_dogrulama.ipynb", tmp_path, inputs, working, fake_repo)
+    finished = {**config, "postprocess": {"min_component_voxels": 0, "et_min_voxels": 0}}
+    save_checkpoint(inputs / "yeni/best_model.pt", model, finished)
 
     log = _run("kaggle_dis_dogrulama.ipynb", tmp_path, inputs, working, fake_repo)
+    assert "Eğitimi bitmemiş model, kullanılmadı" in log
     assert "BİTTİ" in log and "ANA GRUP" in log and "YARIM SONUÇ" not in log.split("--- v3")[-1]
     with zipfile.ZipFile(working / "neurascan_dis_dogrulama.zip") as zf:
         names = set(zf.namelist())

@@ -38,6 +38,9 @@ SPACING_MM = 1.0
 MARGIN_MM = 8.0                      # empty border around the brain on the prepared grid
 THIN_MM, THICK_MM = 1.6, 3.5         # slice distance: good enough as reference / worth a warning
 FULL_COVERAGE = 0.97                 # share of the brain a scan must show to raise no warning
+# Brain area on the outermost slice of the reference above which the scan was cut off. In nine real patients it was 0 on
+# every reference and at most 9 cm2 on any other scan; the two cuts tried in one of them gave 55 and 179 cm2.
+CUT_AREA_CM2 = 15.0
 
 # Order in which a scan is preferred as the reference: BraTS was aligned to T1ce.
 _REFERENCE_ORDER = ("t1ce", "t1", "flair", "t2")
@@ -324,6 +327,11 @@ def prepare(inputs: Mapping[str, str | Path | Series], out_dir: str | Path, prog
         step("brain", "Beyin kafatasından ayrıldı.", role=reference, brain_cm3=round(volume))
 
     mask = on_grid(brain, fixed)
+    cut = _cut_area_cm2(mask)
+    if cut > CUT_AREA_CM2:
+        # The others are measured against this brain, so nothing later would notice.
+        warn("partial_coverage", f"{NAMES[reference]} beynin tamamını göstermiyor (kenar kesitte hâlâ {cut:.0f} cm² beyin var); "
+                                 "görünmeyen bölge ölçülmez, hacim eksik olabilir.", reference)
 
     # 3. Align the others to it.
     aligned: dict[str, Registration] = {}
@@ -353,7 +361,7 @@ def prepare(inputs: Mapping[str, str | Path | Series], out_dir: str | Path, prog
         data = _resample(source, grid, transform)
         seen = _field_of_view(source, grid, transform)
         coverage = float(np.count_nonzero(seen & inside)) / max(int(inside.sum()), 1)
-        if coverage < FULL_COVERAGE:
+        if coverage < FULL_COVERAGE and not (role == reference and cut > CUT_AREA_CM2):
             warn("partial_coverage", f"{NAMES[role]} beynin yalnızca %{coverage * 100:.0f} kadarını gösteriyor; "
                                      "görünmeyen bölgede sonuç eksik olur.", role)
         data[~inside] = 0.0
@@ -365,6 +373,13 @@ def prepare(inputs: Mapping[str, str | Path | Series], out_dir: str | Path, prog
     step("write", "1 mm ızgaraya yazıldı; beyin dışı sıfırlandı.", shape=list(inside.shape))
     report("write", total, total)
     return Prepared(images, mask_path, native, reference, transforms, grids, steps, warnings)
+
+
+def _cut_area_cm2(mask: sitk.Image) -> float:
+    """The largest area of brain on one of the six faces of the scan."""
+    inside, spacing = _voxels(mask) > 0, np.array(mask.GetSpacing())
+    return max(float(np.count_nonzero(inside.take(end, axis))) * float(np.prod(np.delete(spacing, axis))) / 100.0
+               for axis in range(3) for end in (0, -1))
 
 
 def _field_of_view(source: sitk.Image, grid: sitk.Image, transform: sitk.Transform) -> np.ndarray:

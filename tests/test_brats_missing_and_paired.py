@@ -270,3 +270,21 @@ def test_model_card_no_longer_claims_what_a_flexible_model_can_do(flexible, fake
     card = build_model_card(summary, {"train_loss": [1.0]})
     assert "Dört sekansın dördü de gerekir" not in card and "eksik sekansla" in card.lower()
     assert "Dört sekansın dördü de gerekir" in build_model_card({**summary, "supports_missing": False}, {"train_loss": [1.0]})
+
+
+def test_stored_limits_of_zero_do_not_change_how_a_model_is_scored(flexible, split_file, fake_brats_dir, tmp_path):
+    """The same weights with and without a tuning record must tie, or the paired comparison favours the tuned file."""
+    model, ckpt = load_checkpoint(flexible)
+    tuned = tmp_path / "tuned.pt"
+    save_checkpoint(tuned, model, {**ckpt["config"], "postprocess": {"min_component_voxels": 0, "et_min_voxels": 0}})
+    for name, path in (("plain", flexible), ("tuned", tuned)):
+        evaluate(fake_brats_dir, path, split_file, tmp_path / name, num_workers=0)
+    result = paired_comparison(tmp_path / "plain/test_per_case.csv", tmp_path / "tuned/test_per_case.csv")
+    assert all(d["mean_difference"] == 0 for d in result["dice"].values())
+    # The volumes in the table of combinations are the nested ones a user would see, as in the normal evaluation.
+    missing_table(fake_brats_dir, tuned, split_file, tmp_path / "tuned")
+    with open(tmp_path / "tuned/test_per_case.csv", newline="") as fh:
+        normal = {r["case_id"]: r["pred_cm3_TC"] for r in csv.DictReader(fh)}
+    with open(tmp_path / "tuned/test_missing_per_case.csv", newline="") as fh:
+        full = {r["case_id"]: r["pred_cm3_TC"] for r in csv.DictReader(fh) if r["modalities"] == "+".join(MODALITIES)}
+    assert full == normal

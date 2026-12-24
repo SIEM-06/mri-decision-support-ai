@@ -9,12 +9,16 @@ Model yalnızca hazır görüntü tanır: kafatası çıkarılmış, dört dizis
 1. **Okuma** (`dicom.py`). Klasör ya da ZIP. Dosyalar güvenilmez sayılır: ZIP içindeki adlar hiç kullanılmaz; boyut, adet,
    sıkıştırma oranı ve şifre denetlenir. Eğik çekim, çok kareli dosya, yinelenen dosya, eşit olmayan aralık desteklenir.
    Az sayıda eksik kesit komşularından doldurulur ve uyarı verilir; %10'dan fazlası ya da art arda ikiden fazlası eksikse seri reddedilir.
+   Bir seride birden çok hacim varsa ayrılır; ötekine göre %10'dan fazla kesiti eksik olan parça **yarım** sayılır ve reddedilir. Kesit numaraları
+   atlıyorsa uyarı verilir. Sondan kesilmiş tek bir seri dosyalardan anlaşılamaz; onun için 5. adımdaki kapsam uyarısı vardır.
 2. **Dizileri tanıma** (`series.py`). FLAIR, T1, kontrastlı T1 ve T2'yi seri adından ve çekim değerlerinden **tahmin eder**.
    Son sözü kullanıcı söylemelidir. Birden çok hasta ya da tarih karışmışsa durur.
 3. **Beyni ayırma** (`skullstrip.py`). MindGrab ağı, 585 KB, MIT lisanslı ([ayrıntı](../src/prep/weights/README.md)).
 4. **Hizalama** (`register.py`). Diziler kontrastlı T1'in üzerine döndürülüp kaydırılır (esnetme yok). Sonuç ölçülür;
    güvenilmezse o dizi **kullanılmaz** ve `registration_failed` uyarısı verilir.
 5. **Yazma** (`pipeline.py`). 1 mm ızgara, tek örnekleme, beyin dışı tam sıfır. `to_native` maskeyi özgün çekime geri taşır.
+   `partial_coverage` uyarısı: bir dizi beynin %97'sinden azını gösteriyorsa ya da referansın kenar kesitinde 15 cm²'den çok beyin varsa (dokuz gerçek
+   hastanın referansında 0; bir hastanın kontrastlı T1'i alttan ve üstten kesildiğinde 55 ve 179 cm²).
 
 BraTS biçiminde gelen hazır görüntülere dokunulmaz.
 

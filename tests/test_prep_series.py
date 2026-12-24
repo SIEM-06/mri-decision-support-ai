@@ -43,6 +43,7 @@ def test_contrast_in_a_flair_does_not_make_it_t1ce():
     ("T1 TRA POST CONTRAST", "t1ce"), ("T1 TRA PRECONTRAST", "t1"), ("AX T1 GD", "t1ce"), ("t1 tra ikm", "t1ce"),
     ("3D BRAVO C+", "t1ce"), ("SAG T1 without contrast", "t1"), ("AX T1 PRE-OP", None), ("t2_space_sag", "t2"),
     ("T1 kontrast sonrası", "t1ce"), ("T1 kontrast öncesi", "t1"), ("AX T1/T2 DUAL", None), ("AX T1 W/O", "t1"),
+    ("T1 KM-", "t1"), ("T1 AX GD - SAG REF", "t1ce"), ("T1 KONTRASTLI DEGIL", "t1"), ("T1 KONTRAST YOK", "t1"),
     ("AX T1 W&WO", None), ("AX T1 non-contrast", "t1"), ("AX T1 POSTOP", None), ("AX T1 POSTOP GD", "t1ce"),
 ])
 def test_names_alone(name, role):
@@ -60,6 +61,13 @@ def test_names_alone(name, role):
 ])
 def test_not_guessed(fields):
     assert not any(roles(make(**fields)).values())
+
+
+def test_a_flair_without_its_inversion_time_is_not_taken_for_a_t2():
+    lost = dict(tr=9000.0, te=120.0)
+    assert not any(roles(make("ax brain", **lost)).values())
+    assert not any(roles(make("ax brain", tr=5000.0, te=100.0, scanning_sequence=("SE", "IR"))).values())
+    assert roles(make("ax flair", **lost))["flair"] and roles(make("ax t2", **lost))["t2"]
 
 
 def test_single_t1_without_contrast_information_stays_open():
