@@ -22,7 +22,7 @@ verilmişse (örneğin karardan sonra çizim düzeltildiyse) dosyada bu açıkç
 FHIR, hastane yazılımlarının veri alışverişi için kullandığı standarttır. Dosya tek bir pakettir (`Bundle`, türü
 `collection`): hasta, MR çalışması, cihaz (yazılım ve modelin SHA-256 özeti), ölçümler ve bunları toplayan ön rapor.
 
-- **Durum her zaman "ön sonuç" (`preliminary`).** İmza hastanenin kendi sisteminde atılır, NeuraScan imzalamaz.
+- **Durum her zaman "kısmi, doğrulanmamış" (`partial`).** İmza hastanenin kendi sisteminde atılır, NeuraScan imzalamaz.
 - **Kimlik:** Vaka adı, hasta etiketi ve değerlendirme notu serbest metindir, içine ad yazılmış olabilir. Bu yüzden
   aktarılmazlar; yalnızca "not yazılmış" bilgisi geçer. Hasta, vakaya özgü rastgele görünümlü bir kodla gösterilir. İki
   çekimin aynı hastaya ait görünmesi isteniyorsa hastanenin takma kodu **ayrıca** verilmelidir. Çekim tarihi dosyada vardır.

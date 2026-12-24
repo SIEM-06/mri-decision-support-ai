@@ -135,7 +135,7 @@ class _Builder:
         source = (f"Çizim: radyolog düzeltmesi (sürüm {drawing_revision(self.case)})." if self.corrected
                   else "Çizim: modelin kendi çizimi, elle düzeltilmedi.")
         common = common | {
-            "status": "preliminary",
+            "status": "partial",
             "category": [{"coding": [{"system": _CATEGORY, "code": "imaging", "display": "Imaging"}]}],
         }
         measurement = common | {
@@ -208,7 +208,7 @@ class _Builder:
             text={"status": "generated", "div": '<div xmlns="http://www.w3.org/1999/xhtml">'
                   + "".join(f"<p>{escape(line)}</p>" for line in lines) + "</div>"},
             # Never "final": signing happens in the hospital's own system.
-            status="preliminary",
+            status="partial",
             category=[{"coding": [{"system": _SECTION, "code": "RAD", "display": "Radiology"}]}],
             code={"text": "Beyin MR: yazılımla tümör ölçümü (radyoloji raporu değildir)"},
             **when, imagingStudy=[study], result=observations, conclusion="\n".join(lines),

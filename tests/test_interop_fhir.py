@@ -127,7 +127,7 @@ def test_a_stale_review_is_visible_and_nothing_is_ever_final():
         assert ("DİKKAT" in report["conclusion"]) is outdated
         assert ("DİKKAT" in report["text"]["div"]) is outdated
         assert of_type(result, "Observation")[-1]["component"][0]["valueBoolean"] is not outdated
-        assert {r["status"] for r in [report, *of_type(result, "Observation")]} == {"preliminary"}
+        assert {r["status"] for r in [report, *of_type(result, "Observation")]} == {"partial"}
     assert "henüz değerlendirilmedi" in of_type(fhir.bundle(make_case()), "DiagnosticReport")[0]["conclusion"]
 
 
