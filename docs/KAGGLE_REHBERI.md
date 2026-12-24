@@ -1,6 +1,6 @@
 # Kaggle'da ilk model eğitimi: adım adım
 
-> **Durum:** İlk model Aralık 2026'da bu yolla eğitildi ve ölçüldü ([`MODEL_KARTI.md`](MODEL_KARTI.md)). Yeniden eğitmen gerekmez. Eğitilmiş modeli yeniden ölçmek için doğrudan [11. bölüme](#11-eğitilmiş-modeli-yeniden-ölçme) geç.
+> **Durum:** İlk model Aralık 2026'da bu yolla eğitildi ve ölçüldü ([`MODEL_KARTI.md`](MODEL_KARTI.md)). O modeli yeniden eğitmen gerekmez. Yeni (v3) modeli eğitmek için [12. bölüme](#12-v3-modelini-eğitmek) geç. Eğitilmiş modeli yeniden ölçmek için doğrudan [11. bölüme](#11-eğitilmiş-modeli-yeniden-ölçme) geç.
 
 Bu rehber, daha önce Kaggle'da hiç model eğitmemiş biri için yazıldı. Sonunda elinde kendi eğittiğin `best_model.pt` dosyası ve test hastalarındaki başarı raporu olacak.
 
@@ -58,7 +58,7 @@ Yolu elle yazmana gerek yok: defterin 3. hücresi hasta klasörlerini kendisi bu
 
 Sağ panelde **Session options** (ya da **Settings**) altında:
 
-- **Accelerator:** `GPU T4 x2`. (Kodumuz iki karttan yalnızca birini kullanır; bu normal.)
+- **Accelerator:** `GPU T4 x2`. (Bu defter iki karttan yalnızca birini kullanır; bu normal. v3 defteri ikisini de kullanır.)
   - **`GPU P100` seçme.** Mart 2026'dan beri Kaggle'daki hazır PyTorch, P100 gibi eski (Pascal) kartları desteklemiyor; eğitim `no kernel image is available for execution on the device` hatasıyla durur. Kaggle bunu düzeltirse P100 yeniden kullanılabilir, ama emin olmadığın sürece T4 x2 seç.
 - **Internet:** açık. Kodu GitHub'dan çekmek ve MONAI'yi kurmak için gerekli.
 - **Persistence:** olduğu gibi bırak.
@@ -210,3 +210,51 @@ Defter: `notebooks/kaggle_degerlendirme.ipynb`. **Eğitim yapmaz.** Yayımlanan 
 7. **Output** sekmesinden `neurascan_degerlendirme.zip` dosyasını indir. İçinde yalnızca sonuç dosyaları vardır, hasta görüntüsü yoktur.
 
 Takıldığın yerde hücrenin çıktısını (özellikle son 20-30 satırı) kopyalayıp bana at; oradan devam ederiz.
+
+## 12. v3 modelini eğitmek
+
+Defter: `notebooks/kaggle_egitim_v3.ipynb`. Eskisinden farkı: hücrelere tek tek dokunmazsın. Aynı işlemi iki kez yaparsın; eğitim, ölçüm ve zip kendiliğinden olur. Neyin neden değiştiği `docs/MODEL_EGITIMI.md` 11. bölümde.
+
+**Birinci oturum**
+1. Defteri içeri al (2. bölüm). Kodun `main` dalında olması gerekir; defter kodu oradan çeker.
+2. **Input:** `awsaf49/brats20-dataset-training-validation`. İstersen eski `best_model.pt` dosyanı da **Private** veri seti olarak ekle; o zaman eski ve yeni modelin hacim hataları da karşılaştırılır.
+3. **Accelerator:** GPU T4 x2 (bu defter iki kartı da kullanır). **Internet:** açık.
+4. **Save Version → Save & Run All (Commit)**. Sekmeyi kapatabilirsin.
+5. Loglarda 3. epoch'tan sonra `Planned: ... epochs` satırını görürsün: ölçülen hıza göre kaç epoch yapılacağı. Oturum en geç 8,5 saatte kendiliğinden biter ve son satırda `DEVAM GEREKİYOR` yazar. Bu hata değildir.
+
+**İkinci oturum**
+1. Defteri aç, **Add Input** ile biten sürümün çıktısını ekle (7. bölümdeki gibi).
+2. Yine **Save & Run All**. 5. hücre `Önceki oturum bulundu` demeli.
+3. Eğitim bitince ölçümler başlar. Sonda `BİTTİ` yazarsa **Output**'tan `neurascan_v3_sonuc.zip` dosyasını indir. Yine `DEVAM GEREKİYOR` derse son sürümün çıktısıyla bir kez daha çalıştır; biten adımlar tekrarlanmaz.
+
+İki oturum toplam yaklaşık 17 saat GPU kotası ister. Tek oturum ayırabiliyorsan **ilk** çalıştırmadan önce `SESSIONS = 1` yap; plan bir kez yapılır, sonradan değiştirmek etkisizdir.
+
+**Zip'te neye bakmalı?**
+
+| Dosya | Ne söyler |
+|---|---|
+| `eval/test_paired.json` | Aynı 55 hastada yeni - eski ve %95 aralık. **Asıl cevap budur.** Aralık 0'ı içeriyorsa fark gösterilememiştir. |
+| `eval/test_summary.json` | Ortalamalar; `groups` içinde ET'si olmayan ve küçük olan hastalar ayrı |
+| `eval/test_missing_table.json` | Eksik sekansla sonuçlar (15 kombinasyon) |
+| `postprocess_val.json` | Temizlik sınırlarının doğrulama hastalarında nasıl seçildiği |
+| `MODEL_KARTI.md`, `eval/model.json` | Modelin kimliği |
+
+Sonuç kötü çıkarsa ayarı değiştirip aynı 55 hastada yeniden ölçme: test hastaları o zaman ayar hastasına döner. Doğrulama sonucuna bak.
+
+| Belirti | Çözüm |
+|---|---|
+| `Bu deneme durdu`, ardından yeni `===` satırı | Sorun değil: daha küçük bir ayarla sürdürüyor. Üç deneme de durduysa ilk hatanın son 30 satırını bana at. |
+| `Önceki oturum yok` (ikinci oturumda) | Önceki sürümün çıktısı eklenmemiş. |
+| `başka bir hasta ayrımı kullanmış` | Yanlış defterin çıktısı eklenmiş. |
+| `Yarım kalan adımlar` | Çıktıyı Input ekleyip yeniden çalıştır; yalnızca o adımlar yapılır. |
+
+## 13. Dış doğrulama
+
+Defter: `notebooks/kaggle_dis_dogrulama.ipynb`. Yeni model bittikten sonra çalıştır.
+
+1. **UCSF-PDGM** verisini TCIA'dan al ve Kaggle'a **Private** veri seti olarak yükle. Hasta başına yalnızca T1, T1c, T2, FLAIR ve `tumor_segmentation` dosyaları yeter; klasör ve dosya adlarını değiştirme. Metadata CSV'yi de ekle. Kullanım koşullarını indirirken TCIA sayfasında oku; bu çalışmada o sayfaya erişilemedi.
+2. **Input:** bu veri, v3 defterinin çıktısı, istersen eski `best_model.pt`.
+3. **GPU T4 x2**, Internet açık, **Save & Run All**.
+4. Son satır `DEVAM GEREKİYOR` derse bu sürümün çıktısını ekleyip yeniden çalıştır.
+
+Hücre `DURDU: ...` diye biterse veri beklenen düzende değildir. Tahmin edip geçmez; mesajı bana at. Ana grup ve ana ölçüt önceden sabittir (`docs/MODEL_EGITIMI.md` 12. bölüm); sonucu gördükten sonra değiştirme.

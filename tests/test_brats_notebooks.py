@@ -1,0 +1,120 @@
+"""The two Kaggle notebooks run from top to bottom, unattended, on fake patients on this computer."""
+
+import json
+import os
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("monai")
+
+from src.brats.data import find_cases, load_split, save_split  # noqa: E402
+from src.brats.evaluate import evaluate, file_sha256  # noqa: E402
+from src.brats.model import load_checkpoint, save_checkpoint  # noqa: E402
+from src.brats.synthetic import make_synthetic_ucsf  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _code(name: str) -> str:
+    book = json.loads((ROOT / "notebooks" / name).read_text(encoding="utf-8"))
+    cells = ["".join(c["source"]) for c in book["cells"] if c["cell_type"] == "code"]
+    assert not any(line.startswith(("!", "%")) for cell in cells for line in cell.splitlines()), "plain Python only"
+    return "\n\n".join(cells)
+
+
+def _run(name, tmp_path, inputs, working, repo, **extra):
+    script = tmp_path / f"{Path(name).stem}.py"
+    script.write_text(_code(name), encoding="utf-8")
+    env = {**os.environ, "NEURASCAN_INPUT": str(inputs), "NEURASCAN_WORKING": str(working), "NEURASCAN_REPO": str(repo),
+           "MPLBACKEND": "Agg", "OMP_NUM_THREADS": "1", "CUDA_VISIBLE_DEVICES": "", **extra}
+    working.mkdir(exist_ok=True)
+    done = subprocess.run([sys.executable, str(script)], env=env, capture_output=True, text=True, timeout=900, cwd=tmp_path)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    return done.stdout
+
+
+@pytest.fixture(scope="module")
+def fake_repo(fake_brats_dir, tiny_checkpoint, tmp_path_factory):
+    """The repo as the notebooks see it, with published results that belong to the fake patients."""
+    repo = tmp_path_factory.mktemp("repo")
+    (repo / "src").symlink_to(ROOT / "src")
+    results = repo / "results/segresnet_brats2020"
+    ids = [c["case_id"] for c in find_cases(fake_brats_dir)]
+    save_split({"train": ids[:4], "val": ids[4:6], "test": ids[6:]}, results / "split.json")
+    evaluate(fake_brats_dir, tiny_checkpoint, results / "split.json", results, num_workers=0)
+    (results / "model.json").write_text(json.dumps({"sha256": file_sha256(tiny_checkpoint)}))
+    return repo
+
+
+def test_training_notebook_in_two_sessions(fake_brats_dir, tiny_checkpoint, fake_repo, tmp_path):
+    inputs = tmp_path / "input"
+    small = "--roi 16 16 16 --init-filters 8 --epochs 7 --num-workers 0"
+    # Path.rglob does not follow links to folders, so the data is linked file by file.
+    for case in find_cases(fake_brats_dir):
+        for path in (*case["image"], case["label"]):
+            target = inputs / "brats" / case["case_id"] / Path(path).name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.symlink_to(path)
+
+    first = tmp_path / "session1"
+    log = _run("kaggle_egitim_v3.ipynb", tmp_path, inputs, first, fake_repo,
+               NEURASCAN_TRAIN_ARGS=small + " --max-hours 0.0000001")
+    assert "Önceki oturum yok" in log and "DEVAM GEREKİYOR" in log and "BİTTİ" not in log
+    assert (first / "segresnet_v3/last_model.pt").is_file() and not (first / "cache").exists()
+    assert not list((first / "segresnet_v3/eval").iterdir())              # nothing is measured before training ends
+
+    # Second session: the first one's output and the old model are attached as inputs.
+    first.rename(inputs / "onceki")
+    (inputs / "eski").mkdir()
+    (inputs / "eski/best_model.pt").write_bytes(tiny_checkpoint.read_bytes())
+    second = tmp_path / "session2"
+    log = _run("kaggle_egitim_v3.ipynb", tmp_path, inputs, second, fake_repo, NEURASCAN_TRAIN_ARGS=small)
+    assert "Önceki oturum bulundu" in log and "Resumed from epoch 1" in log and "Planned: 7 epochs" in log
+    assert log.rstrip().endswith("BİTTİ. Output sekmesinden neurascan_v3_sonuc.zip dosyasını indir."), log[-2000:]
+
+    with zipfile.ZipFile(second / "neurascan_v3_sonuc.zip") as zf:
+        names = set(zf.namelist())
+        assert {"best_model.pt", "history.json", "split.json", "MODEL_KARTI.md", "postprocess_val.json",
+                "eval/model.json", "eval/test_summary.json", "eval/test_per_case.csv", "eval/test_paired.json",
+                "eval/test_missing_table.json", "eval/val_summary.json", "eval/v2/test_per_case.csv"} <= names
+        assert "last_model.pt" not in names and not any(n.endswith((".nii", ".nii.gz", ".npy")) for n in names)
+        paired = json.loads(zf.read("eval/test_paired.json"))
+        info = json.loads(zf.read("eval/model.json"))
+        summary = json.loads(zf.read("eval/test_summary.json"))
+        split = json.loads(zf.read("split.json"))
+    assert split == load_split(fake_repo / "results/segresnet_brats2020/split.json")
+    assert paired["num_cases"] == 2 and paired["abs_volume_error_cm3"] is not None
+    # Scores, file and postprocessing limits all belong to the same weights.
+    best = second / "segresnet_v3/best_model.pt"
+    assert info["sha256"] == summary["checkpoint_sha256"] == file_sha256(best)
+    assert "postprocess" in torch.load(best, weights_only=True)["config"]
+
+
+def test_external_notebook_runs_and_continues(tiny_checkpoint, fake_repo, tmp_path):
+    inputs, working = tmp_path / "input", tmp_path / "working"
+    make_synthetic_ucsf(inputs / "ucsf", num_cases=4)
+    (inputs / "eski").mkdir()
+    (inputs / "eski/best_model.pt").write_bytes(tiny_checkpoint.read_bytes())
+    model, ckpt = load_checkpoint(tiny_checkpoint)
+    save_checkpoint(inputs / "yeni/best_model.pt", model, {**ckpt["config"], "supports_missing": True})
+
+    log = _run("kaggle_dis_dogrulama.ipynb", tmp_path, inputs, working, fake_repo)
+    assert "BİTTİ" in log and "ANA GRUP" in log and "YARIM SONUÇ" not in log.split("--- v3")[-1]
+    with zipfile.ZipFile(working / "neurascan_dis_dogrulama.zip") as zf:
+        names = set(zf.namelist())
+        assert {"v3/external_summary.json", "v3/external_per_case.csv", "v2/external_summary.json", "ana_grup_paired.json"} <= names
+        assert all(n.endswith((".json", ".csv")) for n in names)
+        # The same weights under two names: no difference, on the two patients of the primary group.
+        paired = json.loads(zf.read("ana_grup_paired.json"))
+        assert paired["num_cases"] == 2 and paired["dice"]["mean"]["mean_difference"] == 0
+
+    # A later session starts from this output and measures nobody again.
+    working.rename(inputs / "onceki")
+    log = _run("kaggle_dis_dogrulama.ipynb", tmp_path, inputs, tmp_path / "again", fake_repo)
+    assert "Önceki sonuçlar alındı: v3 4 hasta" in log and "BİTTİ" in log
+    assert "] Dice TC" not in log                     # the line written for each measured patient
