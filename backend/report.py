@@ -944,8 +944,8 @@ def _change_images(record: dict, folder: Path, cases_dir: Path) -> ImageBlock | 
     fov = field_of_view([key for pair in pairs for key in pair])
     panels = []
     for earlier, later in pairs:
-        panels.append(Panel(f"Önceki (hizalı), {earlier.caption}", render_panel(earlier, role, fov, outline=False)))
-        panels.append(Panel(f"Sonraki + harita, {later.caption}", render_panel(later, role, fov, True, change=True)))
+        panels.append(Panel(f"Önceki, {earlier.caption}", render_panel(earlier, role, fov, outline=False)))
+        panels.append(Panel(f"Değişim, {later.caption}", render_panel(later, role, fov, True, change=True)))
     return ImageBlock(f"Değişimin yeri ({SEQUENCE_NAMES[role]}, tüm tümör)", panels, fov,
                       ["En çok büyüyen ve en çok küçülen kesit. Numaralar sonraki çekimindir.", RADIOLOGICAL_NOTE],
                       change=True)

@@ -102,6 +102,15 @@ parlaklığı ödem sayıyor (parlaklık farkı özgün dosyada var; hazırlık 
 Ad, doğum tarihi ve hasta numarası yazılmaz; numara yalnızca "aynı hasta mı" diye bellekte karşılaştırılır. İki dikkat noktası:
 `native_reference.nii.gz` özgün çekimdir ve **yüzü içerir**; seri açıklaması serbest metindir, hastane oraya ad yazmış olabilir.
 
+Sunucuda ikisi de vakaya **girmez**. Ham dosyalar `data/cases/.ithalat-*` adlı geçici klasörde durur; özgün dosya adları diske
+yazılmaz, seri açıklamaları yalnızca bellekte tutulup ekranda gösterilir. Klasör şu durumlarda silinir: hazırlık bitince ya da
+başarısız olunca, kullanıcı vazgeçince, onaylanmadan 60 dakika geçince, dörtten fazla açık yükleme olunca (en eskisi), program
+kapanınca; çökmüşse sonraki açılışta. Çökmeden sonra program açılmazsa klasör diskte kalır. Silme sıradan dosya silmedir, diskin
+üzerine yazılmaz. Onaylanan yükleme hazırlanana kadar durur; 60 dakika sınırı ona uygulanmaz.
+
+Vakada kalan: hazırlanmış dört görüntü (beyin dışı sıfır), maske ve `case.json`. `tests/test_imports.py` içindeki bir test, dosyalara konan
+sahte ad, tarih, kurum ve numaraları saklanan her baytta (sıkıştırılmışlar açılarak) arar.
+
 ## Bilinen sınırlar
 
 - Denenen çekimler araştırma arşivlerinden. Gerçek bir Türk hastanesinin dışa aktarımı, gerçek "enhanced" DICOM, çocuk hasta ve
