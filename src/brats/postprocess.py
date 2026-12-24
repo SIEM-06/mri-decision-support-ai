@@ -43,13 +43,18 @@ def remove_small_components(mask: np.ndarray, min_voxels: int) -> np.ndarray:
     return keep[blobs]
 
 
-def postprocess_regions(regions: np.ndarray, min_component_voxels: int = 0) -> np.ndarray:
+def postprocess_regions(regions: np.ndarray, min_component_voxels: int = 0, et_min_voxels: int = 0) -> np.ndarray:
     """Nest the regions (ET in TC in WT) and optionally remove small blobs.
 
     Args:
         regions: (3, H, W, D) yes/no masks in the order TC, WT, ET.
         min_component_voxels: blobs smaller than this are removed from each
             region separately. 0 (default) only enforces nesting.
+        et_min_voxels: if the whole enhancing region (ET) is smaller than this,
+            it is dropped and its voxels stay tumour core. Meant for patients
+            without enhancement, where the model marks a few voxels. It can
+            also hide a real, tiny enhancing spot, so the limit is chosen on
+            validation patients (``tune.py``) and is stored in the checkpoint.
 
     Returns (3, H, W, D) uint8 masks, always nested.
 
@@ -62,7 +67,17 @@ def postprocess_regions(regions: np.ndarray, min_component_voxels: int = 0) -> n
          too and are already gone; this last step is a safety net.
     """
     regions = enforce_nesting(regions)
-    if min_component_voxels <= 0:
-        return regions
-    cleaned = np.stack([remove_small_components(r, min_component_voxels) for r in regions])
-    return enforce_nesting(cleaned)
+    if min_component_voxels > 0:
+        regions = enforce_nesting(np.stack([remove_small_components(r, min_component_voxels) for r in regions]))
+    if 0 < int(regions[2].sum()) < et_min_voxels:
+        regions[2] = 0
+    return regions
+
+
+def postprocess_limits(config: dict, min_component_voxels: int = 0) -> dict:
+    """The limits to use with this checkpoint: its own (``config.postprocess``), or the caller's blob size if given."""
+    own = config.get("postprocess") or {}
+    return {
+        "min_component_voxels": int(min_component_voxels or own.get("min_component_voxels", 0)),
+        "et_min_voxels": int(own.get("et_min_voxels", 0)),
+    }

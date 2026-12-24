@@ -10,6 +10,8 @@ before spending GPU hours on the real dataset.
 from __future__ import annotations
 
 import argparse
+import shutil
+import tempfile
 from pathlib import Path
 
 import nibabel as nib
@@ -71,6 +73,27 @@ def make_synthetic_dataset(
                 case_dir / f"{case_id}_{modality}.nii.gz",
             )
         nib.save(nib.Nifti1Image(seg, affine), case_dir / f"{case_id}_seg.nii.gz")
+    return out
+
+
+def make_synthetic_ucsf(
+    out_dir: str | Path, num_cases: int = 6, shape: tuple[int, int, int] = (32, 32, 32), seed: int = 1,
+) -> Path:
+    """The same fake patients in the folder layout expected of UCSF-PDGM, to try ``external.py``.
+
+    Every other patient gets an (invented) BraTS21 ID in ``UCSF-PDGM-metadata.csv``.
+    """
+    out = Path(out_dir)
+    with tempfile.TemporaryDirectory() as tmp:
+        make_synthetic_dataset(tmp, num_cases, shape, seed)
+        lines = ["ID,Sex,BraTS21 ID"]
+        for number, source in enumerate(sorted(Path(tmp).iterdir()), 1):
+            folder = out / f"UCSF-PDGM-{number:04d}_nifti"
+            folder.mkdir(parents=True, exist_ok=True)
+            for old, new in {"flair": "FLAIR", "t1": "T1", "t1ce": "T1c", "t2": "T2", "seg": "tumor_segmentation"}.items():
+                shutil.copy(source / f"{source.name}_{old}.nii.gz", folder / f"UCSF-PDGM-{number:04d}_{new}.nii.gz")
+            lines.append(f"UCSF-PDGM-{number:03d},M,{'' if number % 2 else f'BraTS2021_{number:05d}'}")
+        (out / "UCSF-PDGM-metadata.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out
 
 
