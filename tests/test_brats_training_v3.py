@@ -2,8 +2,10 @@
 
 import json
 import os
+import socket
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -293,21 +295,41 @@ def test_planned_run_keeps_its_plan_after_resuming(fake_brats_dir, cache, tmp_pa
     assert history["lr"][:4] == pytest.approx([2e-4 * i / 5 for i in (1, 2, 3, 4)])
 
 
-def test_two_processes_train_one_model(fake_brats_dir, cache, tmp_path):
+def _with_torchrun(arguments: list[str], env: dict) -> list[subprocess.CompletedProcess]:
+    """As on Kaggle."""
+    return [subprocess.run([sys.executable, "-m", "torch.distributed.run", "--standalone", "--nproc-per-node", "2",
+                            *arguments], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)]
+
+
+def _by_hand(arguments: list[str], env: dict) -> list[subprocess.CompletedProcess]:
+    """The same two processes without torchrun, which cannot start on Windows: PyTorch is built without libuv there
+    and torchrun's own meeting point ignores USE_LIBUV=0. The training code itself does respect it."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = env | {"USE_LIBUV": "0", "WORLD_SIZE": "2", "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": str(port)}
+    with ThreadPoolExecutor(2) as pool:         # both must run at once and have their output read
+        return list(pool.map(lambda rank: subprocess.run(
+            [sys.executable, *arguments], cwd=ROOT, env=env | {"RANK": rank, "LOCAL_RANK": rank},
+            capture_output=True, text=True, timeout=300), ("0", "1")))
+
+
+@pytest.mark.parametrize("start", [
+    pytest.param(_with_torchrun, marks=pytest.mark.skipif(os.name == "nt", reason="no libuv in PyTorch for Windows")),
+    _by_hand,
+])
+def test_two_processes_train_one_model(start, fake_brats_dir, cache, tmp_path):
     """The two-GPU path, on two CPU processes: same steps, one set of files, same validation as one process."""
     env = {**os.environ, "OMP_NUM_THREADS": "1", "PYTHONPATH": str(ROOT)}
-    if os.name == "nt":
-        env["USE_LIBUV"] = "0"      # PyTorch's Windows builds come without libuv, yet torchrun asks for it
-    command = [sys.executable, "-m", "torch.distributed.run", "--standalone", "--nproc-per-node", "2",
-               "-m", "src.brats.train", "--recipe", "v3", "--data-dir", str(fake_brats_dir), "--cache-dir", str(cache),
-               "--out-dir", str(tmp_path), "--roi", "16", "16", "16", "--init-filters", "8", "--batch-size", "1",
-               "--num-workers", "0", "--warmup-epochs", "1", "--val-every", "1"]
+    arguments = ["-m", "src.brats.train", "--recipe", "v3", "--data-dir", str(fake_brats_dir), "--cache-dir", str(cache),
+                 "--out-dir", str(tmp_path), "--roi", "16", "16", "16", "--init-filters", "8", "--batch-size", "1",
+                 "--num-workers", "0", "--warmup-epochs", "1", "--val-every", "1"]
     for epochs in ("1", "2"):
-        done = subprocess.run([*command, "--epochs", epochs, "--resume"], cwd=ROOT, env=env, capture_output=True,
-                              text=True, timeout=300)
-        assert done.returncode == 0, done.stderr[-3000:]
+        done = start([*arguments, "--epochs", epochs, "--resume"], env)
+        output = "\n".join(d.stderr for d in done)
+        assert all(d.returncode == 0 for d in done), output[-3000:]
     history = json.loads((tmp_path / "history.json").read_text())
-    assert len(history["train_loss"]) == 2 and "Resumed from epoch 1" in done.stderr
+    assert len(history["train_loss"]) == 2 and "Resumed from epoch 1" in output
     ckpt = torch.load(tmp_path / "last_model.pt", weights_only=True)
     assert ckpt["config"]["recipe"]["processes"] == 2
     n_train = len(load_split(tmp_path / "split.json")["train"])
