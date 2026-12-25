@@ -267,7 +267,7 @@ Bunları bilmeden kimseye gösterme:
 
 ## 11. v3 tarifi: neyi, neden değiştirdik
 
-> **Durum:** Kod hazır ve sahte veride uçtan uca denendi. Model **henüz eğitilmedi**; daha iyi olup olmadığını bilmiyoruz. Buradaki gerekçeler tahmindir, sonuç değildir.
+> **Durum:** Model 25 Aralık 2026'da bu tarifle eğitildi (494 epoch, iki Kaggle oturumu) ve NeuraScan'in güncel modelidir. Sonuç bölümün sonundadır. Aşağıdaki gerekçeler eğitimden önce yazıldı; hangi değişikliğin ne kadar katkı yaptığını ayrı ayrı ölçmedik.
 
 ### Eski model nerede yanılıyor?
 
@@ -337,7 +337,7 @@ Eğitimden önce `results/segresnet_brats2020/split.json` dosyasını `runs/v3/s
 
 ### Eksik sekansla tahmin
 
-`predict_case` dört yolu eskisi gibi alır; eksik olanın yerine `None` yazılabilir ya da `{"flair": yol, "t1ce": yol}` gibi bir sözlük verilebilir. Checkpoint'te `config.supports_missing` yoksa (yayımlanan v2 modeli) Türkçe bir hata verilir ve hiçbir maske yazılmaz. T1ce olmadan ET'nin görüntüde doğrudan karşılığı yoktur; o durumda çizilen ET'ye tabloya bakmadan güvenme.
+`predict_case` dört yolu eskisi gibi alır; eksik olanın yerine `None` yazılabilir ya da `{"flair": yol, "t1ce": yol}` gibi bir sözlük verilebilir. Checkpoint'te `config.supports_missing` yoksa (eski v2 modeli) Türkçe bir hata verilir ve hiçbir maske yazılmaz. T1ce olmadan ET'nin görüntüde doğrudan karşılığı yoktur; o durumda çizilen ET'ye tabloya bakmadan güvenme.
 
 ### Eski-yeni farkı nasıl okunur?
 
@@ -348,7 +348,7 @@ yerleştirilir, eskisininki yerleştirilmez. Yerleştirmenin tek başına etkisi
 
 ### Süre
 
-Aşağıdakilerin hiçbiri v3 için ekran kartında ölçülmedi.
+Aşağıdakiler eğitimden önce yapılan hesaplardır. Gerçekte iki T4 ile iki oturumda 494 epoch tamamlandı; bir epoch ortalama 93 saniye sürdü.
 
 - Eski eğitim: epoch başına ortalama 349 s (`history.json`; tek T4, 16 filtre, her epoch'ta 55 tam doğrulama).
 - **Tahmin:** v3'te bir epoch kabaca **2-6 dakika**. Üst uç hesabı: işlem sayısı ağdan sayıldı (128³ parça başına ileri geçiş 16 filtrede 296, 32 filtrede 1169 GFLOP; eğitim adımı 3 katı sayıldı). Eski epoch 523 TFLOP'u 349 saniyede bitirdi. Aynı hızla ve iki kartla v3 epoch'u yaklaşık 300 s eğitim, 5 epoch'ta bir yaklaşık 170 s doğrulama eder. Eski koşu dosya okumayı da beklediği için gerçek hız daha yüksek olabilir.
@@ -371,9 +371,48 @@ for i in 0 1 2 3; do python -m src.brats.external ... --threads 1 --shard $i/4 &
 python -m src.brats.external ... --max-hours 0      # bütün hastaların tablosunu yazar
 ```
 
+### Sonuç (aynı 55 test hastası)
+
+| Bölge | v2 | v3 | Fark (%95 aralık) |
+|---|---|---|---|
+| WT | 0,910 | 0,921 | +0,011 (+0,004 ile +0,019) |
+| TC | 0,825 | 0,873 | +0,048 (+0,023 ile +0,080) |
+| ET | 0,719 | 0,746 | +0,027 (+0,004 ile +0,051) |
+| **Ortalama** | **0,818** | **0,847** | **+0,029 (+0,013 ile +0,047)** |
+
+47 hastada daha iyi, 8 hastada daha kötü. HD95 ortalaması (üç bölgenin ortalaması) 8,38 mm'den 4,99 mm'ye indi. Temizlik sınırlarının ikisi de doğrulama hastalarında 0 seçildi.
+
+Düzelmeyenler:
+- ET 0,5'in altında kalan hasta sayısı değişmedi (9); tam 0 olan 5'ten 6'ya çıktı.
+- ET'si hiç olmayan üç hastada (272, 281, 330) model hâlâ birkaç voksel ET çiziyor. Hacim çok küçüldü (281'de 10,3 cm³'ten 0,08 cm³'e), ama Dice yine 0'dır.
+- Gerçek ET'si olan iki hastada (298: 0,09 cm³, 323: 4,67 cm³) model hiç ET çizmedi. v2 burada bir şey çiziyordu: 298'de kısmen doğru yerde, 323'te tamamen yanlış yerde.
+- Mutlak hacim hatasının medyanı TC'de 3,36'dan 2,40'a, WT'de 5,35'ten 4,89 cm³'e indi; ET'de 2,12'den 2,71 cm³'e çıktı. ET'de hasta başına ortalama fark ise v3 lehinedir ama aralığı 0'ı içerir.
+
+**Eksik sekansla (ortalama Dice, aynı 55 hasta):**
+
+| Verilen sekanslar | WT | TC | ET |
+|---|---|---|---|
+| FLAIR + T1 + T1ce + T2 | 0,921 | 0,873 | 0,746 |
+| FLAIR + T1 + T1ce | 0,915 | 0,868 | 0,748 |
+| FLAIR + T1 + T2 | 0,915 | 0,791 | 0,546 |
+| FLAIR + T1ce + T2 | 0,920 | 0,873 | 0,746 |
+| T1 + T1ce + T2 | 0,889 | 0,872 | 0,784 |
+| FLAIR + T1 | 0,910 | 0,776 | 0,512 |
+| FLAIR + T1ce | 0,914 | 0,865 | 0,746 |
+| FLAIR + T2 | 0,914 | 0,788 | 0,568 |
+| T1 + T1ce | 0,807 | 0,862 | 0,772 |
+| T1 + T2 | 0,881 | 0,770 | 0,535 |
+| T1ce + T2 | 0,886 | 0,868 | 0,784 |
+| FLAIR | 0,903 | 0,750 | 0,469 |
+| T1 | 0,797 | 0,731 | 0,454 |
+| T1ce | 0,784 | 0,850 | 0,768 |
+| T2 | 0,876 | 0,761 | 0,499 |
+
+T1ce olmadan ET belirgin biçimde düşer. Kaynak: `results/segresnet_v3/`.
+
 ## 12. Dış doğrulama: UCSF-PDGM
 
-> **Durum:** v2 modeli 24 Aralık 2026'da ana gruptaki 202 hastanın hepsinde ölçüldü (sonuçlar bölümün sonunda). BraTS 2021'de de bulunan 293 hasta ölçülmedi. Veri: Hugging Face `MedOtter/UCSF-PDGM`, sürüm `e937221`.
+> **Durum:** v2 modeli 24 Aralık, v3 modeli 26 Aralık 2026'da ana gruptaki 202 hastanın hepsinde ölçüldü (sonuçlar bölümün sonunda). BraTS 2021'de de bulunan 293 hasta ölçülmedi. Veri: Hugging Face `MedOtter/UCSF-PDGM`, sürüm `e937221`.
 
 Aynı veri setindeki başarı başka hastaneye geçmeyebilir. `external.py` modeli UCSF hastalarında ölçer. Kurallar **ilk ölçümden önce** sabitlendi:
 
@@ -399,6 +438,30 @@ python -m src.brats.external --data-dir <UCSF-PDGM> --metadata UCSF-PDGM-metadat
 
 Çıktılar: `external_summary.json` (iki grup, hasta listeleri, denetimler), `external_per_case.csv`, `patients/` (hasta başına bir dosya; kesilen koşu buradan sürer). Kaggle için: `notebooks/kaggle_dis_dogrulama.ipynb`.
 
+### v3 modelinin sonucu (202 hasta, ana grup)
+
+**Önceden sabitlenen ana ölçüt: ortalama Dice 0,690 (%95 aralık 0,654-0,726).** Aynı hastalarda v2'ye göre fark **+0,051 (+0,032 ile +0,070)**; 144 hastada daha iyi, 54 hastada daha kötü. Kendi testimizde bu değer 0,847'dir: başka hastaneye geçerken hâlâ belirgin bir düşüş var.
+
+| Bölge | v2 | v3 (%95 aralık) | Fark (%95 aralık) |
+|---|---|---|---|
+| WT | 0,880 | 0,899 (0,878-0,917) | +0,019 (+0,010 ile +0,030) |
+| TC | 0,489 | 0,502 (0,438-0,565) | +0,013 (-0,005 ile +0,029): fark gösterilemedi |
+| ET | 0,549 | 0,670 (0,615-0,723) | +0,121 (+0,069 ile +0,174) |
+
+Dereceye göre (v2 sonucu görüldükten sonra seçilen ayrım):
+
+| Derece (WHO) | Hasta | WT | TC | ET | v2'ye göre ortalama fark |
+|---|---|---|---|---|---|
+| 4 | 103 | 0,921 | 0,901 | 0,864 | +0,034 (+0,024 ile +0,046) |
+| 2 ve 3 | 99 | 0,876 | 0,087 | 0,468 | +0,069 (+0,034 ile +0,104) |
+
+- ET'si olmayan 75 hastada uydurma ET 59'dan 39'a indi. Bu gerçek bir iyileşmedir ama hata bitmedi.
+- Kaçırma: gerçek ET'si yaklaşık 1 cm³ olan iki hastada (0243, 0357) v3 ET'yi hiç tutturamadı.
+- Düşük derecede TC değişmedi; aşağıda anlatılan etiket farkı burada da geçerlidir.
+- Uzman maskesi 2 cm³'ten küçük olan üç hastada (0255, 0491, 0500) tümör bütünüyle kaçırıldı.
+
+Hasta başına değerler: `results/segresnet_v3/external_ucsf_pdgm/`.
+
 ### v2 modelinin sonucu (202 hasta, ana grup)
 
 **Önceden sabitlenen ana ölçüt: ortalama Dice 0,639 (%95 aralık 0,602-0,677).** Kendi testimizde (55 BraTS2020 hastası) bu değer 0,818'di. Yani başarı başka hastaneye olduğu gibi geçmedi.
@@ -421,4 +484,4 @@ python -m src.brats.external --data-dir <UCSF-PDGM> --metadata UCSF-PDGM-metadat
 - **Çekirdek (TC):** Uzman, kontrast tutan bölge çizmediği 75 hastanın çoğunda çekirdek de çizmemiş (medyan 0 cm³); model medyan 20 cm³ çizmiş. Etiket tanımı farklıdır: [BraTS 2020](https://www.med.upenn.edu/cbica/brats2020/data.html)'de kontrast tutmayan tümör etiket 1'e (çekirdek), BraTS 2021 tanımında ([makale](https://arxiv.org/pdf/2107.02314)) etiket 2'ye girer. Farkın büyük bölümünün buradan geldiğini düşünüyoruz; hasta hasta doğrulanmadı.
 - **Kontrast tutan (ET):** Bu 75 hastanın 59'unda model yine de kontrast tutan yer işaretledi (medyan 0,15 cm³, 11 hastada en az 0,5 cm³). Bu gerçek bir model hatasıdır. Hiç yokken tek voksel bile Dice'ı 0 yapar.
 
-Hasta başına değerler: `results/segresnet_brats2020/external_ucsf_pdgm/`. Bu 202 hasta hiçbir eğitimde ya da ayar seçiminde kullanılmamalıdır; yoksa v3 için temiz bir dış test kalmaz.
+Hasta başına değerler: `results/segresnet_brats2020/external_ucsf_pdgm/`. Bu 202 hasta hiçbir eğitimde ya da ayar seçiminde kullanılmamalıdır; yoksa sonraki modeller için temiz bir dış test kalmaz.

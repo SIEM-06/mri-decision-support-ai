@@ -153,6 +153,22 @@ def test_published_scores_are_used_only_for_matching_weights(models, tmp_path, m
     assert info["test_dice"] is None and info["test_stats"] is None
 
 
+def test_external_result_needs_the_same_weights_and_a_finished_run(models, tmp_path):
+    results = tmp_path / "results"
+    sha256 = describe_model(models, tmp_path / "none")["sha256"]
+    _write_run(results, sha256)
+    assert describe_model(models, results)["external"] is None
+    summary = {"checkpoint_sha256": sha256, "complete": True, "primary_group": "g", "groups": {"g": {
+        "num_cases": 3, "dice_mean": {"mean": 0.5}, "dice": {r: {"mean": 0.5} for r in REGIONS}}}}
+    path = results / "run" / "external_x" / "external_summary.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(summary))
+    assert describe_model(models, results)["external"] == {"cases": 3, "dice_mean": 0.5, "dice": dict.fromkeys(REGIONS, 0.5)}
+    for change in ({"complete": False}, {"checkpoint_sha256": "0" * 64}):
+        path.write_text(json.dumps(summary | change))
+        assert describe_model(models, results)["external"] is None
+
+
 def test_summary_beside_the_weights_must_name_them_or_is_flagged(models, tmp_path):
     summary, results = models / "test_summary.json", tmp_path / "none"
     sha256 = describe_model(models, results)["sha256"]

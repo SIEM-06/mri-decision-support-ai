@@ -17,7 +17,8 @@ from src.brats.postprocess import postprocess_limits
 REAL_MODEL = "best_model.pt"
 DEMO_MODEL = "demo_model.pt"
 RESULTS = Path(__file__).resolve().parent.parent / "results"
-NO_SCORES = {"test_dice": None, "test_hd95": None, "test_cases": None, "test_stats": None, "test_unverified": False}
+NO_SCORES = {"test_dice": None, "test_hd95": None, "test_cases": None, "test_stats": None, "test_unverified": False,
+             "external": None}
 
 
 def find_model(models_dir: Path) -> Path | None:
@@ -75,6 +76,7 @@ def _scores_in(folder: Path, verified: bool) -> dict:
             "test_cases": summary.get("num_cases"),
             "test_stats": None,
             "test_unverified": not verified,
+            "external": None,
         }
     except (KeyError, ValueError, TypeError):
         return dict(NO_SCORES)
@@ -84,11 +86,25 @@ def _scores_in(folder: Path, verified: bool) -> dict:
     return scores
 
 
+def _external_result(run: Path, sha256: str) -> dict | None:
+    """Mean Dice on another hospital's patients (results/<run>/external_*/), if it is complete and of these weights."""
+    for path in sorted(run.glob("external_*/external_summary.json")):
+        summary = _read_json(path)
+        try:
+            group = summary["groups"][summary["primary_group"]]
+            if summary["complete"] is True and summary["checkpoint_sha256"] == sha256:
+                return {"cases": int(group["num_cases"]), "dice_mean": float(group["dice_mean"]["mean"]),
+                        "dice": {r: float(group["dice"][r]["mean"]) for r in REGIONS}}
+        except (KeyError, TypeError, ValueError):
+            continue
+    return None
+
+
 def published_scores(sha256: str, results_dir: Path = RESULTS) -> dict | None:
     """Scores from results/<run>/, if that run's model.json names exactly these weights."""
     for card in sorted(results_dir.glob("*/model.json")):
         if _read_json(card).get("sha256") == sha256:
-            return _scores_in(card.parent, verified=True)
+            return {**_scores_in(card.parent, verified=True), "external": _external_result(card.parent, sha256)}
     return None
 
 

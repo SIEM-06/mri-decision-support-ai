@@ -148,6 +148,14 @@ def test_unverified_test_results_are_flagged_only_when_known_to_be_unverified():
     assert any("DOĞRULANMADI" in s for s in pdf_report.model_sentences(model | {"test_unverified": True}))
 
 
+def test_result_from_another_hospital_is_stated_or_said_to_be_missing():
+    model = {"test_dice": {"WT": 0.9, "TC": 0.8, "ET": 0.7}, "test_cases": 55}
+    assert "Başka hastane verisiyle ölçülmüş bir sonucu yok." in pdf_report.model_sentences(model)
+    external = {"cases": 7, "dice_mean": 0.5, "dice": {"WT": 0.61, "TC": 0.42, "ET": 0.47}}     # illustrative values
+    text = " ".join(pdf_report.model_sentences(model | {"external": external}))
+    assert "7 hastasında ortalama Dice: WT 0,61 · TC 0,42 · ET 0,47" in text and "klinik doğrulama değildir" in text
+
+
 def test_no_tumour_report_does_not_claim_a_healthy_brain(tmp_path, printed):
     folder = tmp_path / "vaka-1"
     _write_study(folder)

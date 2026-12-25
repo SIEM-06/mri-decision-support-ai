@@ -151,6 +151,6 @@ def test_per_patient_file_of_another_evaluation_is_refused(files):
 
 def test_the_card_in_the_repository_is_up_to_date(tmp_path):
     root = Path(__file__).resolve().parents[1]
-    results = root / "results" / "segresnet_brats2020"
+    results = root / "results" / "segresnet_v3"
     fresh = write_model_card(results / "test_summary.json", results / "history.json", tmp_path / "card.md")
     assert fresh.read_text(encoding="utf-8") == (root / "docs" / "MODEL_KARTI.md").read_text(encoding="utf-8")

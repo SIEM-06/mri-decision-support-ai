@@ -1,6 +1,6 @@
 # Kaggle'da ilk model eğitimi: adım adım
 
-> **Durum:** İlk model Aralık 2026'da bu yolla eğitildi ve ölçüldü ([`MODEL_KARTI.md`](MODEL_KARTI.md)). O modeli yeniden eğitmen gerekmez. Yeni (v3) modeli eğitmek için [12. bölüme](#12-v3-modelini-eğitmek) geç. Eğitilmiş modeli yeniden ölçmek için doğrudan [11. bölüme](#11-eğitilmiş-modeli-yeniden-ölçme) geç.
+> **Durum:** İlk model Aralık 2026'da bu yolla eğitildi ve ölçüldü ([`MODEL_KARTI.md`](MODEL_KARTI.md)). v3 modeli de 25 Aralık 2026'da 12. bölümdeki yolla eğitildi; güncel model odur. İkisini de yeniden eğitmen gerekmez. Yeni (v3) modeli eğitmek için [12. bölüme](#12-v3-modelini-eğitmek) geç. Eğitilmiş modeli yeniden ölçmek için doğrudan [11. bölüme](#11-eğitilmiş-modeli-yeniden-ölçme) geç.
 
 Bu rehber, daha önce Kaggle'da hiç model eğitmemiş biri için yazıldı. Sonunda elinde kendi eğittiğin `best_model.pt` dosyası ve test hastalarındaki başarı raporu olacak.
 
