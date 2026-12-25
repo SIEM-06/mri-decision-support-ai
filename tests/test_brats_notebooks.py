@@ -124,3 +124,34 @@ def test_external_notebook_runs_and_continues(tiny_checkpoint, fake_repo, tmp_pa
     log = _run("kaggle_dis_dogrulama.ipynb", tmp_path, inputs, tmp_path / "again", fake_repo)
     assert "Önceki sonuçlar alındı: v3 4 hasta" in log and "BİTTİ" in log
     assert "] Dice TC" not in log                     # the line written for each measured patient
+
+
+def test_external_notebook_downloads_only_the_primary_group(tmp_path):
+    """Patients with a BraTS 2021 id are never fetched, and a damaged file is refused."""
+    import hashlib
+
+    cell = next(c for c in _code("kaggle_dis_dogrulama.ipynb").split("\n\nimport csv\nimport hashlib")[1:])
+    scope = {"json": json, "Path": Path, "time": None}
+    exec("import csv\nimport hashlib" + cell.split("\nDATA = INPUT")[0], scope)
+
+    def entry(patient, digest):
+        return {"rfilename": f"{patient}/{patient}_T1.nii.gz", "lfs": {"sha256": digest}}
+
+    good = hashlib.sha256(b"scan").hexdigest()
+    listing = [entry("UCSF-PDGM-0004", good), entry("UCSF-PDGM-0005", good), {"rfilename": "README.md"}]
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        if "/api/" in url:
+            return json.dumps({"siblings": listing}).encode()
+        return b"ID,BraTS21 ID\nUCSF-PDGM-004,\nUCSF-PDGM-005,BraTS2021_00001\n" if url.endswith(".csv") else b"scan"
+
+    scope["fetch"] = fetch
+    scope["download_ucsf"](tmp_path / "a")
+    assert (tmp_path / "a/UCSF-PDGM-0004/UCSF-PDGM-0004_T1.nii.gz").read_bytes() == b"scan"
+    assert not any("0005" in url for url in asked) and all(scope["UCSF_REVISION"] in url for url in asked)
+
+    listing[0] = entry("UCSF-PDGM-0004", "0" * 64)
+    with pytest.raises(AssertionError, match="Bozuk dosya"):
+        scope["download_ucsf"](tmp_path / "b")

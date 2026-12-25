@@ -252,8 +252,8 @@ Sonuç kötü çıkarsa ayarı değiştirip aynı 55 hastada yeniden ölçme: te
 
 Defter: `notebooks/kaggle_dis_dogrulama.ipynb`. Yeni model bittikten sonra çalıştır.
 
-1. **UCSF-PDGM** verisini TCIA'dan al ve Kaggle'a **Private** veri seti olarak yükle. Hasta başına yalnızca T1, T1c, T2, FLAIR ve `tumor_segmentation` dosyaları yeter; klasör ve dosya adlarını değiştirme. Metadata CSV'yi de ekle. Kullanım koşullarını indirirken TCIA sayfasında oku; bu çalışmada o sayfaya erişilemedi.
-2. **Input:** bu veri, v3 defterinin çıktısı, istersen eski `best_model.pt`.
+1. Veriyi yüklemen gerekmez: defter, BraTS 2021 kimliği olmayan 202 hastayı açık kopyadan (Hugging Face `MedOtter/UCSF-PDGM`, CC BY 4.0) kendisi indirir. Eski modelin ölçüldüğü sürümün aynısıdır ve her dosyanın özeti denetlenir. Kendi UCSF-PDGM kopyanı kullanmak istersen metadata CSV ile birlikte **Input** olarak ekle; o zaman indirme yapılmaz.
+2. **Input:** v3 defterinin **biten** sürümünün çıktısı, istersen eski `best_model.pt`.
 3. **GPU T4 x2**, Internet açık, **Save & Run All**.
 4. Son satır `DEVAM GEREKİYOR` derse bu sürümün çıktısını ekleyip yeniden çalıştır.
 
