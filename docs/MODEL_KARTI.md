@@ -11,17 +11,16 @@
 - Mimari: 3D SegResNet (MONAI).
 - Girdi: 4 MR sekansı, bu sırayla: FLAIR, T1, T1ce, T2.
 - Çıktı: 3 iç içe bölge: TC (tümör çekirdeği), WT (tüm tümör), ET (kontrast tutan tümör).
-- Ağırlık dosyasının özeti (sha256): `6668a1cbaba7f38b4a463a26043731dafa16ce913774586c2ca826c4561224a4`. Aşağıdaki sonuçlar yalnızca bu dosya için geçerlidir.
+- Ağırlık dosyasının özeti (sha256): `9bb7cf5391768e502a42bc8cfb396a59872f66df30efd71211129112fa6ec855`. Aşağıdaki sonuçlar yalnızca bu dosya için geçerlidir.
 
 ## Veri ve eğitim
 
 - Veri seti: BraTS2020 eğitim seti (Kaggle: awsaf49/brats20-dataset-training-validation), 369 hasta
-- Hasta sayısı hakkında: Eğitim defterinin çıktısında "368 hasta klasörü" yazıyordu; doğru sayı 369'dur. Defter yalnızca adı `_seg.nii` ile biten maskeleri sayıyordu; bir hastanın maskesi `_Segm.nii` diye adlandırılmıştır (`src/brats/data.py` içindeki nota göre 355 numaralı hasta). Eğitim kodu bu adı da tanır: `split.json` 1'den 369'a kadar bütün hastaları içerir.
 - Hasta ayrımı (`split.json`): 369 hasta = 259 eğitim (train) / 55 doğrulama (val) / 55 test.
 - Ayrım hasta bazındadır: bir hastanın hiçbir görüntüsü iki grupta birden yer almaz.
-- Tamamlanan epoch sayısı (`history.json`): 100
-- Test edilen ağırlıklar: 90. epoch sonundaki ağırlıklar (doğrulama Dice'ı en yüksek olan, `best_model.pt`).
-- En yüksek doğrulama (val) ortalama Dice: 0.8221
+- Tamamlanan epoch sayısı (`history.json`): 494
+- Test edilen ağırlıklar: 485. epoch sonundaki ağırlıklar (doğrulama Dice'ı en yüksek olan, `best_model.pt`).
+- En yüksek doğrulama (val) ortalama Dice: 0.8610
 
 ## Test sonuçları
 
@@ -33,17 +32,17 @@ Değerlendirme ayarları: test-time augmentation (TTA) kapalı, küçük parça 
 
 | Bölge | Ortalama | Medyan | En kötü vaka |
 |---|---|---|---|
-| Tümör çekirdeği (TC) | 0.8253 | 0.9147 | 0.0349 |
-| Tüm tümör (WT) | 0.9098 | 0.9234 | 0.7400 |
-| Kontrast tutan tümör (ET) | 0.7191 | 0.8481 | 0.0000 |
+| Tümör çekirdeği (TC) | 0.8734 | 0.9335 | 0.0383 |
+| Tüm tümör (WT) | 0.9208 | 0.9314 | 0.7554 |
+| Kontrast tutan tümör (ET) | 0.7463 | 0.8611 | 0.0000 |
 
 #### Ortalamalar ne kadar kesin, kaç hastada kötü sonuç var?
 
 | Bölge | Ortalama Dice | %95 güven aralığı | Dice 0.5'in altında | Dice tam 0 |
 |---|---|---|---|---|
-| Tümör çekirdeği (TC) | 0.825 | 0.766 - 0.878 | 6 / 55 hasta | 0 / 55 hasta |
-| Tüm tümör (WT) | 0.910 | 0.895 - 0.924 | 0 / 55 hasta | 0 / 55 hasta |
-| Kontrast tutan tümör (ET) | 0.719 | 0.641 - 0.790 | 9 / 55 hasta | 5 / 55 hasta |
+| Tümör çekirdeği (TC) | 0.873 | 0.827 - 0.911 | 4 / 55 hasta | 0 / 55 hasta |
+| Tüm tümör (WT) | 0.921 | 0.909 - 0.932 | 0 / 55 hasta | 0 / 55 hasta |
+| Kontrast tutan tümör (ET) | 0.746 | 0.665 - 0.818 | 9 / 55 hasta | 6 / 55 hasta |
 
 Aralık bootstrap ile hesaplandı (`src/brats/test_stats.py`, tohum 2026): 55 hastadan yerine koyarak tekrar tekrar örnek çekilir ve ortalamaların ortadaki %95'i alınır. **Bunlar grup sonucudur; tek bir hastadaki sonucun güveni değildir.**
 
@@ -51,13 +50,13 @@ Aralık bootstrap ile hesaplandı (`src/brats/test_stats.py`, tohum 2026): 55 ha
 
 | Bölge | Ortalama | Medyan | En iyi | En kötü | Tanımsız vaka |
 |---|---|---|---|---|---|
-| Tümör çekirdeği (TC) | 8.46 | 3.32 | 1.00 | 70.39 | 0 |
-| Tüm tümör (WT) | 7.61 | 3.61 | 1.41 | 90.08 | 0 |
-| Kontrast tutan tümör (ET) | 9.07 | 3.00 | 0.00 | 110.33 | 3 |
+| Tümör çekirdeği (TC) | 4.98 | 2.83 | 1.00 | 27.95 | 0 |
+| Tüm tümör (WT) | 5.61 | 3.00 | 1.00 | 27.00 | 0 |
+| Kontrast tutan tümör (ET) | 4.38 | 2.24 | 0.00 | 29.70 | 5 |
 
 HD95, tahminin sınırı ile uzman maskesinin sınırı arasındaki uzaklığın %95'lik değeridir. Bölge hem tahminde hem gerçekte yoksa 0 sayılır. Bölge yalnızca birinde varsa (model kaçırdı ya da uydurdu) HD95 tanımsızdır: ortalamaya katılmaz, "Tanımsız vaka" sütununda sayılır. Bu vakaların Dice değeri 0'dır.
 
-**Dikkat:** Kontrast tutan tümör (ET) için HD95 ortalaması ve medyanı 55 hastanın 52 tanesinden hesaplandı. Dışarıda kalan 3 vaka en kötü sonuçlardır (bölge tümüyle kaçırıldı ya da uyduruldu); yani bu HD95 değerleri gerçekte olduğundan iyi görünür.
+**Dikkat:** Kontrast tutan tümör (ET) için HD95 ortalaması ve medyanı 55 hastanın 50 tanesinden hesaplandı. Dışarıda kalan 5 vaka en kötü sonuçlardır (bölge tümüyle kaçırıldı ya da uyduruldu); yani bu HD95 değerleri gerçekte olduğundan iyi görünür.
 
 ## Kullanım amacı
 
@@ -69,7 +68,7 @@ HD95, tahminin sınırı ile uzman maskesinin sınırı arasındaki uzaklığın
 1. **Tıbbi cihaz değildir.** Herhangi bir düzenleyici onayı yoktur; teşhis için kullanılamaz.
 2. **Yalnızca glioma görmüştür.** Menenjiyom, metastaz, inme, MS gibi durumları tanımaz; onlarda yanlış işaretleme yapabilir ya da hiçbir şey işaretlemeyebilir.
 3. **Yalnızca BraTS gibi hazırlanmış girdi.** Dört sekans birbirine hizalanmış, kafatası çıkarılmış ve 1 mm vokselli olmalıdır. Ham hastane DICOM serilerinde sonuç güvenilir değildir. (Eksen sırası önemli değildir: her dosya analizden önce eğitim düzeni olan LPS'ye çevrilir.)
-4. **Dört sekansın dördü de gerekir.** Biri eksikse model çalışmaz.
+4. **Eksik sekansla çalışır, ama daha az bilgiyle.** Yukarıdaki sonuçlar dört sekansla ölçüldü; eksik sekansla sonuçlar `test_missing_table.json` dosyasındadır (ölçüldüyse) ve bunların yerine geçmez.
 5. **Sağlıklı beyin görmemiştir.** "Tümör var mı" sorusu için eğitilmedi; "tümör nerede" sorusu için eğitildi.
 6. **Tek veri setinde ölçüldü.** Başka hastanelerin cihazlarına ve hastalarına genellenmeyebilir; başka merkezin sonuçları bu kartta değil, `docs/MODEL_EGITIMI.md` 12. bölümdedir.
 

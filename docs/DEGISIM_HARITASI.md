@@ -80,12 +80,16 @@ Bu, haritanın en önemli sınırıdır. Yalancı değişim, tümör yüzeyine y
 | Aynı maske, taşıma ve hizalama kusursuz | en çok 0,04 mm | 0,05 mm | 0,07 mm |
 | Aynı maske, hizalama 1 mm yanlış | en çok 0,20 mm | 0,19 mm | 0,20 mm |
 | Aynı maske, hizalama 2 mm yanlış | en çok 0,35 mm | 0,35 mm | 0,34 mm |
-| **v2 modeli aynı başı ikinci kez işaretlerse**, ortanca | 0,42 mm | 0,41 mm | 0,23 mm |
-| 1 mm sınırını aşan hasta sayısı | 17'de 4 | 17'de 5 | 17'de 4 |
+| **Güncel (v3) model aynı başı ikinci kez işaretlerse**, ortanca | 0,27 mm | 0,13 mm | 0,14 mm |
+| 1 mm sınırını aşan hasta sayısı (v3) | 17'de 1 | 17'de 1 | 16'da 0 |
+| Eski (v2) model, ortanca | 0,42 mm | 0,41 mm | 0,23 mm |
+| 1 mm sınırını aşan hasta sayısı (v2) | 17'de 4 | 17'de 5 | 17'de 4 |
 
 İkinci çekim yapaydır: baş döndürülür, parlaklık, ışık ve gürültü değiştirilir. Asıl belirsizlik hizalamadan değil **modelden** geliyor.
-Hastaların yaklaşık dörtte birinde model ikinci seferde yalnızca kenarı değil, belirgin biçimde farklı bir bölgeyi işaretledi (en kötüsü:
-94 cm³ yerine 189 cm³). Hiçbir makul kenar sınırı bunu örtmez.
+v2 modeli hastaların yaklaşık dörtte birinde ikinci seferde yalnızca kenarı değil, belirgin biçimde farklı bir bölgeyi işaretliyordu (en kötüsü:
+94 cm³ yerine 189 cm³). v3 modeli aynı görüntülerde çok daha kararlıdır, ama sorun bitmedi: 17 hastanın 2'sinde en az bir bölgede sınır aşıldı
+(en kötüsü: 140 cm³ yerine 111 cm³) ve 2 hastada var olmayan yeni bir odak çıktı. Hiçbir makul kenar sınırı bunu örtmez.
+v3'te bir hastada iki seferde de kontrast tutan bölge çizilmedi; o sütunda bu yüzden 16 hasta var. Hasta başına değerler: `results/segresnet_v3/same_head_twice.json`.
 
 Buna göre:
 - `boundary_uncertainty_cm3` = tümör yüzeyi × 1 mm (voksel daha kalınsa o yönde voksel kadar). Yalnızca kenarın oynadığı bütün denemeleri kapsar.
@@ -93,7 +97,7 @@ Buna göre:
 - Sınırın **üstündeki** farkta da "model aynı başı bazen farklı işaretliyor, iki maskeyi kontrol et" uyarısı çıkar.
 - Sınırın altında olmak "değişmedi" demek değildir. Örnek: 40 cm³'lük bir tümörde sınır yaklaşık 18 cm³ çıktı; oradaki gerçek
   10 cm³'lük büyüme haritada doğru yerde görünür ama "belirsizliğin altında" diye işaretlenir.
-- Bu sayılar v2 modelinindir. MSD hastalarının bir kısmı modelin eğitiminde kullanılmış olabilir; yeni hastada oynama daha fazla olabilir.
+- MSD hastalarının bir kısmı modelin eğitiminde kullanılmış olabilir; yeni hastada oynama daha fazla olabilir.
   **Model değişince yeniden ölçülmelidir:** `python -m src.change.calibrate --help`.
 
 ### Bilinen büyüme ve küçülme

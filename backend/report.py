@@ -299,7 +299,14 @@ def model_sentences(model: dict) -> list[str]:
         if model.get("test_unverified"):
             lines.append("DOĞRULANMADI: Test sonuçlarının bu model dosyasına ait olduğu doğrulanamadı.")
     lines.append("Model yalnızca glioma (BraTS) gördü; menenjiyom, metastaz, inme ya da MS'i tanımaz, sağlıklı beyin "
-                 "görmedi. Hizalı, kafatası çıkarılmış, 1 mm girdi bekler. Başka hastane verisiyle doğrulanmadı.")
+                 "görmedi. Hizalı, kafatası çıkarılmış, 1 mm girdi bekler.")
+    external = model.get("external")
+    if external:
+        lines.append(f"Başka bir hastanenin {external['cases']} hastasında ortalama Dice: "
+                     + " · ".join(f"{r} {_num(external['dice'].get(r), 2)}" for r in ("WT", "TC", "ET"))
+                     + ". Bu bir araştırma ölçümüdür, klinik doğrulama değildir.")
+    else:
+        lines.append("Başka hastane verisiyle ölçülmüş bir sonucu yok.")
     return lines
 
 

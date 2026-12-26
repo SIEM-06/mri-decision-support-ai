@@ -44,6 +44,9 @@ function fillModel(body, model) {
       parts.push(el("p", { className: "notice notice-warn" }, "Aşağıdaki puanların bu model dosyasıyla ölçüldüğü doğrulanamadı."));
     parts.push(...(model.test_stats ? testResults(model.test_stats, body.clientWidth || 320) : meansOnly(model)));
   }
+  if (model?.external)
+    parts.push(el("p", { className: "fine" }, `Başka bir hastanenin ${model.external.cases} hastasında ortalama Dice: ` +
+      REGIONS.map((r) => `${REGION_NAME[r].toLocaleLowerCase("tr")} ${numberOr(model.external.dice[r], 2)}`).join(", ") + "."));
   parts.push(el("p", { className: "fine" }, "Yalnızca glioma vakalarıyla eğitildi. Başka hastalıkları tanımaz."));
   body.replaceChildren(...parts);
 }

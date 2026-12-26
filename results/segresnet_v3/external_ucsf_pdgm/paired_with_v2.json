@@ -1,0 +1,165 @@
+{
+  "num_cases": 202,
+  "old": "results/segresnet_brats2020/external_ucsf_pdgm/external_per_case.csv",
+  "new": "results/segresnet_v3/external_ucsf_pdgm/external_per_case.csv",
+  "seed": 2026,
+  "resamples": 20000,
+  "dice": {
+    "TC": {
+      "n": 202,
+      "old_mean": 0.48929189881419005,
+      "new_mean": 0.5019394054756647,
+      "mean_difference": 0.012647506661474647,
+      "ci95": [
+        -0.004424596015063443,
+        0.029345470271746485
+      ],
+      "median_difference": 0.0,
+      "patients_better": 84,
+      "patients_worse": 43,
+      "interval_contains_zero": true,
+      "old_below_half": 98,
+      "new_below_half": 97
+    },
+    "WT": {
+      "n": 202,
+      "old_mean": 0.8797571226311643,
+      "new_mean": 0.8990594377981163,
+      "mean_difference": 0.019302315166951998,
+      "ci95": [
+        0.010419379073953142,
+        0.029560748375318333
+      ],
+      "median_difference": 0.007346768944408166,
+      "patients_better": 128,
+      "patients_worse": 72,
+      "interval_contains_zero": false,
+      "old_below_half": 8,
+      "new_below_half": 7
+    },
+    "ET": {
+      "n": 202,
+      "old_mean": 0.54919365842664,
+      "new_mean": 0.6697572111506953,
+      "mean_difference": 0.12056355272405542,
+      "ci95": [
+        0.0688020973139735,
+        0.17368100438094816
+      ],
+      "median_difference": 0.014898973229573509,
+      "patients_better": 120,
+      "patients_worse": 33,
+      "interval_contains_zero": false,
+      "old_below_half": 77,
+      "new_below_half": 54
+    },
+    "mean": {
+      "n": 202,
+      "old_mean": 0.639414226623998,
+      "new_mean": 0.6902520181414922,
+      "mean_difference": 0.05083779151749402,
+      "ci95": [
+        0.032038432590779826,
+        0.06987348813289546
+      ],
+      "median_difference": 0.014054173084402877,
+      "patients_better": 146,
+      "patients_worse": 54,
+      "interval_contains_zero": false
+    }
+  },
+  "abs_volume_error_cm3": {
+    "TC": {
+      "n": 202,
+      "old_mean": 16.22370297029703,
+      "new_mean": 16.773559405940595,
+      "mean_difference": 0.5498564356435639,
+      "ci95": [
+        -0.7278124999999998,
+        1.880837871287127
+      ],
+      "median_difference": 0.20199999999999463,
+      "patients_better": 87,
+      "patients_worse": 111,
+      "interval_contains_zero": true
+    },
+    "WT": {
+      "n": 202,
+      "old_mean": 7.8843811881188115,
+      "new_mean": 6.405678217821783,
+      "mean_difference": -1.4787029702970294,
+      "ci95": [
+        -3.293988613861386,
+        -0.10218960396039604
+      ],
+      "median_difference": -0.18900000000000183,
+      "patients_better": 111,
+      "patients_worse": 91,
+      "interval_contains_zero": false
+    },
+    "ET": {
+      "n": 202,
+      "old_mean": 2.119990099009901,
+      "new_mean": 1.5193564356435643,
+      "mean_difference": -0.6006336633663368,
+      "ci95": [
+        -0.9564709158415844,
+        -0.2891532178217823
+      ],
+      "median_difference": -0.09950000000000005,
+      "patients_better": 126,
+      "patients_worse": 62,
+      "interval_contains_zero": false
+    }
+  },
+  "hd95_mm": {
+    "TC": {
+      "n": 130,
+      "old_mean": 9.375738446529095,
+      "new_mean": 7.96587551006904,
+      "mean_difference": -1.4098629364600548,
+      "ci95": [
+        -2.621239472214992,
+        -0.1295204953963942
+      ],
+      "median_difference": -0.015468597412109375,
+      "patients_better": 65,
+      "patients_worse": 34,
+      "interval_contains_zero": false,
+      "old_undefined": 71,
+      "new_undefined": 71
+    },
+    "WT": {
+      "n": 201,
+      "old_mean": 8.444252876499991,
+      "new_mean": 6.338006032046987,
+      "mean_difference": -2.106246844453005,
+      "ci95": [
+        -3.96226984424081,
+        -0.5079241434288282
+      ],
+      "median_difference": -0.2679492235183716,
+      "patients_better": 110,
+      "patients_worse": 71,
+      "interval_contains_zero": false,
+      "old_undefined": 1,
+      "new_undefined": 0
+    },
+    "ET": {
+      "n": 135,
+      "old_mean": 5.931619490517511,
+      "new_mean": 4.480752786883602,
+      "mean_difference": -1.450866703633909,
+      "ci95": [
+        -2.354011897444725,
+        -0.5691061714181198
+      ],
+      "median_difference": -0.41421353816986084,
+      "patients_better": 81,
+      "patients_worse": 21,
+      "interval_contains_zero": false,
+      "old_undefined": 62,
+      "new_undefined": 42
+    }
+  }
+}

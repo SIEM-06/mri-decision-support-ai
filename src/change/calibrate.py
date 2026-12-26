@@ -5,7 +5,7 @@
 Every patient is "scanned again": the same head turned and shifted, with other brightness, uneven
 illumination and noise. The model segments both, and the change map should find nothing. What it does find is divided
 by the surface of the tumour: the thickness (mm) of the shell in which the two masks disagree. ``EDGE_MM`` in
-change.py must cover this. Repeat it for every new model; the numbers in docs/DEGISIM_HARITASI.md are the v2 model's.
+change.py must cover this. Repeat it for every new model; the numbers in docs/DEGISIM_HARITASI.md are the v2 and v3 models'.
 """
 
 from __future__ import annotations

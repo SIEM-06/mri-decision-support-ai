@@ -1,0 +1,11 @@
+{
+  "file": "best_model.pt",
+  "sha256": "9bb7cf5391768e502a42bc8cfb396a59872f66df30efd71211129112fa6ec855",
+  "size_bytes": 75228992,
+  "checkpoint_epoch": 485,
+  "scores": [
+    "test_summary.json",
+    "test_per_case.csv"
+  ],
+  "dataset": "BraTS2020 eğitim seti (Kaggle: awsaf49/brats20-dataset-training-validation), 369 hasta"
+}
