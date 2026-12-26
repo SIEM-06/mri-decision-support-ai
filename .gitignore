@@ -76,3 +76,6 @@ data/demo_case/
 data/fake_brats/
 models/
 runs/
+
+# Data of the growth study
+/mu/

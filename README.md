@@ -169,14 +169,16 @@ node --test tests/js/*.mjs      # frontend helpers, needs Node
 - [x] 3D SegResNet training and held-out evaluation on BraTS2020, with a model card
 - [x] Radiologist workstation: viewer, measurements, review, PDF
 - [x] Mask correction, separate foci, follow-up timeline, model instability map, provenance
-- [ ] Volume-error evaluation (cm³) on the BraTS test patients (measured on UCSF only)
+- [x] Volume-error evaluation (cm³) on the BraTS test patients
 - [x] DICOM import, alignment and skull stripping for scans that are not in BraTS form
 - [x] Change map: follow-up scans aligned to each other
 - [x] FHIR R4, DICOM SEG and DICOM SR exports
-- [ ] Training with the version 3 recipe and comparison with the published model (code and notebook ready)
+- [x] Training with the version 3 recipe and comparison with the previous model
 - [x] External validation of the published model on another hospital's patients (UCSF-PDGM, 202 patients)
 - [ ] Usability study with clinicians
 - [ ] Lobe-level location (atlas)
+
+**Tried and left out: forecasting growth.** On 33 unseen follow-up patients (MU-Glioma-Post) no method beat "nothing changes" (Dice 0.595 vs 0.589, difference CI −0.012 to +0.023; volume error worse), so the program does not forecast. Rules were fixed before the data was seen: [`results/buyume_tahmini/`](results/buyume_tahmini/README.md).
 
 ## Tech stack
 
