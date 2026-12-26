@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from src.forecast.score import dice, shift_edge
+from src.forecast.score import dice, signed_distance
 
 SPEEDS_MM_PER_DAY = np.round(np.arange(-0.10, 0.1001, 0.01), 2)
 MAX_FACTOR = 4.0        # a trend is never followed beyond four times (or a quarter of) today's volume
@@ -15,14 +15,15 @@ def fit_edge_speed(pairs: list[dict], speeds=SPEEDS_MM_PER_DAY) -> float:
 
     ``pairs``: patient, now, later, brain (masks), spacing, days.
     """
-    scores = {}
-    for speed in sorted(speeds, key=abs):
-        per_patient: dict[str, list[float]] = {}
-        for p in pairs:
-            value = dice(shift_edge(p["now"], p["spacing"], float(speed) * p["days"], p["brain"]), p["later"])
-            if value is not None:
-                per_patient.setdefault(p["patient"], []).append(value)
-        scores[float(speed)] = float(np.mean([np.mean(v) for v in per_patient.values()]))
+    ordered = [float(s) for s in sorted(speeds, key=abs)]
+    per_patient: dict[str, list[list[float]]] = {}
+    for p in pairs:
+        distance, allowed = signed_distance(p["now"], p["spacing"]), p["brain"] | p["now"]
+        row = [dice(p["now"] if s == 0 else (distance <= s * p["days"]) & allowed, p["later"]) for s in ordered]
+        if None not in row:
+            per_patient.setdefault(p["patient"], []).append(row)
+    means = np.mean([np.mean(rows, axis=0) for rows in per_patient.values()], axis=0)
+    scores = dict(zip(ordered, means.tolist()))
     return max(scores, key=scores.get)      # the first of equals, so the slowest
 
 

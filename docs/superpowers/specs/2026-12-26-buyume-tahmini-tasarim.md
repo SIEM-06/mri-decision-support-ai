@@ -37,3 +37,12 @@ Yöntem programa ancak şunların **hepsi** olursa önerilir:
 3. %80 diye verilen hacim aralığı test hastalarının %70 ile %90'ında tutuyor.
 
 Olmazsa sonuç "tahmin edilemedi" diye yazılır. Olursa bile ekranda "hiç değişmez" sonucu yanında gösterilir, ayrıca başka bir veri setinde ölçülmeden yayımlanmaz.
+
+## Ek 1 (26 Aralık 2026, tahmin sonucu görülmeden önce)
+Veri indirildi (Hugging Face `sbandred/mu-glioma-post-raw`, sürüm `f6acd4d`). Üç ön koşul da tuttu: gün sayıları klinik tabloda, etiketler beklendiği gibi, 594 maskenin hepsi aynı ızgarada.
+
+**Zorunlu düzeltme:** Tabloda ikinci ameliyatın **tarihi yok**; yalnızca birden çok ameliyat olup olmadığı yazıyor (51 hasta). Bu yüzden "arada ameliyat varsa dışarıda" kuralı şöyle uygulanır:
+- Birden çok ameliyatı olan hastada yalnızca ikinci çekimi ilk ilerleme tarihinden sonra **olmayan** örnekler kalır. İkinci ameliyatın genellikle ilerleme üzerine yapıldığı varsayılmıştır; tek tek doğrulanamaz.
+- Birinci çekimi ilk ameliyattan önce olan ve gün sırası bozuk ya da günü yazılmamış örnekler dışarıdadır.
+
+Kalan: geliştirme 159 örnek / 76 hasta, seçim 68 / 28, test 75 / 33. Maske, bugünkü ameliyat boşluğunun içine doğru büyütülmez.
