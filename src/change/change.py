@@ -44,8 +44,8 @@ STAYED, NEW, GONE = 1, 2, 3
 MIN_QUALITY = 0.38
 GOOD_QUALITY = 0.50
 # Two masks of an unchanged tumour differ along their edge. This thickness times the surface of the tumour is the
-# smallest change we believe. Segmenting the same head twice with the model gave at most 0.94 (WT), 0.87 (TC) and
-# 0.73 mm (ET) wherever only the edge differed. In about a quarter of the cases the model marked a clearly
+# smallest change we believe. Segmenting the same head twice (17 patients) gave a median of 0.27 (WT), 0.13 (TC) and
+# 0.14 mm (ET) with the v3 model; 2 patients went over the limit (v2: 5), because the model marked a clearly
 # different region the second time; no edge limit covers that, so it is said in a warning ("mask_variation").
 EDGE_MM = {"WT": 1.0, "TC": 1.0, "ET": 1.0}
 # A separate new focus keeps at least this distance from everything marked before: more than the

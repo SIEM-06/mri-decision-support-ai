@@ -113,7 +113,7 @@ python -m src.brats.model_card --summary runs/segresnet/eval/test_summary.json \
 - Volume error on those 202 patients (median, absolute): whole tumour 4.2 cm³ (7.5 %), core 5.9 cm³, enhancing 0.6 cm³. Single patients were off by far more (whole tumour up to 142 cm³).
 - The published model needs all four sequences; a study without one of them cannot be analysed with it.
 - Preparation was tried on 9 real patients from two research archives, the change map on 12 real patients from one centre. No export from a Turkish hospital, no children and no real multi-frame ("enhanced") DICOM has been tried.
-- The change map is the difference of two drawings. When the same head was segmented twice (second scan simulated), the model marked a clearly different region in about a quarter of the patients. Brain tissue also moves after surgery; a rigid alignment does not correct that.
+- The change map is the difference of two drawings. When the same head was segmented twice (second scan simulated), the difference went over the limit in 2 of 17 patients (version 2: 5). Brain tissue also moves after surgery; a rigid alignment does not correct that.
 - DICOM SEG and SR were checked with a DICOM validator, not with a real hospital archive (PACS). They cannot be made for multi-frame files or for series with missing, uneven or tilted slices.
 - The series matching is a guess that the user must check.
 - Side and midline are geometric approximations; no lobe names.
@@ -202,7 +202,7 @@ Beyin MR görüntülerini **tamamen yerelde** analiz eden bir karar destek proto
 - Yalnızca glioma vakalarıyla eğitildi; sağlıklı beyin ve başka hastalık görmedi.
 - Model eksik sekansla da çalışır, ama daha zayıftır. T1ce yoksa kontrast tutan bölgeye güvenilmez (Dice 0,546).
 - Hazırlık 9, değişim haritası 12 gerçek hastada denendi; hepsi araştırma arşivlerinden. Türkiye'deki bir hastanenin dosyalarıyla denenmedi.
-- Değişim haritası iki çizimin farkıdır. Model aynı başı ikinci kez işaretlediğinde (ikinci çekim yapay) hastaların yaklaşık dörtte birinde belirgin biçimde farklı bir bölge çizdi.
+- Değişim haritası iki çizimin farkıdır. Model aynı başı ikinci kez işaretlediğinde (ikinci çekim yapay) 17 hastanın 2'sinde sınırı aşan bir fark çıktı (v2 modelinde 5'inde).
 - DICOM SEG ve SR gerçek bir hastane arşivinde (PACS) denenmedi. Bu iki dosya hastanın kimliğini taşır.
 - Giriş ekranı yoktur ve kayıtlı vakalar şifrelenmez.
 

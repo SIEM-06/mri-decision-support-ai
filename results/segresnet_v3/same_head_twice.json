@@ -1,0 +1,328 @@
+{
+ "what": "The same head segmented twice (second visit artificial); shell thickness in mm of the false change",
+ "source": "MSD Task01, 17 patients, seeds of the first measurement",
+ "cases": [
+  {
+   "case_id": "BRATS_010",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.528,
+     "TC": 0.189,
+     "ET": 0.232
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.549,
+     "TC": 0.093,
+     "ET": 0.087
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_039",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.943,
+     "TC": 1.533,
+     "ET": 1.18
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.116,
+     "TC": 0.105,
+     "ET": 0.111
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_068",
+   "v2": {
+    "shell_mm": {
+     "WT": 1.204,
+     "TC": 1.325,
+     "ET": 1.097
+    },
+    "false_new_foci": 1
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.409,
+     "TC": 0.329,
+     "ET": 0.199
+    },
+    "false_new_foci": 1
+   }
+  },
+  {
+   "case_id": "BRATS_097",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.421,
+     "TC": 0.281,
+     "ET": 0.224
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.361,
+     "TC": 0.239,
+     "ET": 0.202
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_126",
+   "v2": {
+    "shell_mm": {
+     "WT": 3.001,
+     "TC": 3.787,
+     "ET": 0.546
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.343,
+     "TC": 0.426,
+     "ET": 0.408
+    },
+    "false_new_foci": 1
+   }
+  },
+  {
+   "case_id": "BRATS_155",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.229,
+     "TC": 0.613,
+     "ET": 0.31
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.177,
+     "TC": 0.267,
+     "ET": 0.247
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_184",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.227,
+     "TC": 0.649,
+     "ET": 0.187
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.272,
+     "TC": 0.363
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_213",
+   "v2": {
+    "shell_mm": {
+     "WT": 1.747,
+     "TC": 1.507,
+     "ET": 1.156
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.699,
+     "TC": 1.2,
+     "ET": 0.913
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_243",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.216,
+     "TC": 0.172,
+     "ET": 0.157
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.162,
+     "TC": 0.1,
+     "ET": 0.091
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_272",
+   "v2": {
+    "shell_mm": {
+     "WT": 1.432,
+     "TC": 2.32,
+     "ET": 2.203
+    },
+    "false_new_foci": 1
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 1.113,
+     "TC": 0.653,
+     "ET": 0.255
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_301",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.448,
+     "TC": 0.138,
+     "ET": 0.123
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.32,
+     "TC": 0.128,
+     "ET": 0.104
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_330",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.151,
+     "TC": 0.195,
+     "ET": 0.217
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.082,
+     "TC": 0.089,
+     "ET": 0.077
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_359",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.362,
+     "TC": 0.866,
+     "ET": 0.733
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.231,
+     "TC": 0.118,
+     "ET": 0.135
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_388",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.126,
+     "TC": 0.177,
+     "ET": 0.147
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.127,
+     "TC": 0.093,
+     "ET": 0.09
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_417",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.441,
+     "TC": 0.41,
+     "ET": 0.226
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.381,
+     "TC": 0.168,
+     "ET": 0.149
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_446",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.135,
+     "TC": 0.11,
+     "ET": 0.117
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.094,
+     "TC": 0.082,
+     "ET": 0.089
+    },
+    "false_new_foci": 0
+   }
+  },
+  {
+   "case_id": "BRATS_475",
+   "v2": {
+    "shell_mm": {
+     "WT": 0.24,
+     "TC": 0.164,
+     "ET": 0.173
+    },
+    "false_new_foci": 0
+   },
+   "v3": {
+    "shell_mm": {
+     "WT": 0.209,
+     "TC": 0.134,
+     "ET": 0.155
+    },
+    "false_new_foci": 0
+   }
+  }
+ ]
+}

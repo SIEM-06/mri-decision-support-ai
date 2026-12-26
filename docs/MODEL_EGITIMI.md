@@ -440,12 +440,12 @@ python -m src.brats.external --data-dir <UCSF-PDGM> --metadata UCSF-PDGM-metadat
 
 ### v3 modelinin sonucu (202 hasta, ana grup)
 
-**Önceden sabitlenen ana ölçüt: ortalama Dice 0,690 (%95 aralık 0,654-0,726).** Aynı hastalarda v2'ye göre fark **+0,051 (+0,032 ile +0,070)**; 144 hastada daha iyi, 54 hastada daha kötü. Kendi testimizde bu değer 0,847'dir: başka hastaneye geçerken hâlâ belirgin bir düşüş var.
+**Önceden sabitlenen ana ölçüt: ortalama Dice 0,690 (%95 aralık 0,654-0,726).** Aynı hastalarda v2'ye göre fark **+0,051 (+0,032 ile +0,070)**; 146 hastada daha iyi, 54 hastada daha kötü. Kendi testimizde bu değer 0,847'dir: başka hastaneye geçerken hâlâ belirgin bir düşüş var.
 
 | Bölge | v2 | v3 (%95 aralık) | Fark (%95 aralık) |
 |---|---|---|---|
 | WT | 0,880 | 0,899 (0,878-0,917) | +0,019 (+0,010 ile +0,030) |
-| TC | 0,489 | 0,502 (0,438-0,565) | +0,013 (-0,005 ile +0,029): fark gösterilemedi |
+| TC | 0,489 | 0,502 (0,438-0,565) | +0,013 (-0,004 ile +0,029): fark gösterilemedi |
 | ET | 0,549 | 0,670 (0,615-0,723) | +0,121 (+0,069 ile +0,174) |
 
 Dereceye göre (v2 sonucu görüldükten sonra seçilen ayrım):
