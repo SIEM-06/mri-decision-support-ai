@@ -51,3 +51,21 @@ Kalan: geliştirme 159 örnek / 76 hasta, seçim 68 / 28, test 75 / 33. Maske, b
 İlk kıyaslamada "hiç değişmez" örtüşmesi yalnızca 0,45 çıktı. Sebebi arandı: veri setinde bir hastanın çekimleri aynı ızgarada, ama **birbirinin üstüne oturmuyor**. Geliştirme ve seçim grubundaki 225 örneğin 64'ünde baş 2 mm'den fazla kaymış. Bu haliyle ölçülen şey tümörün değişimi değil, büyük ölçüde baş kaymasıdır; ilk sayılar sonuç sayılmaz.
 
 **Düzeltme (bütün gruplara aynı):** Sonraki çekim önceki çekimin üstüne, programda zaten bulunan döndürme ve kaydırmayla (`src/change/register.py`, ayarları değiştirilmeden) oturtulur. Hizalama tümörü ve ameliyat boşluğunu görmez. Kenar uyumu programın kendi sınırının altında kalan örnekler dışarıda bırakılır ve sayılır. Bütün yöntemler ve "hiç değişmez" aynı hizalanmış örneklerde ölçülür. Başarı kuralı değişmedi.
+
+## Ek 3 (26 Aralık 2026, test hastaları açılmadan hemen önce): dondurulan yöntem
+Hizalanmış geliştirme (75 hasta) ve seçim (27 hasta) sonuçları, örtüşmede "hiç değişmez"den fark:
+
+| Yöntem | Geliştirme | Seçim |
+|---|---|---|
+| Hiç değişmez (örtüşme) | 0,500 | 0,502 |
+| Sabit kenar hızı | en iyi hız 0 çıktı, fark yok | fark yok |
+| Kendi hacim gidişi | −0,028 (−0,041 … −0,016) | −0,037 (−0,062 … −0,015) |
+| Görüntü modeli | +0,026 (+0,009 … +0,043), çapraz doğrulama | +0,056 (+0,018 … +0,094) |
+
+**Test edilecek tek yöntem:** her nokta için "sonraki çekimde tümör olur mu" diyen karar ağaçları (LightGBM, 200 ağaç). Girdi: bugünkü dört çekim, bugünkü maskeye uzaklıklar, beyindeki yer, hacimler, tanıdan beri geçen gün. Geliştirme ve seçim hastalarıyla eğitilir. Eşik 0,30: hacim hatasını büyütmediği için. Kod özeti (sha256): `22bc1213ea4e44d6`.
+
+**Testten önce bilinen iki uyarı:**
+1. İki çekim arasında geçen günü modelden saklamak sonucu kötüleştirmedi (+0,037'ye karşı +0,034). Yani model büyüme **hızını** değil, tümörün **nerede** olabileceğini öğreniyor. Test edilen sürüm bu yüzden geçen günü kullanmaz.
+2. Kazanç büyüyen tümörlerde (+0,075); değişmeyenlerde model "hiç değişmez"den **kötü** (−0,033).
+
+Yan karşılaştırma: herkesi 1 mm genişletmek tek başına +0,010 veriyor; model bunun üstünde olmalı.
