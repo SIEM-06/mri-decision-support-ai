@@ -1,0 +1,39 @@
+# Büyüme tahmini denemesi: kurallar
+
+> **Durum:** 26 Aralık 2026'da, veri indirilmeden ve hiçbir sonuç görülmeden yazıldı. Sonuç görüldükten sonra ana ölçüt, hasta ayrımı ve karar kuralı değiştirilmez. Zorunlu bir düzeltme olursa altına tarih ve sebebiyle eklenir.
+
+**Soru:** Bugünkü çekime bakarak bir sonraki çekimde tümörün nerede olacağını, "hiç değişmez" demekten daha iyi söyleyebilir miyiz?
+
+Bu bir araştırma denemesidir. NeuraScan'in mevcut kuralı (prognoz yok) geçerlidir; karar kuralı sağlanmadan programa hiçbir şey eklenmez. "Dünyada ilk" denmez: daha önce yayımlanmış çalışmalar var ([2309.05406](https://arxiv.org/abs/2309.05406), [2509.10824](https://arxiv.org/abs/2509.10824), [2606.05113](https://arxiv.org/abs/2606.05113)).
+
+## Veri
+MU-Glioma-Post (TCIA, [10.7937/7K9K-3C83](https://doi.org/10.7937/7K9K-3C83), CC BY 4.0): 203 hasta, ameliyat sonrası 596 çekim; maskeler otomatik çizilmiş, radyologlar düzeltmiş.
+
+Başlamadan doğrulanacaklar; biri tutmazsa durulur ve yazılır:
+- Çekimler arasındaki gün sayısı klinik tabloda var mı? Yoksa tahmin zamana bağlanamaz.
+- Etiketler: 1 kontrast tutmayan çekirdek, 2 çevredeki FLAIR parlaklığı, 3 kontrast tutan, 4 ameliyat boşluğu.
+- Bir hastanın bütün çekimleri aynı ızgarada mı?
+
+## Örnek
+- Bir örnek: aynı hastanın **art arda** iki çekimi. Girdi yalnızca birinci ve daha önceki çekimlerdir. İkinci çekimin tarihi verilir, kendisi verilmez.
+- İki çekim arasında ameliyat varsa örnek dışarıdadır ve sayısı yazılır. Işın ve ilaç tedavisi dışarı alma sebebi değildir; tahmin "tedavi bildiğimiz gibi sürerse" anlamına gelir.
+- Bölge iki çekimde de boşsa Dice hesaplanmaz, sayısı yazılır.
+- Hastalar, kimliğin özetine göre %60 geliştirme, %20 seçim, %20 test olarak ayrılır (`split_of`). Bir hasta tek gruptadır. Test grubu bir kez, yöntem seçildikten sonra açılır.
+
+## Karşılaştırılanlar
+1. **Hiç değişmez:** bir sonraki maske bugünkünün aynısıdır. Geçilmesi gereken budur.
+2. **Sabit hızla kenar kayması:** sınır her yerde günde aynı miktarda kayar; hız geliştirme grubundan.
+3. **Hastanın kendi hızı:** önceki iki çekimin hacim eğilimi sürer.
+4. **Görüntüye bakan model:** ancak 2 ve 3 kurulduktan sonra.
+
+## Ölçütler
+- **Ana ölçüt:** tüm tümör (1+2+3, boşluk hariç) için Dice; yöntem eksi "hiç değişmez". Önce hastanın örnekleri ortalanır, sonra hastalar üzerinden ortalama ve bootstrap %95 aralığı alınır.
+- **İkincil:** kontrast tutan bölgede aynı fark; hacim hatası (cm³); hacim aralığının gerçekte ne sıklıkla tuttuğu.
+
+## Karar kuralı
+Yöntem programa ancak şunların **hepsi** olursa önerilir:
+1. Test hastalarında ana farkın %95 aralığı bütünüyle 0'ın üstünde.
+2. Hacim hatası "hiç değişmez"den kötü değil (farkın aralığı bütünüyle 0'ın üstünde değil).
+3. %80 diye verilen hacim aralığı test hastalarının %70 ile %90'ında tutuyor.
+
+Olmazsa sonuç "tahmin edilemedi" diye yazılır. Olursa bile ekranda "hiç değişmez" sonucu yanında gösterilir, ayrıca başka bir veri setinde ölçülmeden yayımlanmaz.
