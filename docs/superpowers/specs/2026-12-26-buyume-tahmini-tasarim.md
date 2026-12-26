@@ -46,3 +46,8 @@ Veri indirildi (Hugging Face `sbandred/mu-glioma-post-raw`, sürüm `f6acd4d`). 
 - Birinci çekimi ilk ameliyattan önce olan ve gün sırası bozuk ya da günü yazılmamış örnekler dışarıdadır.
 
 Kalan: geliştirme 159 örnek / 76 hasta, seçim 68 / 28, test 75 / 33. Maske, bugünkü ameliyat boşluğunun içine doğru büyütülmez.
+
+## Ek 2 (26 Aralık 2026, test hastaları açılmadan önce; geliştirme ve seçim sonuçları görüldükten sonra)
+İlk kıyaslamada "hiç değişmez" örtüşmesi yalnızca 0,45 çıktı. Sebebi arandı: veri setinde bir hastanın çekimleri aynı ızgarada, ama **birbirinin üstüne oturmuyor**. Geliştirme ve seçim grubundaki 225 örneğin 64'ünde baş 2 mm'den fazla kaymış. Bu haliyle ölçülen şey tümörün değişimi değil, büyük ölçüde baş kaymasıdır; ilk sayılar sonuç sayılmaz.
+
+**Düzeltme (bütün gruplara aynı):** Sonraki çekim önceki çekimin üstüne, programda zaten bulunan döndürme ve kaydırmayla (`src/change/register.py`, ayarları değiştirilmeden) oturtulur. Hizalama tümörü ve ameliyat boşluğunu görmez. Kenar uyumu programın kendi sınırının altında kalan örnekler dışarıda bırakılır ve sayılır. Bütün yöntemler ve "hiç değişmez" aynı hizalanmış örneklerde ölçülür. Başarı kuralı değişmedi.
