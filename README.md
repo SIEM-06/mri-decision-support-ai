@@ -178,6 +178,8 @@ node --test tests/js/*.mjs      # frontend helpers, needs Node
 - [ ] Usability study with clinicians
 - [ ] Lobe-level location (atlas)
 
+**Tried and left out: forecasting growth.** On 33 unseen follow-up patients (MU-Glioma-Post) no method beat "nothing changes" (Dice 0.595 vs 0.589, difference CI −0.012 to +0.023; volume error worse), so the program does not forecast. Rules were fixed before the data was seen: [`results/buyume_tahmini/`](results/buyume_tahmini/README.md).
+
 ## Tech stack
 
 Python · PyTorch · MONAI · SimpleITK · pydicom · highdicom · nibabel · FastAPI · NiiVue · fpdf2 · pytest · GitHub Actions

@@ -69,3 +69,6 @@ Hizalanmış geliştirme (75 hasta) ve seçim (27 hasta) sonuçları, örtüşme
 2. Kazanç büyüyen tümörlerde (+0,075); değişmeyenlerde model "hiç değişmez"den **kötü** (−0,033).
 
 Yan karşılaştırma: herkesi 1 mm genişletmek tek başına +0,010 veriyor; model bunun üstünde olmalı.
+
+## Sonuç (26 Aralık 2026): tahmin edilemedi
+Test bir kez açıldı (33 hasta, 75 örnek). Üç şarttan ikisi tutmadı: örtüşme farkı +0,006 (−0,012 … +0,023), hacim hatası 5,9 cm³ daha büyük (0,3 … 11,2). Özellik programa girmez. Ayrıntı: `results/buyume_tahmini/README.md`.
