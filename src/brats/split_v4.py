@@ -15,9 +15,15 @@ The order in which patients are drawn comes from a hash of their id, not from a 
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+import json
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping
+from pathlib import Path
+
+from src.brats.data import save_split
 
 VAL_SHARE = 0.10
 UTSW_TEST_SHARE = 0.25
@@ -120,3 +126,47 @@ def join(*parts: Mapping[str, list[str]]) -> dict[str, list[str]]:
     if len(everyone) != len(set(everyone)):
         raise SplitError("A scan ended up in two groups.")
     return split
+
+
+def build(gli_csv: str | Path, own_test_json: str | Path, utsw_json: str | Path) -> tuple[dict[str, list[str]], dict]:
+    """The split for ``train.py`` from the three published tables, and a report of who went where and why.
+
+    ``own_test_json`` comes from ``same_scan.find_same``; ``utsw_json`` lists ``case_id``, ``grade`` and ``reviewed``.
+    """
+    from src.brats.label_audit import audit, older_scans, read_cases
+
+    scans = read_cases(gli_csv)
+    found = json.loads(Path(own_test_json).read_text(encoding="utf-8"))
+    own_test = {old: f"BraTS2021_{gli_patient(hit['match']):05d}" if hit["match"] else "" for old, hit in found.items()}
+    ucsf = {f"BraTS2021_{gli_patient(s['case_id']):05d}" for s in scans if s["collection"].startswith("UCSF")}
+    older = older_scans(scans)
+    gli = split_gli([s["case_id"] for s in scans], ucsf, own_test, older)
+
+    patients = json.loads(Path(utsw_json).read_text(encoding="utf-8"))
+    utsw = split_utsw({p["case_id"]: p["grade"] or "?" for p in patients}, [p["case_id"] for p in patients if p["reviewed"]])
+    split = join(gli, utsw)
+    grade = {p["case_id"]: p["grade"] or "?" for p in patients}
+    report = {
+        "brats2023": {name: len(ids) for name, ids in gli.items()},
+        "brats2023_older_labels": sorted(k for k, v in audit(scans).items() if v["verdict"] == "older"),
+        "utsw_by_grade": {name: dict(sorted(Counter(grade[i] for i in ids).items())) for name, ids in utsw.items()},
+        "total": {name: len(ids) for name, ids in split.items()},
+    }
+    return split, report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--gli", default="results/v4_veri/brats2023_gli.csv")
+    parser.add_argument("--own-test", default="results/v4_veri/eski_test_hastalari.json")
+    parser.add_argument("--utsw", default="results/v4_veri/utsw_hastalar.json")
+    parser.add_argument("--out", required=True, help="split.json for train.py; the report is written next to it")
+    args = parser.parse_args()
+    split, report = build(args.gli, args.own_test, args.utsw)
+    save_split(split, args.out)
+    Path(args.out).with_name("split_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

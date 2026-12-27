@@ -1,11 +1,12 @@
 """Version 4 data: new file names, and nobody on both sides of the split."""
 
+import json
 import shutil
 
 import pytest
 
 from src.brats.data import find_cases
-from src.brats.split_v4 import SplitError, gli_patient, join, split_gli, split_utsw
+from src.brats.split_v4 import SplitError, build, gli_patient, join, split_gli, split_utsw
 
 UCSF = ["BraTS2021_00003", "BraTS2021_00004"]
 OWN_TEST = {"BraTS20_Training_001": "BraTS2021_00001", "BraTS20_Training_002": "BraTS2021_00002"}
@@ -81,3 +82,19 @@ def test_join_refuses_a_scan_in_two_groups():
     assert join(a, {"train": ["z"], "val": [], "test": ["w"]}) == {"train": ["x", "z"], "val": ["y"], "test": ["w"]}
     with pytest.raises(SplitError):
         join(a, {"train": [], "val": [], "test": ["x"]})
+
+
+def test_the_published_tables_become_one_split(tmp_path):
+    own = {f"BraTS20_Training_{n:03d}": {"match": f"BraTS-GLI-{n:05d}-000"} for n in (1000, 1001)}      # not UCSF
+    (tmp_path / "own.json").write_text(json.dumps(own))
+    utsw = [{"case_id": f"BT{n:04d}", "grade": "2", "reviewed": n % 2 == 0} for n in range(40)]
+    (tmp_path / "utsw.json").write_text(json.dumps(utsw))
+    split, report = build("results/v4_veri/brats2023_gli.csv", tmp_path / "own.json", tmp_path / "utsw.json")
+    assert {"BraTS-GLI-01000-000", "BraTS-GLI-01001-000"} <= set(split["test"])
+    assert report["brats2023_older_labels"] == ["Collection 4", "TCGA-LGG"]
+    assert report["utsw_by_grade"] == {"train": {"2": 26}, "val": {"2": 4}, "test": {"2": 10}}
+    assert report["brats2023"]["left_out"] == 382 + 95
+    own["BraTS20_Training_002"] = {"match": None}
+    (tmp_path / "own.json").write_text(json.dumps(own))
+    with pytest.raises(SplitError):
+        build("results/v4_veri/brats2023_gli.csv", tmp_path / "own.json", tmp_path / "utsw.json")
