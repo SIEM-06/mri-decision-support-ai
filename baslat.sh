@@ -12,8 +12,9 @@ works() {
     local version
     for pause in 1 1 0; do
         if version=$("$PY" -m pip --version 2>/dev/null); then
-            # Desteklenmeyen bir Python ile kurulmuş ortam ("... (python 3.14)") baştan kurulur.
-            [[ "$version" != *"(python "* || "$version" =~ \(python\ 3\.1[123]\) ]]
+            # Paketleri bir kez kurulmuş ortam korunur, Python sürümü ne olursa olsun. Kurulumu hiç bitmemiş ortam
+            # desteklenmeyen bir Python ile yapıldıysa ("... (python 3.14)") baştan kurulur.
+            [[ -f .venv/kurulu-requirements.txt || "$version" != *"(python "* || "$version" =~ \(python\ 3\.1[123]\) ]]
             return
         fi
         sleep "$pause"

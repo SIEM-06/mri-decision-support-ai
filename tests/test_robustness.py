@@ -298,6 +298,17 @@ def test_the_start_script_really_runs(tmp_path):
     second = _launch(folder)
     assert second.returncode == 0 and "OPENED" in second.stdout and "Paketler" not in second.stdout, second.stdout
 
+    # An environment that was installed once and works is kept, whatever its Python version: making it again would
+    # need the internet and perhaps another Python. Only one whose installation never finished is made again.
+    for name in ("NeuraScan-Baslat.bat", "baslat.sh"):
+        text = (folder / name).read_bytes()
+        assert text.count(b"3\\.1[123]") == 1
+        (folder / name).write_bytes(text.replace(b"3\\.1[123]", b"3\\.9[789]"))      # now this Python is unsupported
+    kept = _launch(folder)
+    assert kept.returncode == 0 and "OPENED" in kept.stdout and "Sanal ortam" not in kept.stdout, kept.stdout
+    (folder / ".venv" / "kurulu-requirements.txt").unlink()
+    assert "Sanal ortam" in _launch(folder).stdout
+
     (folder / "backend" / "__main__.py").write_text("import sys; sys.exit(3)\n")
     assert _launch(folder).returncode != 0
 
