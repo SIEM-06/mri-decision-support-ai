@@ -73,7 +73,7 @@ class _Receiver:
         if len(self.names) >= MAX_FILES:
             raise CaseError(f"Çok fazla dosya seçildi (en fazla {MAX_FILES}). Yalnızca bu çekimin klasörünü seç.")
         path = self.folder / f"{len(self.names) + 1:06d}.bin"
-        self.names[path] = options[b"filename"].decode("utf-8", "replace").replace("\\", "/").rsplit("/", 1)[-1]
+        self.names[path] = options[b"filename"].decode("utf-8", "replace").replace("\\", "/")
         self._out = open(path, "xb")
 
     def part_data(self, data: bytes, start: int, end: int) -> None:
@@ -102,7 +102,7 @@ class _Receiver:
 
 
 async def receive_files(request: Request, folder: Path) -> tuple[dict[Path, str], dict[str, str]]:
-    """Write the ``files`` of a multipart request to ``folder``: ({path: name it had}, the other fields).
+    """Write the ``files`` of a multipart request to ``folder``: ({path: name it had, with its folders if the browser told them}, the other fields).
 
     On any error the caller must delete ``folder``; nothing is written anywhere else.
     """
@@ -149,7 +149,7 @@ def _kind(path: Path) -> str:
 
 
 def sort_files(folder: Path, names: dict[Path, str]) -> tuple[Path, dict[Path, str]]:
-    """Unpack ZIPs and separate the formats: (folder with the DICOM files, {NIfTI file: name it had}).
+    """Unpack ZIPs and separate the formats: (folder with the DICOM files, {NIfTI file: name it had, folders included}).
 
     Raises PrepError for a ZIP that cannot be opened.
     """

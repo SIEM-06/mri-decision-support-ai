@@ -4,7 +4,7 @@
 
 import { $, SEQUENCES, SEQUENCE_LABEL, api, busy, el, say, sendFiles, sendJson, state } from "./common.js";
 import { dateTr } from "./format.js";
-import { assign, guessedRoles, isoDate, mappingState, megabytes, repeatedNames, scanFiles, seriesFacts, sizeOf, usable } from "./import-core.js";
+import { assign, guessedRoles, isoDate, mappingState, megabytes, pathOf, repeatedNames, scanFiles, seriesFacts, sizeOf, usable } from "./import-core.js";
 
 // What to look for, so that a wrong guess is noticed.
 const LOOKS = {
@@ -29,7 +29,11 @@ export async function droppedFiles(transfer) {
   if (!entries.length) return [...transfer.files];
   const files = [];
   const visit = async (entry) => {
-    if (entry.isFile) return files.push(await new Promise((resolve, reject) => { entry.file(resolve, reject); }));
+    if (entry.isFile) {
+      const file = await new Promise((resolve, reject) => { entry.file(resolve, reject); });
+      file.droppedPath = entry.fullPath.replace(/^\//, "");
+      return files.push(file);
+    }
     const reader = entry.createReader();
     for (;;) {                                     // the browser hands out at most 100 names at a time
       const some = await new Promise((resolve, reject) => { reader.readEntries(resolve, reject); });
@@ -56,7 +60,7 @@ export async function sendScan(all) {
     return;
   }
   const form = new FormData();
-  for (const file of files) form.append("files", file, file.name);
+  for (const file of files) form.append("files", file, pathOf(file));
   const size = sizeOf(files), left = skipped ? ` · görüntü olmayan ${skipped} dosya atlandı` : "";
   sending = new AbortController();
   $("dropzone").hidden = true;
@@ -93,7 +97,7 @@ export function renderImport() {
     const input = el("input", { type: "radio", name: "study", value: s.key, checked: i === 0 });
     input.addEventListener("change", () => openStudy(s));
     const date = isoDate(s.study_date);
-    return el("label", { className: "study" }, input, el("span", {}, el("strong", {}, date ? dateTr(date) : `Çekim ${i + 1} (tarih yok)`),
+    return el("label", { className: "study" }, input, el("span", {}, el("strong", {}, date ? dateTr(date) : s.label ? `Klasör: ${s.label}` : `Çekim ${i + 1} (tarih yok)`),
       el("small", {}, `${s.series.length} seri`)));
   }));
   $("import-patient").value = $("import-name").value = "";

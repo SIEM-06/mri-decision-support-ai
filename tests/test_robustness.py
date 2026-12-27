@@ -136,6 +136,28 @@ def test_a_file_that_hides_left_and_right_is_marked_everywhere(client, tmp_path,
     assert warning["level"] == "strong" and "FLAIR, T1, T1ce, T2" in warning["message"]
 
 
+@pytest.mark.parametrize("as_zip", [True, False])
+def test_two_prepared_visits_with_the_same_names_are_told_apart_by_folder(client, as_zip):
+    files = [(f"hasta/{visit}/{m}.nii.gz", volume_bytes()) for visit in ("1_onceki", "2_sonraki") for m in MODALITIES]
+    if as_zip:
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as z:
+            for name, content in files:
+                z.writestr(name, content)
+        files = [("cift.zip", packed.getvalue())]
+    opened = send(client, *files).json()
+    assert [s["label"] for s in opened["studies"]] == ["1_onceki", "2_sonraki"]
+    keys = [[g["key"] for g in s["guess"].values()] for s in opened["studies"]]
+    assert all(len(set(k)) == 4 for k in keys) and not set(keys[0]) & set(keys[1])
+    assert {s["label"] for s in opened["studies"][0]["series"]} == {f"{m}.nii.gz" for m in MODALITIES}
+
+
+def test_one_folder_per_sequence_is_still_one_visit(client):
+    opened = send(client, *[(f"hasta/{m}/x_{m}.nii.gz", volume_bytes()) for m in MODALITIES]).json()
+    (visit,) = opened["studies"]
+    assert visit["label"] is None and all(visit["guess"].values())
+
+
 # ---- archives ---------------------------------------------------------------------------------
 def test_archives_that_cannot_be_opened_are_explained(client):
     inner, outer = io.BytesIO(), io.BytesIO()

@@ -15,12 +15,15 @@ export function scanFiles(files) {
   return { files: kept, skipped: files.length - kept.length };
 }
 
-// Prepared folders use the same four names for every date. Sent together they can no longer be told apart, so two
-// NIfTI files with one name are refused before anything is sent. (DICOM names repeat too, but DICOM says what it is.)
+// The name with its folders, where the browser knows them: chosen as a folder, or dropped (see droppedFiles).
+export const pathOf = (file) => file.webkitRelativePath || file.droppedPath || file.name;
+
+// Prepared folders use the same four names for every date. The server tells them apart by their folder; two NIfTI
+// files with one name and no folder are refused before anything is sent. (DICOM says itself what it is.)
 export function repeatedNames(files) {
   const seen = new Set(), twice = new Set();
-  for (const { name } of files) {
-    const key = name.toLowerCase();
+  for (const file of files) {
+    const name = pathOf(file), key = name.toLowerCase();
     if (!/\.nii(\.gz)?$/.test(key)) continue;
     if (seen.has(key)) twice.add(name);
     seen.add(key);

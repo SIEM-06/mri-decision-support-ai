@@ -14,6 +14,7 @@ import tempfile
 import threading
 import uuid
 import warnings
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -73,6 +74,7 @@ class Study:
     study_date: str | None
     series: dict[str, Source]
     guess: dict[str, dict | None]
+    label: str | None = None    # the folder it came from, where the files give no date
 
 
 @dataclass
@@ -85,7 +87,7 @@ class Import:
     def public(self) -> dict:
         return {
             "id": self.id, "expires_at": self.expires_at.astimezone().isoformat(timespec="seconds"),
-            "studies": [{"key": s.key, "study_date": s.study_date, "guess": s.guess,
+            "studies": [{"key": s.key, "study_date": s.study_date, "label": s.label, "guess": s.guess,
                          "series": [_describe(source) for source in s.series.values()]}
                         for s in self.studies.values()],
         }
@@ -181,6 +183,22 @@ def _raw_volume(path: Path, key: str, name: str) -> RawVolume:
     return volume
 
 
+def _visits(nifti: dict[Path, str]) -> list[tuple[str | None, list[tuple[Path, str]]]]:
+    """NIfTI files as [(folder name or None, [(file, its name)])], one entry per visit.
+
+    Prepared visits carry the same four names in a folder each. Only when a sequence occurs twice do the folders
+    say who belongs together; otherwise a folder per sequence would tear one visit apart.
+    """
+    folders: dict[str, list[tuple[Path, str]]] = {}
+    for path, full in sorted(nifti.items(), key=lambda item: item[1]):
+        folder, _, name = full.rpartition("/")
+        folders.setdefault(folder, []).append((path, name))
+    roles = Counter(role_from_name(name) for files in folders.values() for _, name in files)
+    if len(folders) > 1 and any(count > 1 for role, count in roles.items() if role):
+        return [(folder.rpartition("/")[2] or None, files) for folder, files in folders.items()]
+    return [(None, [item for files in folders.values() for item in files])]
+
+
 def _guess_by_name(volumes: list[RawVolume]) -> dict[str, dict | None]:
     guess: dict[str, dict | None] = {}
     for role in MODALITIES:
@@ -273,10 +291,14 @@ class ImportStore:
                 key = f"v{len(found) + 1}"
                 found[key] = Study(key, _iso_date(date), {s.key: s for s in visit}, _guess(visit))
         if nifti:
-            volumes = [_raw_volume(path, f"n{i:03d}", name)
-                       for i, (path, name) in enumerate(sorted(nifti.items(), key=lambda item: item[1]), start=1)]
-            key = f"v{len(found) + 1}"
-            found[key] = Study(key, None, {v.key: v for v in volumes}, _guess_by_name(volumes))
+            number = 0
+            for label, files in _visits(nifti):
+                volumes = []
+                for path, name in files:
+                    number += 1
+                    volumes.append(_raw_volume(path, f"n{number:03d}", name))
+                key = f"v{len(found) + 1}"
+                found[key] = Study(key, None, {v.key: v for v in volumes}, _guess_by_name(volumes), label)
         if not any(study.series for study in found.values()):
             raise CaseError("Dosyalarda MR görüntüsü bulunamadı.")
         opened = Import(uuid.uuid4().hex, folder, self._clock() + LIFETIME, found)

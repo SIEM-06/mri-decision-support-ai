@@ -22,9 +22,9 @@ Tarayıcıda açılan, tamamen bu bilgisayarda çalışan arayüz. Hastaneden ç
 | **Linux / macOS** | Terminalde `./baslat.sh` |
 | **Elle** | `pip install -r requirements.txt`, sonra `python -m backend` |
 
-Python 3.11 ya da daha yenisi gerekir. Başlatıcı ilk açılışta `.venv` klasöründe bir sanal ortam kurar ve paketleri indirir: internet gerekir ve birkaç dakika sürer. Sonraki açılışlarda internet gerekmez; paketler yalnızca `requirements.txt` değişirse yeniden yüklenir.
+64 bit Python 3.11, 3.12 ya da 3.13 gerekir. 3.14 henüz olmaz: DICOM yazan `highdicom` paketinin istediği `pyjpegls`'in o sürüm için hazır Windows dosyası yok, pip onu derlemeye çalışır. Windows'ta kurmak için: `winget install -e --id Python.Python.3.13`. Başlatıcı ilk açılışta `.venv` klasöründe bir sanal ortam kurar ve paketleri indirir: internet gerekir ve birkaç dakika sürer. Sonraki açılışlarda internet gerekmez; paketler yalnızca `requirements.txt` değişirse yeniden yüklenir.
 
-Tarayıcı kendiliğinden `http://127.0.0.1:8000` adresini açar. Durdurmak için siyah pencerede Ctrl+C. Port doluysa `python -m backend --port 8001` yaz. Tarayıcı açılmasın istersen `--no-browser` ekle. Program zaten çalışıyorsa ikinci kopya açılmaz, var olan sayfa gösterilir.
+Tarayıcı kendiliğinden `http://127.0.0.1:8000` adresini açar. Durdurmak için siyah pencerede Ctrl+C. 8000 doluysa sıradaki boş port kullanılır (8009'a kadar); belli bir port için `--port 8765` ekle. Tarayıcı açılmasın istersen `--no-browser` ekle. Program zaten çalışıyorsa ikinci kopya açılmaz, var olan sayfa gösterilir.
 
 ### Örnek hasta (model gerekmez)
 
@@ -37,7 +37,9 @@ Bu hasta modelin eğitim verisinde de bulunmuş olabilir. Örnek, aracın nasıl
 
 ### Modeli bağlamak
 
-`best_model.pt` dosyasını `models/` klasörüne koy ve sayfayı yenile. Model dosyası git'te yoktur.
+`best_model.pt` dosyasını `models/` klasörüne koy ve sayfayı yenile. Model dosyası git'te yoktur. Dosya yarım kopyalanmışsa ya da bozuksa açılış ekranı bunu baştan söyler ve analiz başlatılmaz.
+
+**Klasörün yeri:** NeuraScan'i OneDrive, Google Drive gibi eşitlenen bir klasöre koyma. Program hiçbir yere veri göndermez, ama eşitleme yazılımı vakaların görüntülerini buluta kopyalar. Windows masaüstü çoğu bilgisayarda OneDrive'ın içindedir. Böyle bir klasörde çalışınca ekranda uyarı çıkar; `C:\NeuraScan` gibi bir yer uygundur.
 
 Test sonuçları model dosyasının özetine (SHA-256) göre gösterilir:
 
@@ -65,7 +67,9 @@ CUDA destekli ekran kartı yoksa analiz işlemcide yapılır. 4 çekirdekli bir 
 - Seriyi üstteki listeden ya da alttaki satırın düğmelerinden değiştirirsin. Bir seri iki sekans olamaz; dolu bir seriyi seçersen ikisi yer değiştirir.
 - Kullanılamayan seri (ör. yön bulma çekimi) nedeniyle birlikte listede kalır, seçilemez.
 - Klasörde birden çok tarih varsa hangi çekimin açılacağını seçersin. Bir seferde bir çekim açılır; ötekini sonra aynı klasörden aç. Karşılaştırma için ikisine de aynı hasta etiketini yaz.
-- Aynı adlı iki NIfTI dosyası (iki tarihin `t1.nii.gz` dosyaları gibi) birlikte gönderilmez; hangisinin hangi çekime ait olduğu anlaşılamaz. Her klasörü ayrı aç.
+- İki tarihin hazırlanmış dosyaları aynı adları taşıyorsa (`1_onceki/t1.nii.gz`, `2_sonraki/t1.nii.gz`) klasörleri ya da ZIP'i birlikte açabilirsin: her klasör ayrı bir çekim olarak listelenir. Klasörü bilinmeyen aynı adlı iki NIfTI dosyası gönderilmez; hangisinin hangi çekime ait olduğu anlaşılamaz.
+- Yarım inmiş ya da kopyalanmış NIfTI dosyası bu adımda işaretlenir. Yönü yazmayan NIfTI (sform ve qform kodu 0) açılır, ama sağ ve sol varsayım olduğu için vakada önemli uyarı kalır.
+- RAR ve 7z açılmaz; önce klasöre çıkar.
 - Yüklü model eksik sekansı desteklemiyorsa dört sekansın dördü de gerekir; ekran bunu baştan söyler. Destekliyorsa eksik sekansla analiz edilir, vakada uyarı olarak kalır.
 
 **2. Hazırlık ve analiz.** Ekran hangi adımda olduğunu yazar: kesitler okunur, beyin kafatasından ayrılır, sekanslar üst üste hizalanır, görüntüler denetlenir, tümör çizilir, ölçülür. Sayfayı kapatsan da sürer.

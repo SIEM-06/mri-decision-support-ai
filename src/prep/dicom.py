@@ -160,8 +160,8 @@ class Series:
 def unpack_zip(source: str | Path, target: str | Path, names: dict[Path, str] | None = None) -> int:
     """Unpack a ZIP into the new or empty folder ``target``; returns the number of files.
 
-    ``names``, if given, is filled with written file -> its name in the archive, to show on the
-    screen. It can hold the patient's name, so it must stay in memory.
+    ``names``, if given, is filled with written file -> its path in the archive, to show on the
+    screen and to tell folders apart. It can hold the patient's name, so it must stay in memory.
 
     Files are written as 000001.dcm, 000002.dcm, ... Names from the archive are
     never used: they could point outside the folder, be illegal on Windows, or
@@ -213,7 +213,7 @@ def _unpack(source: str | Path, target: Path, names: dict[Path, str] | None) -> 
             written = 0
             path = target / f"{count:06d}{suffix}"
             if names is not None:
-                names[path] = entry.filename.replace("\\", "/").rsplit("/", 1)[-1]
+                names[path] = entry.filename.replace("\\", "/")
             with archive.open(entry) as stream, open(path, "xb") as out:
                 while chunk := stream.read(1024 * 1024):
                     written += len(chunk)
