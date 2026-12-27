@@ -28,6 +28,9 @@ logger = logging.getLogger(__name__)
 # the weights learn "channel 0 is FLAIR", and so on.
 MODALITIES = ("flair", "t1", "t1ce", "t2")
 
+# How the files of each sequence end. BraTS 2023 and later renamed them: BraTS-GLI-00002-000-t2f.nii.gz is the FLAIR.
+_FILE_ENDINGS = {"flair": ("flair", "t2f"), "t1": ("t1", "t1n"), "t1ce": ("t1ce", "t1c"), "t2": ("t2", "t2w")}
+
 # The three overlapping regions BraTS is scored on (output channel order).
 REGIONS = ("TC", "WT", "ET")
 
@@ -46,12 +49,16 @@ def _stem(path: Path) -> str:
     return name
 
 
+def _ends_with(path: Path, endings: tuple[str, ...]) -> bool:
+    return _stem(path).lower().endswith(tuple(f"{mark}{e}" for mark in "_-" for e in endings))
+
+
 def _case_from_folder(folder: Path) -> dict | None:
     """Build one case entry from a patient folder, or None if it is incomplete."""
     files = _nifti_files(folder)
     by_modality: dict[str, Path] = {}
     for modality in MODALITIES:
-        matches = [f for f in files if _stem(f).lower().endswith(f"_{modality}")]
+        matches = [f for f in files if _ends_with(f, _FILE_ENDINGS[modality])]
         if matches:
             by_modality[modality] = matches[0]
 
@@ -65,7 +72,7 @@ def _case_from_folder(folder: Path) -> dict | None:
     # The mask is normally "*_seg", but at least one official BraTS2020 case
     # (355) names it "..._Segm.nii", so fall back to any other file with "seg".
     used = set(by_modality.values())
-    seg = [f for f in files if _stem(f).lower().endswith("_seg")]
+    seg = [f for f in files if _ends_with(f, ("seg",))]
     if not seg:
         seg = [f for f in files if f not in used and "seg" in f.name.lower()]
     if not seg:
@@ -104,7 +111,7 @@ def find_cases(data_dir: str | Path) -> list[dict]:
     if not cases:
         raise FileNotFoundError(
             f"No BraTS cases found under {root}. Expected patient folders containing "
-            "*_flair, *_t1, *_t1ce, *_t2 and *_seg NIfTI files."
+            "*_flair, *_t1, *_t1ce, *_t2 and *_seg NIfTI files (or -t2f, -t1n, -t1c, -t2w and -seg)."
         )
     return sorted(cases, key=lambda c: c["case_id"])
 
