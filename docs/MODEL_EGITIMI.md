@@ -254,6 +254,7 @@ Bunları bilmeden kimseye gösterme:
 | `src/brats/paired.py` | Eski-yeni farkı, hasta hasta, %95 aralıkla |
 | `src/brats/missing_table.py` | 15 sekans kombinasyonunun tablosu |
 | `src/brats/external.py` | UCSF-PDGM hastalarında dış doğrulama |
+| `src/brats/label_gap.py` | UCSF kaybını etiket tanımı ve model hatası diye ayırma |
 | `src/brats/evaluate.py` | Ayrılmış hastalarda Dice, HD95 ve hacim hatası raporu |
 | `src/brats/test_stats.py` | Test sonuçlarının güven aralığı ve kötü sonuç sayıları |
 | `src/brats/stability.py` | Aynalanmış görünümlerde çizimin değiştiği yerler |
@@ -461,6 +462,8 @@ Dereceye göre (v2 sonucu görüldükten sonra seçilen ayrım):
 - Uzman maskesi 2 cm³'ten küçük olan üç hastada (0255, 0491, 0500) tümör bütünüyle kaçırıldı.
 
 Hasta başına değerler: `results/segresnet_v3/external_ucsf_pdgm/`.
+
+**Kaybın kaynağı (27 Aralık 2026, sonradan yapılan tanı; 0,690'ın yerine geçmez).** Derece 2-3'te modelin yanlış TC voksellerinin %97'si UCSF'nin "ödem" etiketine düşüyor: tanım farkı. İki tanımda da ortak olan WT ve ET'nin ortalaması aynı derecede kendi testimizden düşük değil (derece 4: 0,892, kendi HGG'miz 0,871; derece 2-3: 0,672, kendi LGG'miz 0,664, yalnızca 10 hasta). Kalan gerçek hata derece 2-3'teki ET'dir: ET'si olmayan 75 hastanın 39'unda uydurma, olan 24 hastanın 7'sinde kaçırma. Ayrıntı: [ayrıştırma belgesi](superpowers/specs/2026-12-27-ucsf-etiket-ayristirma.md).
 
 ### v2 modelinin sonucu (202 hasta, ana grup)
 
