@@ -26,7 +26,7 @@ Tutmayan set girmez, sebebi yazılır:
 
 ### Sızıntı
 - UCSF kaynaklı **bütün** BraTS 2023 hastaları eğitimden çıkar (UCSF tablosundaki `BraTS21 ID`). 202 hasta zaten o listede yok; ama aynı hastanenin öbür hastalarıyla eğitilirse "başka hastane" testi olmaktan çıkar.
-- Bugünkü 55 test hastamızın BraTS 2023'teki karşılığı eğitim ve doğrulamadan çıkar. Eşleme resmî tablodan yapılır, görüntü benzerliğiyle denetlenir. Eşlenemeyen hasta kalırsa eğitim başlamaz.
+- Bugünkü 55 test hastamızın BraTS 2023'teki karşılığı eğitim ve doğrulamadan çıkar. Eşleme resmî tablodan yapılır, görüntü benzerliğiyle denetlenir (tablo bulunamadı, bkz. Ek 1). Eşlenemeyen hasta kalırsa eğitim başlamaz.
 - Ayrım hastaya göredir; bir hastanın bütün çekimleri aynı gruptadır.
 - UTSW: %65 eğitim, %10 doğrulama, %25 test; kimliğin SHA-256'sına göre, evre içinde.
 
@@ -45,3 +45,22 @@ v4 yayımlanır, eğer **hepsi** tutarsa:
 
 TC ve üç bölgeli ortalama (v3: 0,690) da yazılır, ama artışı **başarı sayılmaz**: v3 başka tanımla eğitildiği için TC'deki artışın çoğu tanımdan gelecektir. Bu cümle sonuçla birlikte her yerde yazılır.
 UCSF'nin ayrıntılı sonuçlarına bakarak bu planı yaptık; UCSF'teki kazanç bu yüzden hafifçe iyimser olabilir. Bundan etkilenmeyen ölçüm UTSW testidir.
+
+## Ek 1: BraTS 2023 denetiminin sonucu (28 Aralık 2026, eğitimden önce)
+Yukarıdaki kurallar maskeler açılmadan yazıldı. Maskeler açılınca **3. şart set bütününde tutmadı**: ET'si boş 33 çekimin yalnızca 6'sında etiket 1 boş. TCIA'nın kaynak tablosuna göre bakınca iki tanımın karışık olduğu görüldü:
+
+| Kaynak | Çekim | ET'si boş | Bunlarda etiket 1 de boş | Karar |
+|---|---|---|---|---|
+| TCGA-LGG | 65 | 20 | 0 | eski tanım, eğitime girmez |
+| Collection 4 | 30 | 7 | 0 | eski tanım, eğitime girmez |
+| UCSF-PDGM | 381 (+1 ek) | 4 | 4 | tanım uygun; başka sebeple (dış test) zaten dışarıda |
+| UPENN-GBM ek, Collection 5 | 155 | 2 | 2 | uygun |
+| Öbür kaynaklar | 619 | 0 | - | bu denetim bir şey söyleyemez, girer |
+
+**Değişen kural:** 3. şart setin bütününe değil, setin içindeki her kaynağa ayrı uygulanır (`src/brats/label_audit.py`). Tek değişiklik budur ve eğitimi yalnızca daraltır. Öbür şartlar tuttu: etiketler 0/1/2/3, bütün çekimler 240x240x155 ve 1 mm; ET, T1c'de 1.215 çekimin 1.214'ünde öbür tümör bölgelerinden parlak.
+
+Sonuçları:
+- BraTS 2023'ten eğitime neredeyse yalnızca evre 4 kalır. Evre 2-3'ün kaynağı UTSW'dir; UTSW denetimden geçmezse bu plan durur ve yeniden konuşulur.
+- Kendi 55 test hastamızın LGG olanlarında 2021 maskeleri de eski tanımlı olabilir. Orada zaten yalnızca ortak skor (WT+ET)/2 ölçülüyor; TC yorumlanmaz.
+- UCSF hastaları iki tablonun birleşimiyle ayıklanır: BraTS kaynak tablosunda UCSF'nin kendi tablosunda olmayan 2 hasta daha var (00051 ve 01610).
+- BraTS 2020 ile 2021 numaraları arasında yayımlanmış tablo bulamadık. 55 hasta görüntüden tanınır (`src/brats/same_scan.py`): aynı çekimin voksel korelasyonu en az 0,95, en yakın yabancınınki 0,80'in altında olmalı. Yöntem, programdaki örnek hastada (MSD `BRATS_306`) sınandı: 1,00 ve 0,37.

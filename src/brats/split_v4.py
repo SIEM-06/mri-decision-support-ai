@@ -5,6 +5,8 @@ The rules are fixed in docs/superpowers/specs/2026-12-27-v4-model-tasarim.md:
 * BraTS 2023 patients that come from UCSF are left out completely, so that UCSF stays an unseen hospital;
 * the 55 patients that tested versions 2 and 3 stay test patients. If one of them cannot be found among the
   BraTS 2023 patients, nothing is written: that patient could be hiding in the training group;
+* collections whose masks follow the older label definition do not train (see label_audit.py). Their patients may
+  still be test patients, where only regions that mean the same in both definitions count;
 * all scans of one patient go to the same group;
 * UTSW patients are shared out within each grade, so every group has low-grade tumours.
 
@@ -48,10 +50,12 @@ def _place(patient: str) -> float:
     return int(hashlib.sha256(f"neurascan-v4:{patient}".encode()).hexdigest()[:12], 16) / 16**12
 
 
-def split_gli(case_ids: Iterable[str], ucsf_brats21_ids: Iterable[str], own_test: Mapping[str, str]) -> dict[str, list[str]]:
-    """Groups of the BraTS 2023 scans; ``left_out`` lists the UCSF ones.
+def split_gli(case_ids: Iterable[str], ucsf_brats21_ids: Iterable[str], own_test: Mapping[str, str],
+              older_labels: Iterable[str] = ()) -> dict[str, list[str]]:
+    """Groups of the BraTS 2023 scans; ``left_out`` lists the UCSF ones and those with older labels.
 
     ``own_test`` maps each old test patient (BraTS20_Training_xxx) to its BraTS 2021 id. An empty id is an error.
+    ``older_labels``: scans whose collection failed the label audit.
     """
     unknown = sorted(old for old, new in own_test.items() if not new or not new.strip())
     if unknown:
@@ -63,6 +67,7 @@ def split_gli(case_ids: Iterable[str], ucsf_brats21_ids: Iterable[str], own_test
     if not ucsf:
         raise SplitError("No UCSF patients were given; they could not be kept out.")
 
+    older = {gli_patient(i) for i in older_labels}
     groups: dict[str, list[str]] = {"train": [], "val": [], "test": [], "left_out": []}
     seen = set()
     for case_id in sorted(set(case_ids)):
@@ -72,6 +77,8 @@ def split_gli(case_ids: Iterable[str], ucsf_brats21_ids: Iterable[str], own_test
             group = "left_out"
         elif number in test:
             group = "test"
+        elif number in older:
+            group = "left_out"
         else:
             group = "val" if _place(f"gli-{number}") < VAL_SHARE else "train"
         groups[group].append(case_id)

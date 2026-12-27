@@ -52,6 +52,13 @@ def test_an_uncertain_test_patient_stops_the_split(own_test):
         split_gli(SCANS, UCSF, own_test)
 
 
+def test_older_labels_do_not_train_but_may_test():
+    older = ["BraTS-GLI-00001-000", "BraTS-GLI-00010-000"]
+    groups = split_gli(SCANS, UCSF, OWN_TEST, older)
+    assert {gli_patient(i) for i in groups["left_out"]} == {3, 4, 10}       # both scans of patient 10
+    assert {gli_patient(i) for i in groups["test"]} == {1, 2}
+
+
 def test_forgetting_the_ucsf_list_stops_the_split():
     with pytest.raises(SplitError):
         split_gli(SCANS, [], OWN_TEST)

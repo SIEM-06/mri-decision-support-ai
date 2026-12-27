@@ -1,0 +1,92 @@
+{
+  "ACRIN-FMISO-Brain (ACRIN 6684)": {
+    "scans": 4,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "CPTAC-GBM": {
+    "scans": 33,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "Collection 4": {
+    "scans": 30,
+    "no_enhancement": 7,
+    "of_those_label_1_empty": 0,
+    "verdict": "older"
+  },
+  "Collection 5": {
+    "scans": 47,
+    "no_enhancement": 1,
+    "of_those_label_1_empty": 1,
+    "verdict": "2021"
+  },
+  "Collection 7": {
+    "scans": 4,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "Collection 9": {
+    "scans": 1,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "Collection1": {
+    "scans": 35,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "Collection3": {
+    "scans": 7,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "IvyGAP": {
+    "scans": 30,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "TCGA-GBM": {
+    "scans": 102,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "TCGA-LGG": {
+    "scans": 65,
+    "no_enhancement": 20,
+    "of_those_label_1_empty": 0,
+    "verdict": "older"
+  },
+  "UCSF-PDGM": {
+    "scans": 381,
+    "no_enhancement": 4,
+    "of_those_label_1_empty": 4,
+    "verdict": "2021"
+  },
+  "UCSF-PDGM_Additional": {
+    "scans": 1,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "UPENN-GBM": {
+    "scans": 403,
+    "no_enhancement": 0,
+    "of_those_label_1_empty": 0,
+    "verdict": "unknown"
+  },
+  "UPENN-GBM_Additional": {
+    "scans": 108,
+    "no_enhancement": 1,
+    "of_those_label_1_empty": 1,
+    "verdict": "2021"
+  }
+}
