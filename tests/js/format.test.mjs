@@ -1,4 +1,5 @@
 // Run with:  node --test tests/js/*.mjs     (Node 22 or newer; the program itself needs no Node)
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -81,12 +82,21 @@ test("the sample note keeps its first sentence visible", () => {
   assert.deepEqual(f.splitNote(null), ["", ""]);
 });
 
-test("sequence from file name", () => {
-  assert.equal(f.sequenceFromName("BraTS_001_t1ce.nii.gz"), "t1ce");
-  assert.equal(f.sequenceFromName("BraTS_001_T1.nii"), "t1");
-  assert.equal(f.sequenceFromName("x_FLAIR.nii.gz"), "flair");
-  assert.equal(f.sequenceFromName("x_t2.nii.gz"), "t2");
-  assert.equal(f.sequenceFromName("dosya.nii"), null);
+test("sequence from the file name, by the same table as the server", () => {
+  const table = JSON.parse(readFileSync(new URL("../sequence_names.json", import.meta.url), "utf8")).names;
+  for (const [name, sequence] of Object.entries(table)) assert.equal(f.sequenceFromName(name), sequence, name);
+});
+
+test("several files at once: nothing is overwritten or left out in silence", () => {
+  const files = (...names) => names.map((name) => ({ name }));
+  const good = f.matchFiles(files("a_t1.nii", "a_t1ce.nii", "a_t2.nii", "a_flair.nii", "a_seg.nii"));
+  assert.deepEqual(Object.keys(good.files).sort(), ["flair", "t1", "t1ce", "t2"]);
+  assert.match(good.message, /Maske.*a_seg\.nii/);
+  const twice = f.matchFiles(files("ocak_t1.nii", "mart_t1.nii", "x.nii"));
+  assert.deepEqual(twice.files, {});
+  assert.match(twice.message, /ocak_t1\.nii, mart_t1\.nii/);
+  assert.match(twice.message, /anlaşılamayan dosya: x\.nii/);
+  assert.equal(f.matchFiles(files("a_t1.nii")).message, "");
 });
 
 test("progress steps follow the server's stage and never run ahead", () => {

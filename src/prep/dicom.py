@@ -28,7 +28,6 @@ from pathlib import Path
 import numpy as np
 import pydicom
 import SimpleITK as sitk
-from pydicom.errors import InvalidDicomError
 from scipy import ndimage
 
 from src.prep.errors import PrepError
@@ -332,8 +331,7 @@ def _read_header(path: Path) -> pydicom.Dataset | None:
         # Some old scanners write no preamble; then the file starts with group 0002 or 0008.
         if start[:2] in (b"\x02\x00", b"\x08\x00") and start[3:4] == b"\x00":
             return pydicom.dcmread(path, stop_before_pixels=True, specific_tags=_TAGS, force=True)
-    except (InvalidDicomError, OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, EOFError,
-            NotImplementedError, struct.error, RecursionError, MemoryError, OverflowError) as exc:
+    except Exception as exc:  # noqa: BLE001 - pydicom also raises types of its own that derive straight from Exception
         logger.info("Skipping an unreadable file (%s)", type(exc).__name__)
     return None
 
@@ -422,8 +420,7 @@ def scan_folder(path: str | Path) -> list[Series]:
             if ds.get("Modality") != "MR" and str(ds.get("SOPClassUID", "")) not in _MR_CLASSES:
                 continue
             images = _images(ds, file, subjects(ds))
-        except (ValueError, KeyError, TypeError, AttributeError, IndexError, NotImplementedError, struct.error,
-                OverflowError, RecursionError) as exc:
+        except Exception as exc:  # noqa: BLE001 - values are parsed on access: one damaged file must not stop the study
             logger.info("Skipping a file with a broken header (%s)", type(exc).__name__)
             continue
         for image in images:
@@ -638,8 +635,12 @@ def _check_stack(images: list[_Image]) -> tuple[str | None, float, int, list[dic
 
 
 # ---- pixels ------------------------------------------------------------------------------------------
-def _decode(path: Path, rows: int, columns: int) -> np.ndarray:
-    """Every frame of one file as float32 (frames, rows, columns), rescaled to real values."""
+def _decode(path: Path, rows: int, columns: int) -> tuple[np.ndarray, bool]:
+    """(every frame of one file as float32 [frames, rows, columns], rescaled to real values; stored as a negative?).
+
+    A negative (MONOCHROME1) comes back with its sign turned. The constant that makes it positive again
+    must be the same for all slices, so only the caller, who has the whole volume, can add it.
+    """
     try:
         ds = pydicom.dcmread(path, force=True)
         frames = _whole(ds.get("NumberOfFrames")) or 1
@@ -658,9 +659,8 @@ def _decode(path: Path, rows: int, columns: int) -> np.ndarray:
             pixels = np.asarray(ds.pixel_array)
             pixels = pixels.reshape(frames, rows, columns).astype(np.float32)
             pixels = _rescale(ds, pixels)
-        if ds.get("PhotometricInterpretation") == "MONOCHROME1":
-            pixels = pixels.max() + pixels.min() - pixels       # stored as a negative
-        return pixels
+        negative = ds.get("PhotometricInterpretation") == "MONOCHROME1"
+        return (-pixels if negative else pixels), negative
     except PrepError:
         raise
     except Exception as exc:       # many decoders, each with its own errors; all mean "unreadable"
@@ -702,7 +702,7 @@ def middle_slice(series: Series) -> tuple[np.ndarray, tuple[float, float]]:
     if not series.usable:
         raise PrepError("series_unusable", f"Bu seri kullanılamaz: {series.problem}")
     item = series.slices[len(series.slices) // 2]
-    frames = _decode(item.path, series.rows, series.columns)
+    frames, _ = _decode(item.path, series.rows, series.columns)
     if item.frame >= len(frames):
         raise PrepError("pixels", "Çok kareli dosyada beklenen kesit yok.")
     return frames[item.frame], series.pixel_spacing
@@ -740,14 +740,18 @@ def load_volume(series: Series) -> tuple[np.ndarray, np.ndarray]:
     wanted: dict[Path, list[tuple[int, int]]] = {}
     for index, item in enumerate(series.slices):
         wanted.setdefault(item.path, []).append((index, item.frame))
+    negatives: list[int] = []
     for path, items in wanted.items():
-        pixels = _decode(path, series.rows, series.columns)
+        pixels, negative = _decode(path, series.rows, series.columns)
+        negatives += [index for index, _ in items] if negative else []
         for index, frame in items:
             if frame >= len(pixels):
                 raise PrepError("pixels", "Çok kareli dosyada beklenen kesit yok.")
             volume[index] = pixels[frame]
     if not np.isfinite(volume).all():
         raise PrepError("not_finite", "Seride geçersiz (NaN ya da sonsuz) voksel değeri var.")
+    if negatives:
+        volume[negatives] -= volume[negatives].min()      # the brightest stored value is air, and air is 0
     volume = volume.transpose(2, 1, 0)
 
     row, column, normal = _axes(series)

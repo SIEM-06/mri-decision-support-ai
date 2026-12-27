@@ -1,7 +1,7 @@
 // The start screen: sample patient, the form for four prepared files, stored cases. Scans from the hospital: import.js.
 
 import { $, SEQUENCES, SEQUENCE_LABEL, api, busy, el, say, state } from "./common.js";
-import { caseLabel, dateTimeTr, dateTr, sequenceFromName } from "./format.js";
+import { caseLabel, dateTimeTr, dateTr, matchFiles } from "./format.js";
 
 const RECENT = 6;           // how many stored cases are listed before "show all"
 let showAll = false;
@@ -67,16 +67,10 @@ function renderSlots() {
 }
 
 function assignFiles(fileList) {
-  const unmatched = [];
-  for (const file of fileList) {
-    // An expert mask (..._seg.nii) is not an input; BraTS folders contain one, so skip it quietly.
-    if (/seg/i.test(file.name)) continue;
-    const sequence = sequenceFromName(file.name);
-    if (sequence) state.files[sequence] = file;
-    else unmatched.push(file.name);
-  }
+  const { files, message } = matchFiles(fileList);
+  Object.assign(state.files, files);
   renderSlots();
-  showUploadError(unmatched.length ? `Sekansı adından anlaşılamayan dosya: ${unmatched.join(", ")}. Aşağıdan elle seç.` : "");
+  showUploadError(message);
 }
 
 async function submitUpload(event) {

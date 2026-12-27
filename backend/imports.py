@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import io
 import logging
-import re
 import shutil
 import tempfile
 import threading
@@ -31,7 +30,7 @@ from backend.uploads import sort_files
 from src.brats.data import MODALITIES
 from src.prep.dicom import MAX_SERIES_VOXELS, MIN_SLICES, Series, middle_slice, scan_folder
 from src.prep.errors import PrepError
-from src.prep.series import guess_roles, studies
+from src.prep.series import guess_roles, role_from_name, studies
 
 logger = logging.getLogger(__name__)
 
@@ -174,21 +173,6 @@ def _raw_volume(path: Path, key: str, name: str) -> RawVolume:
         logger.info("Cannot open a NIfTI file: %s", type(exc).__name__)
         volume.problem = "Dosya okunamadı (bozuk ya da NIfTI değil)."
     return volume
-
-
-def role_from_name(name: str) -> str | None:
-    """The sequence a file name states ("BraTS_001_t1ce.nii.gz" -> "t1ce"), or None when it says none or two."""
-    words = set(re.findall(r"[a-z]+\d?[a-z]*", name.lower().removesuffix(".gz").removesuffix(".nii")))
-    if words & {"seg", "mask", "maske", "label"}:
-        return None
-    if any("flair" in w for w in words) or "t2f" in words:
-        return "flair"
-    t1c = bool(words & {"t1ce", "t1c", "t1gd", "t1post", "t1km"})
-    t1, t2 = bool(words & {"t1", "t1w", "t1n", "t1pre"}), bool(words & {"t2", "t2w"})
-    if t1 and words & {"ce", "gd", "gad", "post", "contrast", "kontrast", "kontrastli", "km", "ikm"}:
-        t1c, t1 = True, False
-    found = [role for role, yes in (("t1ce", t1c), ("t1", t1), ("t2", t2)) if yes]
-    return found[0] if len(found) == 1 else None
 
 
 def _guess_by_name(volumes: list[RawVolume]) -> dict[str, dict | None]:
