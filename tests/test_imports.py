@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -229,11 +230,8 @@ def test_ready_files_go_through_unchanged(client, tmp_path, monkeypatch):
     assert_nothing_personal(tmp_path / "cases", [])
 
 
-@pytest.mark.parametrize("name, role", [
-    ("BraTS20_001_flair.nii.gz", "flair"), ("x_t1.nii", "t1"), ("x_t1ce.nii.gz", "t1ce"), ("T1_post.nii.gz", "t1ce"),
-    ("sub-1_T1w.nii.gz", "t1"), ("a-t2w.nii", "t2"), ("BraTS-GLI-1-t1n.nii.gz", "t1"), ("BraTS-GLI-1-t2f.nii.gz", "flair"),
-    ("x_seg.nii.gz", None), ("t1_t2.nii.gz", None), ("kontrastli_t1.nii.gz", "t1ce"), ("beyin.nii.gz", None),
-])
+@pytest.mark.parametrize("name, role", json.loads(
+    (Path(__file__).parent / "sequence_names.json").read_text(encoding="utf-8"))["names"].items())
 def test_role_from_file_name(name, role):
     assert role_from_name(name) == role
 

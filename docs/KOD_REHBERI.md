@@ -30,7 +30,7 @@ Projenin iki ayrı yarısı var:
 
 ### Dört NIfTI dosyasından PDF'e: adım adım
 
-1. **Dosya seçimi (tarayıcı).** `frontend/start.js` içindeki `assignFiles`, her dosyanın hangi sekans olduğunu adından çıkarır (`sequenceFromName`, `format.js`). `submitUpload` dört dosyayı `POST /api/cases` adresine gönderir.
+1. **Dosya seçimi (tarayıcı).** `frontend/start.js` içindeki `assignFiles`, her dosyanın hangi sekans olduğunu adından çıkarır (`matchFiles` ve `sequenceFromName`, `format.js`). Aynı kurallar sunucuda `role_from_name` içindedir (`src/prep/series.py`); ikisini tek tablo sınar: `tests/sequence_names.json`. `submitUpload` dört dosyayı `POST /api/cases` adresine gönderir.
 2. **Kapı kontrolü (sunucu).** `backend/security.py` isteğin gerçekten bizim sayfamızdan geldiğini denetler. Sonra `backend/app.py` içindeki `upload_case` bir model dosyası olduğuna bakar ve `CaseStore.create` çağrılır (`backend/cases.py`).
 3. **Dosyaları okuma.** `backend/scans.py` içindeki `read_scan` dosyaya güvenmeden okur: önce boyut, sonra başlık, sonra veri. `clean_image` başlıktaki serbest metni (hasta adı olabilir) atar. Bozuk dosya, farklı boyut ya da NaN *hata*dır: vaka oluşmaz.
 4. **Girdi uyarıları.** `backend/quality.py` içindeki `sequence_facts` ve `quality_warnings` olağan dışı durumları *uyarı* olarak listeler. Uyarı analizi durdurmaz.

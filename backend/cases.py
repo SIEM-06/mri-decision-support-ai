@@ -20,6 +20,7 @@ from __future__ import annotations
 import copy
 import errno
 import json
+import math
 import os
 import re
 import shutil
@@ -40,12 +41,13 @@ from backend.folder_lock import lock_folder
 from backend.model_info import checkpoint_settings, describe_model, find_model
 from backend.preparation import PreparationFailed, RawScans, prepare_raw, settings as preparation_settings
 from backend.provenance import describe_run, sha256_file
-from backend.quality import input_problem, preparation_warnings, quality_warnings, sequence_facts
+from backend.quality import input_problem, orientation_warnings, preparation_warnings, quality_warnings, sequence_facts
 from backend.scans import Scan, ScanError, clean_image, copy_limited, onto_grid, read_scan, same_grid
 from src.brats.analysis import analyze_segmentation, summary_sentence
 from src.brats.data import MODALITIES, REGIONS, brats_labels_to_regions
 from src.brats.metrics import dice_per_region
 from src.brats.predict import predict_case
+from src.patience import patiently
 from src.prep.errors import PrepError
 
 VOLUME_NAMES = (*MODALITIES, "seg", "seg_corrected", "stability")
@@ -105,7 +107,7 @@ def explain(exc: Exception) -> str:
         return "Bilgisayarın belleği yetmedi. Diğer programları kapatıp yeniden dene."
     if isinstance(exc, (MisalignedScans, CaseError, ScanError, PrepError, PreparationFailed)):
         return DISK_FULL if getattr(exc, "code", None) == "disk_full" else str(exc)
-    return f"{type(exc).__name__}: {exc}"
+    return f"Analiz beklenmeyen bir hatayla durdu ({type(exc).__name__}: {str(exc)[:300]})."
 
 
 def explain_preparation(exc: Exception) -> str:
@@ -113,6 +115,39 @@ def explain_preparation(exc: Exception) -> str:
     known = is_disk_full(exc) or isinstance(exc, (MemoryError, CaseError, ScanError, PrepError, PreparationFailed)) \
         or "out of memory" in str(exc) or "not enough memory" in str(exc)
     return explain(exc) if known else f"Hazırlık beklenmeyen bir hatayla durdu ({type(exc).__name__})."
+
+
+def _numbers_in(part, keys: tuple[str, ...]) -> bool:
+    return isinstance(part, dict) and all(isinstance(part.get(k), (int, float)) and math.isfinite(part[k]) for k in keys)
+
+
+def _is_sound(case: dict) -> bool:
+    """Do the fields that comparisons, reports and exports calculate with hold what they should?
+
+    A finished case with half its measurements would otherwise fail much later, in the middle of a PDF.
+    Fields that older versions did not write may be missing; they may not be something else.
+    """
+    texts = all(case.get(k) is None or isinstance(case[k], str) for k in ("patient", "study_date", "summary", "error"))
+    lists = all(isinstance(case.get(k, []), list) and all(isinstance(item, dict) for item in case.get(k, []))
+                for k in ("warnings", "reviews"))
+    parts = all(case.get(k) is None or isinstance(case[k], dict)
+                for k in ("review", "model", "provenance", "correction", "stability", "preparation"))
+    if not (texts and lists and parts):
+        return False
+    analyses = [case.get("analysis")] if case["status"] == "done" else []
+    if case.get("correction"):
+        analyses.append(case["correction"].get("analysis"))
+    return all(_is_sound_analysis(a) for a in analyses)
+
+
+def _is_sound_analysis(analysis) -> bool:
+    if not isinstance(analysis, dict) or not isinstance(analysis.get("lesions", []), list) \
+            or not isinstance(analysis.get("has_tumor"), bool) or "diameters_mm" not in analysis:
+        return False
+    return all(
+        isinstance(part, dict) and _numbers_in(part.get("volumes_cm3"), REGIONS)
+        and all(part.get(k) is None or _numbers_in(part[k], ("long", "short")) for k in ("diameters_mm", "et_diameters_mm"))
+        for part in (analysis, *analysis.get("lesions", [])))
 
 
 def has_images(case: dict) -> bool:
@@ -252,7 +287,9 @@ def checked_images(scans: dict[str, Scan], prepared_here: bool = False) -> tuple
         raise CaseError(problem)
     images = {m: clean_image(scan) for m, scan in scans.items()}
     # Unusual input that does not stop the analysis (see backend/quality.py).
-    return images, quality_warnings({m: sequence_facts(images[m], scans[m].data) for m in images}, prepared_here)
+    unplaced = [m for m, scan in scans.items() if not scan.placed]
+    return images, (orientation_warnings(unplaced)
+                    + quality_warnings({m: sequence_facts(images[m], scans[m].data) for m in images}, prepared_here))
 
 
 def _corrected_labels(scan: Scan, shape: tuple[int, ...], affine: np.ndarray) -> np.ndarray:
@@ -332,15 +369,17 @@ class CaseStore:
     def _read(folder: Path) -> dict:
         """The case in ``folder``. An unreadable case.json gives a stand-in, so it can be seen and deleted."""
         try:
-            case = json.loads((folder / "case.json").read_text(encoding="utf-8"))
+            case = json.loads(patiently((folder / "case.json").read_bytes))
             # The four keys every screen relies on; anything else may be missing in old files.
             if case["id"] != folder.name or not all(isinstance(case[k], str) for k in ("name", "status", "created_at")):
                 raise ValueError("not a case")
+            if not _is_sound(case):
+                raise ValueError("incomplete case")
         except (OSError, ValueError, KeyError, TypeError):
             created = datetime.fromtimestamp(folder.stat().st_mtime).isoformat(timespec="seconds")
             return new_case(
                 folder.name, f"Bozuk vaka {folder.name[-6:]}", (), status="failed", created_at=created, broken=True,
-                error="Vaka kaydı bozuk (case.json okunamıyor). Görüntü dosyaları klasörde duruyor; vakayı silebilirsin.",
+                error="Vaka kaydı bozuk (case.json okunamıyor ya da eksik). Görüntü dosyaları klasörde duruyor; vakayı silebilirsin.",
             )
         for key, default in _DEFAULTS.items():
             case.setdefault(key, list(default) if isinstance(default, list) else default)
@@ -370,7 +409,7 @@ class CaseStore:
                 json.dump(case, f, ensure_ascii=False, indent=2)
                 f.flush()
                 os.fsync(f.fileno())
-            tmp.replace(path)
+            patiently(tmp.replace, path)
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -466,7 +505,7 @@ class CaseStore:
     def add_folder(self, staging: Path, case: dict) -> None:
         """Turn a prepared folder into a case. One rename, so a half-made case is never visible."""
         (staging / "case.json").write_text(json.dumps(case, ensure_ascii=False, indent=2), encoding="utf-8")
-        staging.rename(self.cases_dir / case["id"])
+        patiently(staging.rename, self.cases_dir / case["id"])
 
     # ---- analysing -------------------------------------------------------
     def reserve(self, case_id: str) -> None:
@@ -536,7 +575,7 @@ class CaseStore:
                 partial = folder / f"{_PARTIAL}{modality}.nii.gz"
                 try:
                     nib.save(image, partial)
-                    partial.replace(folder / f"{modality}.nii.gz")
+                    patiently(partial.replace, folder / f"{modality}.nii.gz")
                 finally:
                     self._discard(partial)
             # The shape is written last: a case without one has no complete set of images.
@@ -561,6 +600,8 @@ class CaseStore:
             model_path = find_model(self.models_dir)
             if model_path is None:
                 raise RuntimeError("Model dosyası bulunamadı.")
+            if problem := describe_model(self.models_dir)["problem"]:
+                raise CaseError(problem)
             _require_one_grid(folder)
             # Hashed right before and right after: the result must belong to exactly these weights.
             sha256 = sha256_file(model_path)
@@ -579,7 +620,7 @@ class CaseStore:
             self._show_progress(case_id, "measure")
             labels, affine = load_mask(partial)
             analysis, summary = measure(labels, affine, reference_scan(folder))
-            partial.replace(folder / "seg.nii.gz")
+            patiently(partial.replace, folder / "seg.nii.gz")
             return dict(status="done", error=None, progress=None, analysis=analysis, summary=summary, model=model,
                         provenance=provenance, finished_at=now())
         except Exception as exc:  # noqa: BLE001 - every failure must reach the UI
@@ -636,7 +677,7 @@ class CaseStore:
                     result = stability_map(model_path, model_inputs(folder), partial)
                     if sha256_file(model_path) != wanted:
                         raise RuntimeError("Model dosyası hesap sırasında değişti; sonuç kaydedilmedi.")
-                    partial.replace(folder / "stability.nii.gz")
+                    patiently(partial.replace, folder / "stability.nii.gz")
                     known = {k: result[k] for k in ("views", "volumes_cm3", "disagree_cm3") if k in result}
                     outcome = self._stability("done", **known)
                 except Exception as exc:  # noqa: BLE001
@@ -681,7 +722,7 @@ class CaseStore:
                 revision = case.get("correction_count", 0) + 1
                 name = f"seg_corrected-{revision}.nii.gz"
                 try:
-                    partial.replace(folder / name)
+                    patiently(partial.replace, folder / name)
                     self.drop_changes(case_id)
                     return self._update(case_id, correction=correction | {"revision": revision, "file": name},
                                         correction_count=revision)
@@ -783,7 +824,7 @@ class CaseStore:
                 raise CaseNotFound(case_id)
             # Rename first (atomic), so a half-deleted folder never shows up as a broken case.
             trash = self.cases_dir / f"{_DELETING}{case_id}-{uuid.uuid4().hex[:6]}"
-            path.rename(trash)
+            patiently(path.rename, trash)
             self._live.pop(case_id, None)
             self.drop_changes(case_id)
         shutil.rmtree(trash, ignore_errors=True)

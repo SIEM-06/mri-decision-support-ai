@@ -84,6 +84,7 @@ class _Scan:
     source: Path | None              # the file, when the input was NIfTI
     grid: dict                       # shape and affine as stored in the source
     stripped: bool = False
+    placed: bool = True              # False: a NIfTI that does not say how the head lies in it
 
 
 def to_sitk(data: np.ndarray, affine: np.ndarray) -> sitk.Image:
@@ -108,7 +109,11 @@ def _voxels(image: sitk.Image) -> np.ndarray:
     return sitk.GetArrayFromImage(image).transpose(2, 1, 0)
 
 
-def _read_nifti(path: Path, name: str) -> tuple[np.ndarray, np.ndarray]:
+NO_ORIENTATION = ("dosyada hastanın yönü yazmıyor (NIfTI sform ve qform kodu 0). Sağ ve sol yalnızca varsayıldı; "
+                  "tarafı ve hizalamayı özgün çekimle doğrula.")
+
+
+def _read_nifti(path: Path, name: str) -> tuple[np.ndarray, np.ndarray, bool]:
     try:
         file = nib.load(str(path))
         shape = file.shape[:3] if len(file.shape) == 4 and file.shape[3] == 1 else file.shape
@@ -119,6 +124,7 @@ def _read_nifti(path: Path, name: str) -> tuple[np.ndarray, np.ndarray]:
             raise PrepError("too_large", f"{name} dosyasının boyutu kabul edilmiyor ({shape}).")
         data = np.asanyarray(file.dataobj).reshape(shape).astype(np.float32)
         affine = np.asarray(file.affine, dtype=float)
+        placed = int(file.header["qform_code"]) > 0 or int(file.header["sform_code"]) > 0
     except PrepError:
         raise
     except Exception as exc:       # nibabel, zlib and numpy each raise their own errors for a broken file
@@ -130,7 +136,7 @@ def _read_nifti(path: Path, name: str) -> tuple[np.ndarray, np.ndarray]:
     if not np.isfinite(affine).all() or not (size > 0.05).all() or not (size < 20).all() \
             or abs(np.linalg.det(affine[:3, :3] / size)) < 0.5:
         raise PrepError("bad_affine", f"{name} dosyasının konum bilgisi (affine) bozuk.")
-    return data, affine
+    return data, affine, placed
 
 
 def _square(data: np.ndarray, affine: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -152,16 +158,16 @@ def _read(source, role: str) -> _Scan:
     name = NAMES[role]
     if isinstance(source, Series):
         data, affine = load_volume(source)
-        path = None
+        path, placed = None, True
         grid = {"shape": list(data.shape), "affine": affine.tolist()}
     else:
         path = Path(source)
-        data, affine = _read_nifti(path, name)
+        data, affine, placed = _read_nifti(path, name)
         grid = {"shape": list(data.shape), "affine": affine.tolist()}
         data, affine = _square(data, affine)
     if data.max() <= data.min():
         raise PrepError("flat_image", f"{name} görüntüsü boş (tek değer).")
-    return _Scan(to_sitk(data, affine), affine, path, grid, _looks_stripped(data, affine))
+    return _Scan(to_sitk(data, affine), affine, path, grid, _looks_stripped(data, affine), placed)
 
 
 def _looks_stripped(data: np.ndarray, affine: np.ndarray) -> bool:
@@ -298,6 +304,8 @@ def prepare(inputs: Mapping[str, str | Path | Series], out_dir: str | Path, prog
         if isinstance(source, Series):
             for w in source.warnings:
                 warn(w["code"], f"{NAMES[role]}: {w['message']}", role)
+        elif not scans[role].placed:
+            warn("no_orientation", f"{NAMES[role]}: {NO_ORIENTATION}", role)
         spacing = tuple(round(float(s), 2) for s in scans[role].image.GetSpacing())
         step("read", f"{NAMES[role]} okundu.", role=role, spacing_mm=list(spacing))
         if max(spacing) > THICK_MM:

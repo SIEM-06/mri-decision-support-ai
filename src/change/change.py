@@ -30,6 +30,7 @@ from src.brats.data import brats_labels_to_regions
 from src.brats.numbers import tr_volume
 from src.brats.orientation import from_lps, to_lps
 from src.change.register import Volume, register, resample
+from src.patience import patiently
 
 ORDER = ("WT", "TC", "ET")                        # as shown to the user
 _CHANNEL = {"TC": 0, "WT": 1, "ET": 2}            # order of brats_labels_to_regions
@@ -259,7 +260,7 @@ def _save(volume: np.ndarray, affine: np.ndarray, path: Path) -> None:
     """Write next to the target first, so a crash never leaves half a file under the real name."""
     part = path.with_name("part-" + path.name)
     nib.save(nib.Nifti1Image(from_lps(volume, affine), affine), str(part))
-    os.replace(part, path)
+    patiently(os.replace, part, path)
 
 
 def change_map(earlier: Study, later: Study, out_dir: str | Path) -> dict:

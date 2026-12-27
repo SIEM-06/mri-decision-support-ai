@@ -20,6 +20,29 @@ _WINDOWS_OFFSET = 1 << 30
 _held: dict[Path, object] = {}      # folder -> open lock file; closing the file would give the lock away
 
 
+# How the folders of the usual cloud services are called, in lower case.
+_CLOUD = {"onedrive": "OneDrive", "dropbox": "Dropbox", "google drive": "Google Drive", "googledrive": "Google Drive",
+          "my drive": "Google Drive", "drive'ım": "Google Drive", "icloud": "iCloud", "mobile documents": "iCloud",
+          "yandex.disk": "Yandex Disk", "yandexdisk": "Yandex Disk"}
+
+
+def cloud_service(folder: Path) -> str | None:
+    """The cloud service that would copy this folder to its servers, or None.
+
+    The program itself sends nothing anywhere, but Windows likes to keep the desktop inside OneDrive.
+    """
+    folder = Path(folder).resolve()
+    for name in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        root = os.environ.get(name)
+        if root and folder.is_relative_to(Path(root).resolve()):
+            return "OneDrive"
+    for part in folder.parts:
+        for start, service in _CLOUD.items():
+            if part.lower().startswith(start):
+                return service
+    return None
+
+
 class FolderInUse(RuntimeError):
     """Another program has this case folder open. ``port`` is where it answers, None if not known."""
 
