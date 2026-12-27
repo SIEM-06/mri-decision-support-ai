@@ -60,7 +60,7 @@ Bu, etiket tanımı açıklamasıyla tutarlıdır; tek başına kanıt değildir
 - ET'si dolu hastalarda Dice: hepsi 0,782 (127 hasta), derece 4'te 0,864 (103), **derece 2-3'te 0,430 (24 hasta; 7'sinde tamamen kaçmış)**. Bu etiket farkı değil, gerçek model hatasıdır. Kendi LGG hastalarımızda da ET zayıftır.
 
 **4. 100 voksellik ET eşiği (yalnızca tanı)**
-Boş ET'de Dice 0 olan hasta 39'dan 13'e iner, ET Dice 0,670'ten 0,795'e çıkar; ama doğru bulunmuş 3 gerçek ET silinir (2'si derece 4). Artışın çoğu 0/1 puanlama kuralından gelir, ET çizimi iyileşmez. Eşik **açılmadı**: kendi doğrulama setimizin kuralı reddetmişti ve UCSF'ye bakarak açmak bu hastaları ayar verisine çevirirdi. Doğrulama setimizde ET'si boş yalnızca 4 hasta var; sağlam bir eşik için yetmez.
+Boş ET'de Dice 0 olan hasta 39'dan 13'e iner, ET Dice 0,670'ten 0,795'e çıkar; ama gerçek ET'ye değen 3 çizim silinir (2'si derece 4). İkisi zaten neredeyse kaçmıştı (Dice 0,01); biri işe yarar bir çizimdi (0537: gerçek 140 voksel, Dice 0,62). Artışın çoğu 0/1 puanlama kuralından gelir, ET çizimi iyileşmez. Eşik **açılmadı**: kendi doğrulama setimizin kuralı reddetmişti ve UCSF'ye bakarak açmak bu hastaları ayar verisine çevirirdi. Doğrulama setimizde ET'si boş yalnızca 4 hasta var; sağlam bir eşik için yetmez.
 
 ## Okuması
 | Kaybın kaynağı | Durum |
