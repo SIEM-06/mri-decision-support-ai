@@ -19,6 +19,7 @@ from pathlib import Path
 from backend.cases import CHANGE_FOLDER, CHANGE_RECORD, UPLOADING, CaseBusy, CaseNotFound, CaseStore, explain, now
 from backend.compare import compare_cases
 from backend.effective import corrected_mask_file, measurement_source
+from src.patience import patiently
 from src.change.change import ALIGNED_FILE, FILES, ChangeError, Study, change_map
 
 VOLUMES = (*FILES.values(), ALIGNED_FILE)
@@ -168,4 +169,4 @@ class ChangeMaps:
             target = self.store.case_dir(record["later"]) / f"{CHANGE_FOLDER}{record['key']}"
             if target.exists():
                 shutil.rmtree(target)
-            out.rename(target)
+            patiently(out.rename, target)

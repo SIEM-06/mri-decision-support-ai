@@ -32,7 +32,7 @@ from backend.compare import CompareError, compare_cases, order_pair
 from backend.dicom_export import FORMATS, export_dicom
 from backend.effective import corrected_mask_file
 from backend.exports import export_case, timeline
-from backend.folder_lock import CASES_DIR
+from backend.folder_lock import CASES_DIR, cloud_service
 from backend.imports import ImportNotFound, ImportStore, RawVolume, preview_png
 from backend.interop import fhir
 from backend.interop.common import InteropError
@@ -184,9 +184,10 @@ def create_app(
         return case
 
     def require_model() -> None:
-        if not describe_model(models_dir)["available"]:
+        model = describe_model(models_dir)
+        if not model["available"]:
             raise HTTPException(
-                503, "Model dosyası yok. Eğittiğin best_model.pt dosyasını models/ klasörüne koy "
+                503, model["problem"] or "Model dosyası yok. Eğittiğin best_model.pt dosyasını models/ klasörüne koy "
                      "ya da `python -m backend.make_demo` ile demo model üret."
             )
 
@@ -207,6 +208,7 @@ def create_app(
         info = describe_model(models_dir)
         info["app_version"] = __version__       # the start script asks: is the copy that is already open this one?
         info["demo_case_available"] = all((demo_case_dir / f"{m}.nii.gz").is_file() for m in MODALITIES)
+        info["cloud_service"] = cloud_service(store.cases_dir)
         return info
 
     @app.get("/api/cases")

@@ -18,6 +18,7 @@ import nibabel as nib
 import numpy as np
 
 from backend.scans import same_grid
+from src.prep.pipeline import NO_ORIENTATION
 from src.brats.orientation import to_lps
 
 # What the model was trained on: BraTS volumes are 240×240×155, 1 mm isotropic,
@@ -105,7 +106,15 @@ def _group(facts: dict[str, dict], key: str) -> dict:
 
 
 # Remarks of the preparation step after which the result is likely wrong, not just less reliable.
-_STRONG_PREPARATION = {"partial_coverage", "dates_differ"}
+_STRONG_PREPARATION = {"partial_coverage", "dates_differ", "no_orientation"}
+
+
+def orientation_warnings(modalities: list[str]) -> list[dict]:
+    """For files that do not say how the head lies in them: the side would be a guess that looks like a finding."""
+    if not modalities:
+        return []
+    return [{"code": "no_orientation", "level": "strong",
+             "message": f"{', '.join(_LABELS[m] for m in modalities)}: {NO_ORIENTATION}"}]
 
 
 def preparation_warnings(found: list[dict]) -> list[dict]:

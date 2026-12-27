@@ -1,7 +1,7 @@
 # NeuraScan AI: Brain MRI Decision Support
 
 [![CI](https://github.com/SIEM-06/mri-decision-support-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/SIEM-06/mri-decision-support-ai/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11--3.13-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-3D%20SegResNet-EE4C2C?logo=pytorch&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
@@ -36,7 +36,7 @@ This software does not diagnose or treat anyone, including her. It is a student 
 | **Linux / macOS** | `./baslat.sh` |
 | **By hand** | `pip install -r requirements.txt`, then `python -m backend` |
 
-Python 3.11 or newer is needed. The two start scripts create a virtual environment and install the packages on the first run (internet needed, a few minutes). After that the program works offline and opens http://127.0.0.1:8000.
+Python 3.11, 3.12 or 3.13 (64 bit) is needed; 3.14 does not work yet, because a DICOM package has no ready-made files for it. The two start scripts create a virtual environment and install the packages on the first run (internet needed, a few minutes). After that the program works offline and opens http://127.0.0.1:8000, or the next free port when that one is taken.
 
 **Updating from version 2:** close the old window, put the new files over the old ones (keep `data/`, `models/` and `.venv/`) and start as usual. The script notices the new package list and installs what is missing, so this one start needs internet. Stored cases stay and can be opened.
 
@@ -192,7 +192,7 @@ Beyin MR görüntülerini **tamamen yerelde** analiz eden bir karar destek proto
 
 **Neden bu proje:** Ablam beyin kanseri. Onun yaşadıklarını görmek bu projeye başlamamın sebebi: radyologların beyin tümörlerini daha hızlı ve tutarlı ölçüp takip etmesine yardımcı olacak araçlar geliştirmek istiyorum. Bu yazılım kimseye tanı koymaz, kimseyi tedavi etmez; herkesin öğrenebilmesi, denetleyebilmesi ve geliştirebilmesi için açık yürütülen bir öğrenci araştırma projesidir.
 
-**Başlatma:** Windows'ta `NeuraScan-Baslat.bat` dosyasına çift tıkla; Linux ve macOS'ta `./baslat.sh` çalıştır. Python 3.11 ya da daha yenisi gerekir. İlk açılışta paketler iner, bu yüzden internet ister; sonra internetsiz çalışır. Model dosyan yoksa "Örnek hastayı aç" düğmesiyle hazır analizli iki çekime bakabilirsin. 2. sürümden güncelliyorsan eski pencereyi kapat, yeni dosyaları eskilerin üzerine koy (`data/`, `models/` ve `.venv/` kalsın); ilk açılış eksik paketleri indirir, vakaların durur.
+**Başlatma:** Windows'ta `NeuraScan-Baslat.bat` dosyasına çift tıkla; Linux ve macOS'ta `./baslat.sh` çalıştır. 64 bit Python 3.11, 3.12 ya da 3.13 gerekir (3.14 henüz olmaz; kurmak için `winget install -e --id Python.Python.3.13`). İlk açılışta paketler iner, bu yüzden internet ister; sonra internetsiz çalışır. Model dosyan yoksa "Örnek hastayı aç" düğmesiyle hazır analizli iki çekime bakabilirsin. 2. sürümden güncelliyorsan eski pencereyi kapat, yeni dosyaları eskilerin üzerine koy (`data/`, `models/` ve `.venv/` kalsın); ilk açılış eksik paketleri indirir, vakaların durur.
 
 **Neler var:** ham DICOM ya da NIfTI açma, sekansları eşleştirme, hizalama ve kafatası ayırma; üç düzlemli ve 3B görüntüleyici; hacim, çap, odak, taraf ve orta hat ölçümleri; maskeyi elle düzeltme; girdi uyarıları; iki çekimin karşılaştırması, değişim haritası (nerede büyüdü, nerede küçüldü) ve zaman çizelgesi (yanıt kategorisi yok); model kararsızlığı haritası; radyolog değerlendirmesi (Uygun / Kısmen / Hatalı); PDF rapor, JSON, FHIR, DICOM SEG ve SR.
 

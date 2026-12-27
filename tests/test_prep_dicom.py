@@ -218,6 +218,19 @@ def test_different_scale_factor_per_slice_is_applied(tmp_path):
     np.testing.assert_allclose(volume[0, 0], 100 * (1.0 + np.arange(20)) - 5)
 
 
+def test_a_negative_is_turned_with_one_constant_for_all_slices(tmp_path):
+    """MONOCHROME1: turning every slice with its own brightest pixel would shift the slices against each other."""
+    truth = np.random.default_rng(0).integers(0, 50, (20, 30, 20)) + 40 * np.arange(20)[:, None, None]
+    for photometric in ("MONOCHROME1", "MONOCHROME2"):
+        folder = tmp_path / photometric
+        folder.mkdir()
+        for k in range(20):
+            write_slice(folder / f"{k}", 4095 - truth[k] if photometric == "MONOCHROME1" else truth[k], (0, 0, 4 * k),
+                        PhotometricInterpretation=photometric)
+    turned, straight = (load_volume(scan_folder(tmp_path / p)[0])[0] for p in ("MONOCHROME1", "MONOCHROME2"))
+    np.testing.assert_allclose(turned, straight)
+
+
 def test_shear_between_slices_is_undone(tmp_path):
     """Slices shifted sideways by half a pixel each: a straight rod must come out straight."""
     folder = tmp_path / "a"
@@ -315,7 +328,9 @@ def test_compressed_pixels(tmp_path):
         writer.SetFileName(str(folder / f"{k:02d}.dcm"))
         writer.Execute(image)
     assert pydicom.dcmread(folder / "00.dcm").file_meta.TransferSyntaxUID == JPEG2000Lossless
-    volume, _ = load_volume(scan_folder(tmp_path)[0])
+    # SimpleITK opens the file by its name: that must also work in "Masaüstü" on Windows.
+    folder = folder.rename(tmp_path / "Masaüstü ığş")
+    volume, _ = load_volume(scan_folder(folder)[0])
     assert volume[3, 7, 5] == 3 + 700 + 50000
 
 
@@ -331,6 +346,19 @@ def test_junk_files_are_skipped(tmp_path):
     (tmp_path / "link").symlink_to("/etc")
     found = [s for s in scan_folder(tmp_path) if s.usable]
     assert len(found) == 1 and found[0].num_slices == 20
+
+
+def test_damaged_header_costs_only_its_own_file(tmp_path):
+    """A wrong length inside a number field makes pydicom raise BytesLengthException, which is no ValueError."""
+    write_series(tmp_path / "a")
+    victim = tmp_path / "a" / "damaged"
+    write_slice(victim, ramp(0), (-20, -30, 200), InstanceNumber=99)
+    raw = victim.read_bytes()
+    for tag in (b"\x28\x00\x10\x00US", b"\x28\x00\x02\x00US"):        # Rows, SamplesPerPixel: 2 bytes -> 1
+        at = raw.index(tag) + 6
+        victim.write_bytes(raw[:at] + b"\x01\x00" + raw[at + 2:at + 3] + raw[at + 4:])
+        (s,) = [s for s in scan_folder(tmp_path) if s.usable]
+        assert s.num_slices == 20
 
 
 def test_truncated_pixels_give_a_clear_error(tmp_path):

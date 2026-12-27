@@ -67,4 +67,6 @@ test("two dates of prepared files with the same names are noticed before sending
   assert.deepEqual(c.repeatedNames(four), []);
   assert.deepEqual(c.repeatedNames([...four, file("T1.nii.gz"), file("t2.nii")]), ["T1.nii.gz"]);
   assert.deepEqual(c.repeatedNames([file("IM0001"), file("IM0001"), file("a.dcm"), file("a.dcm")]), [], "DICOM names may repeat");
+  const inside = (path) => ({ ...file(path.split("/").pop()), webkitRelativePath: path });
+  assert.deepEqual(c.repeatedNames([inside("p/ocak/t1.nii.gz"), inside("p/mart/t1.nii.gz")]), [], "the folder tells them apart");
 });

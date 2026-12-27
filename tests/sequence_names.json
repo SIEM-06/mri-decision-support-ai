@@ -1,0 +1,17 @@
+{
+  "": "File name -> sequence. The same table is read by the Python test (hospital import) and the JavaScript test (four prepared files).",
+  "names": {
+    "BraTS20_001_flair.nii.gz": "flair", "x_FLAIR.nii.gz": "flair", "BraTS-GLI-1-t2f.nii.gz": "flair", "ax_t2_flair.nii": "flair",
+    "x_t1.nii": "t1", "BraTS_001_T1.nii": "t1", "sub-1_T1w.nii.gz": "t1", "BraTS-GLI-1-t1n.nii.gz": "t1", "patient2_t1.nii.gz": "t1",
+    "T1_pre_contrast.nii.gz": "t1", "t1 without contrast.nii": "t1", "kontrastsız_t1.nii.gz": "t1", "t1_c-.nii": "t1", "SagT1.nii": "t1",
+    "x_t1ce.nii.gz": "t1ce", "T1_post.nii.gz": "t1ce", "BraTS-GLI-1-t1c.nii.gz": "t1ce", "kontrastli_t1.nii.gz": "t1ce",
+    "hasta2_t1_kontrastlı.nii.gz": "t1ce", "HASTA_T1_KONTRASTLI.nii.gz": "t1ce", "t1+c.nii": "t1ce", "t1_c+.nii.gz": "t1ce",
+    "T1GAD.nii": "t1ce", "t1-gd.nii.gz": "t1ce", "t1_ce.nii.gz": "t1ce", "t1km.nii": "t1ce", "t1-post.nii.gz": "t1ce", "axT1CE.nii": "t1ce",
+    "T1 with contrast.nii.gz": "t1ce", "ses-preop_t1ce.nii.gz": "t1ce", "ses-postop_T1w.nii.gz": "t1",
+    "x_t2.nii.gz": "t2", "a-t2w.nii": "t2", "patient1_T2.nii.gz": "t2",
+    "x_seg.nii.gz": null, "t1_seg.nii.gz": null, "t1_mask.nii.gz": null, "t1_brainmask.nii.gz": null, "t1_segmentasyon.nii.gz": null,
+    "t1_masked.nii.gz": "t1",
+    "t1_t2.nii.gz": null, "beyin.nii.gz": null, "dosya.nii": null, "t2star.nii.gz": null, "t2_gre.nii": null, "t1_map.nii.gz": null,
+    "swi_t2.nii.gz": null, "t1_pre_post.nii.gz": null, "t10_scan.nii.gz": null
+  }
+}

@@ -27,6 +27,7 @@ from backend.interop.common import (
     InteropError, drawing_revision, is_demo_model, measured, model_sha256, review_state,
 )
 from backend.interop.dicom_series import mask_on_series, read_series, slice_distance
+from src.patience import patiently
 
 MANUFACTURER = "NeuraScan"
 AI_FAMILY = Code("123110", "DCM", "Artificial Intelligence")
@@ -72,7 +73,7 @@ def save_new(out_path: Path, source_dir: Path, save: Callable[[Path], None]) -> 
     partial = Path(name)
     try:
         save(partial)
-        partial.replace(out_path)
+        patiently(partial.replace, out_path)
     finally:
         partial.unlink(missing_ok=True)
     return out_path

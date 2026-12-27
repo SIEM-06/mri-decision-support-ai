@@ -48,6 +48,33 @@ def _words(series: Series) -> str:
     return re.sub(r"\b(pre|post)[ -]?op\w*", " ", text)      # before / after surgery says nothing about contrast
 
 
+# ---- file names ------------------------------------------------------------------------
+# The browser uses the same rules for four prepared files (frontend/format.js); tests/sequence_names.json checks both.
+_NOT_A_SCAN_NAME = re.compile(r"\b(seg\w*|\w*mask(?!ed)\w*|label\w*|star|gre|ffe|swi|swan|adc|dwi|map|perf\w*|subtr\w*|cikarma)\b")
+_AFTER_SHORT = re.compile(r"\bt1 (w )?c\b|\bk ?\+")
+
+
+def role_from_name(name: str) -> str | None:
+    """The sequence a file name states ("BraTS_001_t1ce.nii.gz" -> "t1ce"), or None when it says none or two."""
+    text = re.sub(r"\.nii(\.gz)?$", "", name.translate(_FOLD), flags=re.IGNORECASE)
+    text = re.sub(r"([a-z])(T[12])", r"\1 \2", text).lower()              # "SagT1" -> "sag t1"
+    text = re.sub(r"[_/:.,()\[\]\s]+|-(?=\w)", " ", text)               # "c-" keeps its minus: without contrast
+    text = re.sub(r"\b(t[12])(?=[a-z])", r"\1 ", text)                    # "t1ce" -> "t1 ce", "t2f" -> "t2 f"
+    text = re.sub(r"\b(pre|post)[ -]?op\w*", " ", text)
+    if _NOT_A_SCAN_NAME.search(text):
+        return None
+    if re.search(r"\bt2 f\b", text):
+        return "flair"
+    role = _by_name(text)
+    if role != "t1":
+        return role
+    before = bool(_BEFORE.search(text))
+    rest = _BEFORE.sub(" ", text)
+    after = bool(_AFTER.search(rest) or _AFTER_SHORT.search(rest))
+    return None if before and after else "t1ce" if after else "t1"
+
+
+# ---- weighting ---------------------------------------------------------------------------
 def _by_timing(s: Series) -> str | None:
     """Weighting that follows from the scan times: "flair", "t1", "t2" or None (cannot tell)."""
     if s.te is None or s.tr is None:

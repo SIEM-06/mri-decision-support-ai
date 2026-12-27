@@ -111,14 +111,55 @@ export function splitNote(note) {
 }
 
 // ---- upload ---------------------------------------------------------------------
-// Which sequence a file is, from its name: "..._t1ce.nii.gz" -> "t1ce".
+// Which sequence a file is, from its name: "..._t1ce.nii.gz" -> "t1ce"; null when it says none or two.
+// The same rules as role_from_name in src/prep/series.py; tests/sequence_names.json checks both.
+const FOLD = { ı: "i", ğ: "g", ü: "u", ş: "s", ö: "o", ç: "c", İ: "I", Ğ: "G", Ü: "U", Ş: "S", Ö: "O", Ç: "C" };
+const NOT_A_SCAN_NAME = /\b(seg\w*|\w*mask(?!ed)\w*|label\w*|star|gre|ffe|swi|swan|adc|dwi|map|perf\w*|subtr\w*|cikarma)\b/;
+const BEFORE = new RegExp(
+  "\\b((pre|non|without|w ?o|no|un)[ -]?(iv )?(contrast\\w*|gd|gad\\w*|enhanced|kontrast)|pre|without|w ?o|"
+  + "kontrastsiz|kontrast oncesi|oncesi|nativ|native|kontrast\\w* (yok\\w*|degil|verilme\\w*|almadan))\\b|"
+  + "\\b(c|ce|gd|k|km)(-(?!\\w)| -$)", "g");
+const AFTER = new RegExp(
+  "\\b(post\\w*|gd|gad\\w*|ce|km|ikm|ivkm|kontrastli|sonrasi|sonra|contrast|enhanced|kontrast)\\b|"
+  + "\\+ ?(c|gd|k|km)\\b|\\b[ck] ?\\+|\\bt1 (w )?c\\b");
+
 export function sequenceFromName(fileName) {
-  const lower = fileName.toLowerCase();
-  if (/t1ce|t1c|t1gd|t1_gd|t1-ce/.test(lower)) return "t1ce";
-  if (/flair/.test(lower)) return "flair";
-  if (/t2/.test(lower)) return "t2";
-  if (/t1/.test(lower)) return "t1";
-  return null;
+  const text = fileName.normalize("NFC").replace(/[ığüşöçİĞÜŞÖÇ]/g, (letter) => FOLD[letter])
+    .replace(/\.nii(\.gz)?$/i, "")
+    .replace(/([a-z])(T[12])/g, "$1 $2").toLowerCase()          // "SagT1" -> "sag t1"
+    .replace(/[_/:.,()[\]\s]+|-(?=\w)/g, " ")                   // "c-" keeps its minus: without contrast
+    .replace(/\b(t[12])(?=[a-z])/g, "$1 ")                      // "t1ce" -> "t1 ce", "t2f" -> "t2 f"
+    .replace(/\b(pre|post)[ -]?op\w*/g, " ");
+  if (NOT_A_SCAN_NAME.test(text)) return null;
+  const t1 = /\bt1(?!\d)|mp ?rage|bravo|\bspgr\b|\bvibe\b|\btfl\b|\bfspgr\b/.test(text);
+  const t2 = /\bt2(?!\d)/.test(text), flair = /flair|dark ?fluid|\btirm\b|\bt2 f\b/.test(text);
+  if (flair && !/\bt1(?!\d)/.test(text)) return "flair";
+  if (!t1) return t2 ? "t2" : null;
+  if (t2) return null;
+  const rest = text.replace(BEFORE, " ");
+  const before = rest !== text, after = AFTER.test(rest);
+  if (before && after) return null;
+  return after ? "t1ce" : "t1";
+}
+
+// Several files chosen at once -> { files: {flair: file, ...}, message }. Two files for one sequence are not guessed
+// between, and nothing that was left out goes unmentioned.
+export function matchFiles(files) {
+  const found = {}, unknown = [], masks = [];
+  for (const file of files) {
+    const sequence = sequenceFromName(file.name);
+    if (sequence) (found[sequence] ??= []).push(file);
+    // An expert mask (..._seg.nii) is not an input; BraTS folders contain one.
+    else (/seg|mask/i.test(file.name) ? masks : unknown).push(file.name);
+  }
+  const twice = Object.values(found).filter((group) => group.length > 1).flat().map((file) => file.name);
+  const message = [
+    twice.length && `Aynı sekans gibi görünen birden çok dosya var: ${twice.join(", ")}. Doğru olanı aşağıdan elle seç.`,
+    unknown.length && `Sekansı adından anlaşılamayan dosya: ${unknown.join(", ")}. Aşağıdan elle seç.`,
+    masks.length && `Maske olduğu için alınmadı: ${masks.join(", ")}.`,
+  ].filter(Boolean).join(" ");
+  const single = Object.entries(found).filter(([, group]) => group.length === 1).map(([sequence, [file]]) => [sequence, file]);
+  return { files: Object.fromEntries(single), message };
 }
 
 // ---- progress ----------------------------------------------------------------------
@@ -229,8 +270,8 @@ export function hd95Text(model) {
 // The chip in the top bar: {text, tone, title}. No "good" colour: a test score is not a safety signal.
 export function modelChip(model) {
   if (!model?.available) {
-    return { text: "Model yok", tone: "danger",
-      title: "models/ klasörüne best_model.pt koy ya da python -m backend.make_demo çalıştır." };
+    return { text: model?.problem ? "Model okunamıyor" : "Model yok", tone: "danger",
+      title: model?.problem ?? "models/ klasörüne best_model.pt koy ya da python -m backend.make_demo çalıştır." };
   }
   if (model.is_demo) {
     return { text: "Demo model · sahte veri", tone: "danger", title: "Bu model gerçek hasta verisiyle eğitilmedi." };

@@ -16,6 +16,7 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.requests import Request
 
 from backend.cases import CaseError
+from src.patience import patiently
 from src.prep.dicom import MAX_FILE_BYTES, unpack_zip
 
 MAX_FILES = 20_000
@@ -72,7 +73,7 @@ class _Receiver:
         if len(self.names) >= MAX_FILES:
             raise CaseError(f"Çok fazla dosya seçildi (en fazla {MAX_FILES}). Yalnızca bu çekimin klasörünü seç.")
         path = self.folder / f"{len(self.names) + 1:06d}.bin"
-        self.names[path] = options[b"filename"].decode("utf-8", "replace").replace("\\", "/").rsplit("/", 1)[-1]
+        self.names[path] = options[b"filename"].decode("utf-8", "replace").replace("\\", "/")
         self._out = open(path, "xb")
 
     def part_data(self, data: bytes, start: int, end: int) -> None:
@@ -101,7 +102,7 @@ class _Receiver:
 
 
 async def receive_files(request: Request, folder: Path) -> tuple[dict[Path, str], dict[str, str]]:
-    """Write the ``files`` of a multipart request to ``folder``: ({path: name it had}, the other fields).
+    """Write the ``files`` of a multipart request to ``folder``: ({path: name it had, with its folders if the browser told them}, the other fields).
 
     On any error the caller must delete ``folder``; nothing is written anywhere else.
     """
@@ -131,11 +132,15 @@ async def receive_files(request: Request, folder: Path) -> tuple[dict[Path, str]
 
 
 def _kind(path: Path) -> str:
-    """"zip", "nii.gz", "nii" or "dcm" from the first bytes; the name says nothing reliable."""
+    """"zip", "rar", "7z", "nii.gz", "nii" or "dcm" from the first bytes; the name says nothing reliable."""
     with open(path, "rb") as f:
         head = f.read(352)
     if head[:4] == b"PK\x03\x04" or head[:4] == b"PK\x05\x06":
         return "zip"
+    if head[:6] == b"Rar!\x1a\x07":
+        return "rar"
+    if head[:6] == b"7z\xbc\xaf\x27\x1c":
+        return "7z"
     if head[:2] == b"\x1f\x8b":
         return "nii.gz"
     if head[344:347] == b"n+1" or head[4:7] == b"n+2":
@@ -144,7 +149,7 @@ def _kind(path: Path) -> str:
 
 
 def sort_files(folder: Path, names: dict[Path, str]) -> tuple[Path, dict[Path, str]]:
-    """Unpack ZIPs and separate the formats: (folder with the DICOM files, {NIfTI file: name it had}).
+    """Unpack ZIPs and separate the formats: (folder with the DICOM files, {NIfTI file: name it had, folders included}).
 
     Raises PrepError for a ZIP that cannot be opened.
     """
@@ -164,8 +169,8 @@ def sort_files(folder: Path, names: dict[Path, str]) -> tuple[Path, dict[Path, s
     volumes = {}
     for number, (path, name) in enumerate(found.items(), start=1):
         kind = _kind(path)
-        target = (dicom if kind in ("dcm", "zip") else nifti) / f"{number:06d}.{kind}"
-        path.rename(target)
+        target = (nifti if kind in ("nii", "nii.gz") else dicom) / f"{number:06d}.{kind}"
+        patiently(path.rename, target)
         if kind in ("nii", "nii.gz"):
             volumes[target] = name
     return dicom, volumes
