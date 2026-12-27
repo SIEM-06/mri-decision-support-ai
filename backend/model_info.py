@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -13,6 +14,8 @@ from backend.provenance import sha256_file
 from src.brats.data import REGIONS
 from src.brats.model import inference_options
 from src.brats.postprocess import postprocess_limits
+
+logger = logging.getLogger(__name__)
 
 REAL_MODEL = "best_model.pt"
 DEMO_MODEL = "demo_model.pt"
@@ -126,7 +129,7 @@ def _test_scores(path: Path, sha256: str, results_dir: Path) -> dict:
 @lru_cache(maxsize=4)
 def _checkpoint_facts(path: Path, _mtime_ns: int, _size: int) -> dict:
     """What is inside the file. Reading it takes a moment, so it is remembered until the file changes."""
-    facts = {"sha256": sha256_file(path), "epoch": None, "settings": {}, "supports_missing": False}
+    facts = {"sha256": sha256_file(path), "epoch": None, "settings": {}, "supports_missing": False, "readable": False}
     try:
         ckpt = torch.load(path, map_location="cpu", weights_only=True)
         facts["epoch"] = ckpt.get("epoch")
@@ -136,8 +139,9 @@ def _checkpoint_facts(path: Path, _mtime_ns: int, _size: int) -> dict:
         # The same two functions predict_case asks, so this is what really runs.
         facts["settings"] = {"roi_size": list(config["roi_size"]), "init_filters": config["init_filters"],
                              "inference": inference_options(config), **limits}
-    except Exception:  # an unreadable file is reported at analysis time, not here
-        pass
+        facts["readable"] = bool(ckpt["model_state"])
+    except Exception as exc:  # noqa: BLE001 - half copied, a web page saved as .pt, ...: PyTorch raises many types
+        logger.warning("Cannot read %s: %s", path.name, type(exc).__name__)
     return facts
 
 
@@ -148,16 +152,23 @@ def checkpoint_settings(path: Path) -> dict:
     return {**_checkpoint_facts(path, stat.st_mtime_ns, stat.st_size)["settings"], "tta": False}
 
 
+def _missing(problem: str | None = None) -> dict:
+    return {"available": False, "problem": problem, "is_demo": False, "name": None, "epoch": None, "sha256": None,
+            "supports_missing": False, **NO_SCORES}
+
+
 def describe_model(models_dir: Path, results_dir: Path = RESULTS) -> dict:
     """What the UI shows about the model. Never claims accuracy that was not measured."""
     path = find_model(models_dir)
     if path is None:
-        return {"available": False, "is_demo": False, "name": None, "epoch": None, "sha256": None,
-                "supports_missing": False, **NO_SCORES}
+        return _missing()
     stat = path.stat()
     facts = _checkpoint_facts(path, stat.st_mtime_ns, stat.st_size)
+    if not facts["readable"]:
+        return _missing(f"Model dosyası ({path.name}, {stat.st_size / 1e6:.0f} MB) okunamıyor; yarım kopyalanmış ya da "
+                        "bozuk olabilir. Dosyayı models/ klasörüne yeniden kopyala ve sayfayı yenile.")
     is_demo = path.name == DEMO_MODEL
     scores = dict(NO_SCORES) if is_demo else _test_scores(path, facts["sha256"], results_dir)
-    return {"available": True, "is_demo": is_demo, "name": path.name,
+    return {"available": True, "problem": None, "is_demo": is_demo, "name": path.name,
             "epoch": facts["epoch"], "sha256": facts["sha256"],
             "supports_missing": facts["supports_missing"], **scores}

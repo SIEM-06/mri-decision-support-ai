@@ -114,8 +114,10 @@ async function openPrepared(path, button, errorId, id = null) {
 
 // Without a model file nothing can be analysed. Said before the user picks four files, not after.
 export function showModelState(model) {
-  say("model-missing", model.available ? "" :
+  say("model-missing", model.available ? "" : model.problem ??
     "Model dosyası bulunamadı; yeni çekim analiz edilemez. best_model.pt dosyasını models/ klasörüne koyup sayfayı yenile. Örnek hasta modelsiz de açılır.");
+  say("cloud-folder", model.cloud_service ? `NeuraScan klasörü ${model.cloud_service} içinde: hasta görüntüleri buluta kopyalanır. `
+    + "Programı kapatıp klasörü eşitlenmeyen bir yere (örneğin C:\\NeuraScan) taşı." : "");
   $("mapping-hint").textContent = model.available && model.supports_missing === false
     ? "FLAIR, T1, kontrastlı T1 ve T2'nin dördü de gerekir." : "";
   $("upload-button").disabled = !model.available;

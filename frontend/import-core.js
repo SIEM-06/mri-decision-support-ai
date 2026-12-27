@@ -58,7 +58,7 @@ const names = (roles) => roles.map((r) => SEQUENCE_LABEL[r]).join(", ");
 // What stands beside the confirm button: { ready, tone, text }.
 export function mappingState(roles, model) {
   const missing = missingRoles(roles);
-  if (!model?.available) return { ready: false, tone: "warn", text: "Model dosyası yok; analiz başlatılamaz." };
+  if (!model?.available) return { ready: false, tone: "warn", text: model?.problem ?? "Model dosyası yok; analiz başlatılamaz." };
   if (missing.length === SEQUENCES.length) return { ready: false, tone: "warn", text: "Hiç sekans seçilmedi." };
   if (missing.length && !model.supports_missing)
     return { ready: false, tone: "warn", text: `Eksik: ${names(missing)}. Bu model dört sekansın dördünü de ister.` };

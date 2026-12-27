@@ -33,6 +33,7 @@ class ScanError(ValueError):
 class Scan(NamedTuple):
     data: np.ndarray        # (H, W, D), int8/16, uint8/16 or float32
     affine: np.ndarray      # voxel index -> scanner millimetres
+    placed: bool = True     # False: the file does not say how the head lies in it, so left and right are a guess
 
 
 def copy_limited(source: BinaryIO, target: Path, label: str) -> None:
@@ -71,6 +72,31 @@ def is_sound_nifti(path: Path) -> bool:
         packed = probe.read(2) == b"\x1f\x8b"
     with gzip.open(path, "rb") if packed else open(path, "rb") as stream:
         return _header_of(stream.read(540)) is not None
+
+
+def has_orientation(header) -> bool:
+    """False when both position codes are 0 ("unknown"); nibabel then assumes a direction."""
+    return int(header["qform_code"]) > 0 or int(header["sform_code"]) > 0
+
+
+def is_complete(path: Path) -> bool:
+    """Is every voxel the header promises really in the file? Unpacks a .gz once, without keeping anything."""
+    with open(path, "rb") as probe:
+        packed = probe.read(2) == b"\x1f\x8b"
+    try:
+        with gzip.open(path, "rb") if packed else open(path, "rb") as stream:
+            header = _header_of(stream.read(540))
+            if header is None:
+                return False
+            needed = int(header["vox_offset"]) + \
+                int(np.prod([float(n) for n in header.get_data_shape()])) * header.get_data_dtype().itemsize
+            stream.seek(0)
+            total = 0
+            while total <= needed and (chunk := stream.read(CHUNK)):
+                total += len(chunk)
+    except (EOFError, zlib.error, gzip.BadGzipFile):
+        return False
+    return total >= needed
 
 
 def _parse_header(head: bytes, label: str):
@@ -135,6 +161,7 @@ def read_scan(path: Path, label: str) -> Scan:
             image = nib.load(plain, mmap=False)
             data = np.asanyarray(image.dataobj)
             affine = np.asarray(image.affine, dtype=np.float64)
+            placed = has_orientation(image.header)
         except OSError as exc:
             if exc.errno is not None:       # a real disk error, not nibabel's "file is too short"
                 raise
@@ -150,7 +177,7 @@ def read_scan(path: Path, label: str) -> Scan:
         # float32 is what the model computes with; an overflow becomes inf, which input_problem refuses.
         with np.errstate(over="ignore"):
             data = data.astype(np.float32)
-    return Scan(data.astype(data.dtype.newbyteorder("=")), affine)
+    return Scan(data.astype(data.dtype.newbyteorder("=")), affine, placed)
 
 
 def same_grid(a: np.ndarray, b: np.ndarray, shape: tuple[int, ...]) -> bool:

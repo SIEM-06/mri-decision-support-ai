@@ -9,23 +9,29 @@ PY=.venv/bin/python
 # başka bir programca tutuluyor olabilir ("text file busy") ve çalışan bir ortamı silmek yeniden internet ister.
 works() {
     [ -x "$PY" ] || return 1
+    local version
     for pause in 1 1 0; do
-        "$PY" -m pip --version >/dev/null 2>&1 && return 0
+        if version=$("$PY" -m pip --version 2>/dev/null); then
+            # Desteklenmeyen bir Python ile kurulmuş ortam ("... (python 3.14)") baştan kurulur.
+            [[ "$version" != *"(python "* || "$version" =~ \(python\ 3\.1[123]\) ]]
+            return
+        fi
         sleep "$pause"
     done
     return 1
 }
 
 if ! works; then
+    # 3.14 ve sonrası olmaz: DICOM paketlerinden pyjpegls'in o sürümler için hazır dosyası yok.
     FOUND=""
     for candidate in python3.13 python3.12 python3.11 python3; do
-        if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+        if "$candidate" -c 'import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 13))' >/dev/null 2>&1; then
             FOUND=$candidate
             break
         fi
     done
     if [ -z "$FOUND" ]; then
-        echo "Python 3.11 veya daha yeni bir sürüm bulunamadı: https://www.python.org/downloads/" >&2
+        echo "Uygun bir Python bulunamadı. Python 3.13 kur (3.11 ve 3.12 de olur; 3.14 ve sonrası henüz olmaz): https://www.python.org/downloads/" >&2
         exit 1
     fi
     echo "Sanal ortam hazırlanıyor..."

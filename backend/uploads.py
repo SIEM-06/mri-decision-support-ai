@@ -16,6 +16,7 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.requests import Request
 
 from backend.cases import CaseError
+from src.patience import patiently
 from src.prep.dicom import MAX_FILE_BYTES, unpack_zip
 
 MAX_FILES = 20_000
@@ -131,11 +132,15 @@ async def receive_files(request: Request, folder: Path) -> tuple[dict[Path, str]
 
 
 def _kind(path: Path) -> str:
-    """"zip", "nii.gz", "nii" or "dcm" from the first bytes; the name says nothing reliable."""
+    """"zip", "rar", "7z", "nii.gz", "nii" or "dcm" from the first bytes; the name says nothing reliable."""
     with open(path, "rb") as f:
         head = f.read(352)
     if head[:4] == b"PK\x03\x04" or head[:4] == b"PK\x05\x06":
         return "zip"
+    if head[:6] == b"Rar!\x1a\x07":
+        return "rar"
+    if head[:6] == b"7z\xbc\xaf\x27\x1c":
+        return "7z"
     if head[:2] == b"\x1f\x8b":
         return "nii.gz"
     if head[344:347] == b"n+1" or head[4:7] == b"n+2":
@@ -164,8 +169,8 @@ def sort_files(folder: Path, names: dict[Path, str]) -> tuple[Path, dict[Path, s
     volumes = {}
     for number, (path, name) in enumerate(found.items(), start=1):
         kind = _kind(path)
-        target = (dicom if kind in ("dcm", "zip") else nifti) / f"{number:06d}.{kind}"
-        path.rename(target)
+        target = (nifti if kind in ("nii", "nii.gz") else dicom) / f"{number:06d}.{kind}"
+        patiently(path.rename, target)
         if kind in ("nii", "nii.gz"):
             volumes[target] = name
     return dicom, volumes

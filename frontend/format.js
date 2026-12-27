@@ -270,8 +270,8 @@ export function hd95Text(model) {
 // The chip in the top bar: {text, tone, title}. No "good" colour: a test score is not a safety signal.
 export function modelChip(model) {
   if (!model?.available) {
-    return { text: "Model yok", tone: "danger",
-      title: "models/ klasörüne best_model.pt koy ya da python -m backend.make_demo çalıştır." };
+    return { text: model?.problem ? "Model okunamıyor" : "Model yok", tone: "danger",
+      title: model?.problem ?? "models/ klasörüne best_model.pt koy ya da python -m backend.make_demo çalıştır." };
   }
   if (model.is_demo) {
     return { text: "Demo model · sahte veri", tone: "danger", title: "Bu model gerçek hasta verisiyle eğitilmedi." };

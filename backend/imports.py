@@ -25,7 +25,7 @@ import pydicom
 from PIL import Image
 
 from backend.cases import IMPORTING, CaseError
-from backend.scans import ScanError, _check_affine, is_sound_nifti
+from backend.scans import ScanError, _check_affine, has_orientation, is_complete, is_sound_nifti
 from backend.uploads import sort_files
 from src.brats.data import MODALITIES
 from src.prep.dicom import MAX_SERIES_VOXELS, MIN_SLICES, Series, middle_slice, scan_folder
@@ -59,6 +59,7 @@ class RawVolume:
     name: str                   # as uploaded; for the screen only
     problem: str | None = None
     num_slices: int = 0
+    placed: bool = True         # False: the file does not say which side is left
     voxel_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)
     plane: str = "axial"
 
@@ -130,7 +131,9 @@ def _describe(source: Source) -> dict:
     if isinstance(source, RawVolume):
         return {"key": source.key, "label": source.name, "kind": "NIfTI", "num_slices": source.num_slices,
                 "voxel_mm": [round(v, 3) for v in source.voxel_mm], "plane": source.plane, "contrast_agent": False,
-                "problem": source.problem, "warnings": []}
+                "problem": source.problem,
+                "warnings": [] if source.placed or source.problem else [
+                    {"code": "no_orientation", "message": "Hastanın yönü dosyada yazmıyor; sağ ve sol varsayılacak."}]}
     between_rows, between_columns = source.pixel_spacing
     return {
         "key": source.key, "label": source.description or source.protocol or f"Seri {source.number or '?'}",
@@ -157,7 +160,10 @@ def _raw_volume(path: Path, key: str, name: str) -> RawVolume:
             volume.problem = "Bu program için çok büyük."
         elif image.get_data_dtype().kind not in "iuf":
             volume.problem = "Gri tonlu bir MR hacmi değil."
+        elif not is_complete(path):         # now, while the user can still fetch the file again
+            volume.problem = "Dosya eksik ya da bozuk (yarım kopyalanmış ya da inmiş olabilir)."
         else:
+            volume.placed = has_orientation(image.header)
             _check_affine(affine, "NIfTI")
             sizes = nib.affines.voxel_sizes(affine)
             volume.voxel_mm = tuple(float(s) for s in sizes)
@@ -203,7 +209,7 @@ def preview_png(source: Source) -> bytes:
             index = [slice(None)] * 3 + [0] * (image.ndim - 3)
             index[axis] = image.shape[axis] // 2
             plane = np.fliplr(np.rot90(np.asarray(image.dataobj[tuple(index)], dtype=np.float32)))
-            column_mm, row_mm = (float(z) for a, z in enumerate(image.header.get_zooms()[:3]) if a != axis)
+            column_mm, row_mm = (float(z) for a, z in enumerate(nib.affines.voxel_sizes(image.affine)) if a != axis)
         except Exception as exc:  # noqa: BLE001
             logger.info("No preview: %s", type(exc).__name__)
             raise PrepError("unreadable", "Önizleme çıkarılamadı.") from None
@@ -216,6 +222,16 @@ def preview_png(source: Source) -> bytes:
     out = io.BytesIO()
     Image.fromarray(grey).resize(size, Image.BILINEAR).save(out, "PNG")
     return out.getvalue()
+
+
+def _only_archives(folder: Path) -> str | None:
+    """What to tell someone who sent an archive that this program does not open."""
+    kinds = {path.suffix for path in folder.iterdir()}
+    if kinds & {".rar", ".7z"}:
+        return "RAR ve 7z arşivleri açılamıyor. Arşivi bilgisayarında bir klasöre çıkarıp o klasörü seç (ya da ZIP yap)."
+    if ".zip" in kinds:
+        return "ZIP dosyasının içinden yine ZIP çıktı. İçteki ZIP'i seç ya da hepsini bir klasöre çıkarıp klasörü seç."
+    return None
 
 
 # ---- the open imports ------------------------------------------------------------------------
@@ -248,7 +264,9 @@ class ImportStore:
             try:
                 series = scan_folder(dicom)
             except PrepError as exc:
-                if exc.code != "no_dicom" or not nifti:
+                if exc.code == "no_dicom" and not nifti:
+                    raise CaseError(_only_archives(dicom) or str(exc)) from None
+                if exc.code != "no_dicom":
                     raise
                 series = []
             for (_, date), visit in studies(series).items():

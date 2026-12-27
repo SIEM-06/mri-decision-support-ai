@@ -328,7 +328,9 @@ def test_compressed_pixels(tmp_path):
         writer.SetFileName(str(folder / f"{k:02d}.dcm"))
         writer.Execute(image)
     assert pydicom.dcmread(folder / "00.dcm").file_meta.TransferSyntaxUID == JPEG2000Lossless
-    volume, _ = load_volume(scan_folder(tmp_path)[0])
+    # SimpleITK opens the file by its name: that must also work in "Masaüstü" on Windows.
+    folder = folder.rename(tmp_path / "Masaüstü ığş")
+    volume, _ = load_volume(scan_folder(folder)[0])
     assert volume[3, 7, 5] == 3 + 700 + 50000
 
 

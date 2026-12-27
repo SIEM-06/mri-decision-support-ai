@@ -100,7 +100,7 @@ export function renderImport() {
   $("mapping-model").hidden = state.model?.supports_missing !== false && Boolean(state.model?.available);
   $("mapping-model").textContent = state.model?.available
     ? "Yüklü model dört sekansın dördünü de ister. Biri eksikse analiz yapılamaz."
-    : "Model dosyası bulunamadı; eşleştirmeye bakabilirsin ama analiz başlatılamaz.";
+    : state.model?.problem ?? "Model dosyası bulunamadı; eşleştirmeye bakabilirsin ama analiz başlatılamaz.";
   const until = /T(\d\d:\d\d)/.exec(current.expires_at ?? "")?.[1];
   $("mapping-until").textContent = `Dosyaların geçici kopyası onayladığında ya da vazgeçtiğinde silinir${until ? `, en geç ${until}'de` : ""}. Kendi dosyaların yerinde kalır.`;
   openStudy(studies[0]);
