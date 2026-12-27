@@ -17,11 +17,18 @@ if not exist "%PY%" goto setup
 rem Yarida kesilen bir kurulumda python var, pip yoktur; o zaman ortam bastan kurulur.
 rem Bir kez acilamamasi yetmez: dosya o an baska bir programca (or. virus taramasi) tutuluyor olabilir ve calisan
 rem bir ortami silmek yeniden internet ister. Bu yuzden silmeden once birer saniye arayla uc kez denenir.
-rem Desteklenmeyen bir Python ile kurulmus ortam (pip surumu "(python 3.14)" yazar) da bastan kurulur.
 for %%N in (1 2 3) do (
-    "%PY%" -m pip --version 2>nul | findstr /r /c:"(python 3\.1[123])" >nul && goto packages
+    "%PY%" -m pip --version >nul 2>nul && goto known
     ping -n 2 127.0.0.1 >nul
 )
+goto setup
+
+:known
+rem Paketleri bir kez kurulmus ortam calisiyor demektir; Python surumu ne olursa olsun korunur. Kurulumu hic bitmemis
+rem ortam desteklenmeyen bir Python ile yapildiysa (pip surumu "(python 3.14)" yazar) bastan kurulur.
+if exist ".venv\kurulu-requirements.txt" goto packages
+"%PY%" -m pip --version 2>nul | findstr /r /c:"(python 3\.1[123])" >nul
+if "%errorlevel%"=="0" goto packages
 
 :setup
 rem Cokme kodlari eksi sayidir; bu yuzden cikis kodu hep 0 ile karsilastirilir.
