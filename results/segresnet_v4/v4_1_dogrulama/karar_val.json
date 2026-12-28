@@ -1,0 +1,194 @@
+{
+  "subset": "val",
+  "num_cases": 107,
+  "et_present": 100,
+  "et_free": 7,
+  "lower_grade_et_present": 6,
+  "changed": false,
+  "chosen": {
+    "threshold": 0.5,
+    "et_blob": 100
+  },
+  "candidates": [
+    {
+      "threshold": 0.5,
+      "et_blob": 100,
+      "missed": 1,
+      "invented": 2,
+      "common": 0.8897807573167807,
+      "ET_present": 0.8599140062402426,
+      "ET_lower_grade": 0.7438424183965857,
+      "lower_grade_better": 0,
+      "conditions": {
+        "no_more_invented": true,
+        "common_kept": true,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.5,
+      "et_blob": 0,
+      "missed": 1,
+      "invented": 3,
+      "common": 0.8856386300559261,
+      "ET_present": 0.860973774128849,
+      "ET_lower_grade": 0.7504462087147301,
+      "lower_grade_better": 3,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": true,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.4,
+      "et_blob": 100,
+      "missed": 1,
+      "invented": 3,
+      "common": 0.8861346879568351,
+      "ET_present": 0.8619515319234899,
+      "ET_lower_grade": 0.757055401318273,
+      "lower_grade_better": 3,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": true,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.4,
+      "et_blob": 0,
+      "missed": 1,
+      "invented": 4,
+      "common": 0.8814995002193479,
+      "ET_present": 0.8620322301652673,
+      "ET_lower_grade": 0.7562626457017604,
+      "lower_grade_better": 3,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.3,
+      "et_blob": 100,
+      "missed": 1,
+      "invented": 3,
+      "common": 0.8843640759092215,
+      "ET_present": 0.8580793350164371,
+      "ET_lower_grade": 0.7591986936136615,
+      "lower_grade_better": 3,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.3,
+      "et_blob": 0,
+      "missed": 1,
+      "invented": 4,
+      "common": 0.8796660591200086,
+      "ET_present": 0.8580255790875211,
+      "ET_lower_grade": 0.7559454463684981,
+      "lower_grade_better": 3,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.2,
+      "et_blob": 100,
+      "missed": 1,
+      "invented": 3,
+      "common": 0.8791828938932218,
+      "ET_present": 0.8470037348083024,
+      "ET_lower_grade": 0.7407629266150794,
+      "lower_grade_better": 2,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.2,
+      "et_blob": 0,
+      "missed": 1,
+      "invented": 5,
+      "common": 0.8699334771587126,
+      "ET_present": 0.8472099829964523,
+      "ET_lower_grade": 0.7385931031332215,
+      "lower_grade_better": 2,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.1,
+      "et_blob": 100,
+      "missed": 1,
+      "invented": 3,
+      "common": 0.865931637690387,
+      "ET_present": 0.8193479852642978,
+      "ET_lower_grade": 0.6895251022652716,
+      "lower_grade_better": 2,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.1,
+      "et_blob": 0,
+      "missed": 1,
+      "invented": 5,
+      "common": 0.8562867314274518,
+      "ET_present": 0.8187078858616167,
+      "ET_lower_grade": 0.6874622173585831,
+      "lower_grade_better": 2,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.05,
+      "et_blob": 100,
+      "missed": 1,
+      "invented": 3,
+      "common": 0.8476011968266672,
+      "ET_present": 0.7817993843105239,
+      "ET_lower_grade": 0.6315682726171731,
+      "lower_grade_better": 0,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    },
+    {
+      "threshold": 0.05,
+      "et_blob": 0,
+      "missed": 1,
+      "invented": 7,
+      "common": 0.8282378340289513,
+      "ET_present": 0.780361787923412,
+      "ET_lower_grade": 0.6290484337761258,
+      "lower_grade_better": 0,
+      "conditions": {
+        "no_more_invented": false,
+        "common_kept": false,
+        "evidence": false
+      }
+    }
+  ]
+}
