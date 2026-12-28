@@ -1,0 +1,7 @@
+{
+  "checkpoint_sha256": "fcd7fd01d90e78b34ab8a439a1ef6cc41bb2576900cfbbed55746cd6ec5d47a3",
+  "tta": false,
+  "min_component_voxels": 100,
+  "et_min_voxels": 0,
+  "variant": "plain"
+}

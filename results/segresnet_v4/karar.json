@@ -1,0 +1,102 @@
+{
+  "ships": false,
+  "conditions": {
+    "1_ucsf_grade_2_3_ET": {
+      "n": 99,
+      "v3": 0.4678685144660413,
+      "v4": 0.7922307108907309,
+      "mean": 0.3243621964246896,
+      "ci95": [
+        0.22838503269109314,
+        0.4225225283471372
+      ],
+      "rule": "lower bound > 0",
+      "passed": true
+    },
+    "2_ucsf_grade_2_3_missed_ET": {
+      "et_present": 24,
+      "missed_completely": 10,
+      "et_empty": 75,
+      "invented": 6,
+      "rule": "missed <= 7",
+      "passed": false
+    },
+    "3_ucsf_grade_4_common": {
+      "n": 103,
+      "v3": 0.8923924668460188,
+      "v4": 0.8932198409404439,
+      "mean": 0.000827374094424998,
+      "ci95": [
+        -0.005996689118219103,
+        0.006112474000260062
+      ],
+      "rule": "lower bound > -0.01",
+      "passed": true
+    },
+    "4_own_test_common": {
+      "n": 55,
+      "v3": 0.8337422965790371,
+      "v4": 0.860829149746163,
+      "mean": 0.027086853167125946,
+      "ci95": [
+        -0.0007283053883889351,
+        0.06129006343516591
+      ],
+      "rule": "lower bound > -0.02",
+      "passed": true
+    }
+  },
+  "not_a_success_measure": {
+    "note": "TC ve üç bölgeli ortalamadaki artış başarı sayılmaz: v3 başka bir etiket tanımıyla eğitildi, artışın çoğu tanımdan gelir.",
+    "ucsf_mean_dice": {
+      "n": 202,
+      "v3": 0.6902520181414922,
+      "v4": 0.8579881024331035,
+      "mean": 0.16773608429161135,
+      "ci95": [
+        0.13223345552328486,
+        0.20371315606504917
+      ]
+    },
+    "v3_missed": {
+      "et_present": 24,
+      "missed_completely": 7,
+      "et_empty": 75,
+      "invented": 39
+    }
+  },
+  "utsw_test": {
+    "ET": {
+      "n": 90,
+      "v3": 0.7517246340785413,
+      "v4": 0.8634364831741046,
+      "mean": 0.11171184909556331,
+      "ci95": [
+        0.048072328751578304,
+        0.18273261459358103
+      ]
+    },
+    "common": {
+      "n": 90,
+      "v3": 0.8263424445359986,
+      "v4": 0.8887179240785504,
+      "mean": 0.062375479542551966,
+      "ci95": [
+        0.029901363033544327,
+        0.09852163996806247
+      ]
+    },
+    "v3": {
+      "et_present": 67,
+      "missed_completely": 0,
+      "et_empty": 23,
+      "invented": 12
+    },
+    "v4": {
+      "et_present": 67,
+      "missed_completely": 1,
+      "et_empty": 23,
+      "invented": 2
+    }
+  }
+}

@@ -1,0 +1,169 @@
+{
+  "subset": "test",
+  "num_cases": 90,
+  "checkpoint": "/kaggle/input/notebooks/ardafurkandeveci/neurascan-v4-egitim/segresnet_v4/best_model.pt",
+  "checkpoint_epoch": 132,
+  "checkpoint_sha256": "fcd7fd01d90e78b34ab8a439a1ef6cc41bb2576900cfbbed55746cd6ec5d47a3",
+  "tta": false,
+  "min_component_voxels": 100,
+  "et_min_voxels": 0,
+  "modalities": [
+    "flair",
+    "t1",
+    "t1ce",
+    "t2"
+  ],
+  "supports_missing": true,
+  "dice": {
+    "TC": {
+      "mean": 0.8211418646781082,
+      "median": 0.9561577774575368,
+      "std": 0.2913170628691606,
+      "min": 0.0
+    },
+    "WT": {
+      "mean": 0.9139993649829964,
+      "median": 0.9544830037880665,
+      "std": 0.12064929828428984,
+      "min": 0.23752508824140078
+    },
+    "ET": {
+      "mean": 0.8634364831741046,
+      "median": 0.9367776259213111,
+      "std": 0.21395832559639258,
+      "min": 0.0
+    }
+  },
+  "hd95": {
+    "TC": {
+      "mean": 4.4380708205990675,
+      "median": 1.4142135381698608,
+      "std": 10.101280476412434,
+      "min": 0.0,
+      "max": 68.62142181396484,
+      "num_finite": 82,
+      "num_undefined": 8
+    },
+    "WT": {
+      "mean": 6.489663791656494,
+      "median": 2.3427789211273193,
+      "std": 15.215290745560841,
+      "min": 1.0,
+      "max": 100.2357177734375,
+      "num_finite": 90,
+      "num_undefined": 0
+    },
+    "ET": {
+      "mean": 3.6708166585571465,
+      "median": 1.4142135381698608,
+      "std": 8.169688858078338,
+      "min": 0.0,
+      "max": 68.01470184326172,
+      "num_finite": 87,
+      "num_undefined": 3
+    }
+  },
+  "hd95_convention": "HD95 in mm. Region empty in both prediction and truth: 0. Region empty in exactly one of them: undefined (NaN in the CSV), left out of mean/median/std/min/max and counted in num_undefined.",
+  "volume_error_cm3": {
+    "TC": {
+      "mean_error": 0.15533333333333324,
+      "mean_abs_error": 1.5034888888888889,
+      "median_abs_error": 0.3949999999999956,
+      "max_abs_error": 29.223999999999997,
+      "median_abs_percent": 5.0728721947964415,
+      "num_true_zero": 18
+    },
+    "WT": {
+      "mean_error": -0.6862777777777792,
+      "mean_abs_error": 5.893877777777777,
+      "median_abs_error": 2.2140000000000004,
+      "max_abs_error": 62.14499999999998,
+      "median_abs_percent": 3.8050000865015816,
+      "num_true_zero": 0
+    },
+    "ET": {
+      "mean_error": -0.10541111111111123,
+      "mean_abs_error": 1.4237000000000002,
+      "median_abs_error": 0.42550000000000043,
+      "max_abs_error": 26.408,
+      "median_abs_percent": 6.29278273809523,
+      "num_true_zero": 23
+    }
+  },
+  "groups": {
+    "et_absent": {
+      "num_cases": 23,
+      "TC": {
+        "mean": 0.6956521739130435,
+        "ci95": [
+          0.5217391304347826,
+          0.8695652173913043
+        ]
+      },
+      "WT": {
+        "mean": 0.8373407080237887,
+        "ci95": [
+          0.7473868538288503,
+          0.9076746146016333
+        ]
+      },
+      "ET": {
+        "mean": 0.9130434782608695,
+        "ci95": [
+          0.782608695652174,
+          1.0
+        ]
+      }
+    },
+    "et_below_1cm3": {
+      "num_cases": 5,
+      "TC": {
+        "mean": 0.6424081576508373,
+        "ci95": [
+          0.3035454071244678,
+          0.8661781569418844
+        ]
+      },
+      "WT": {
+        "mean": 0.8971060242303371,
+        "ci95": [
+          0.8493492567727146,
+          0.9307171060794909
+        ]
+      },
+      "ET": {
+        "mean": 0.6488632088879911,
+        "ci95": [
+          0.31040919788284976,
+          0.865887764195571
+        ]
+      }
+    },
+    "et_1cm3_or_more": {
+      "num_cases": 62,
+      "TC": {
+        "mean": 0.8821085005286378,
+        "ci95": [
+          0.8420715405568534,
+          0.9180437730348927
+        ]
+      },
+      "WT": {
+        "mean": 0.9437996200446909,
+        "ci95": [
+          0.9278972292253541,
+          0.9575263165424082
+        ]
+      },
+      "ET": {
+        "mean": 0.8623381845359591,
+        "ci95": [
+          0.8217494672099848,
+          0.8978235278251969
+        ]
+      }
+    }
+  },
+  "dice_mean": 0.8661925709450697,
+  "hd95_mean": 4.86618375693757
+}
