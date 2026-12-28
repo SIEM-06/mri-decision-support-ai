@@ -1,0 +1,33 @@
+{
+  "train": {
+    "total": 886,
+    "diger, ET large": 769,
+    "diger, ET none": 11,
+    "diger, ET small": 33,
+    "diger, ET tiny": 2,
+    "evre 2-3, ET large": 11,
+    "evre 2-3, ET none": 49,
+    "evre 2-3, ET small": 8,
+    "evre 2-3, ET tiny": 3
+  },
+  "val": {
+    "total": 117,
+    "diger, ET large": 91,
+    "diger, ET none": 1,
+    "diger, ET small": 3,
+    "evre 2-3, ET large": 5,
+    "evre 2-3, ET none": 10,
+    "evre 2-3, ET small": 7
+  },
+  "shown_per_epoch": {
+    "total": 1099,
+    "diger, ET large": 769,
+    "diger, ET none": 11,
+    "diger, ET small": 99,
+    "diger, ET tiny": 2,
+    "evre 2-3, ET large": 66,
+    "evre 2-3, ET none": 98,
+    "evre 2-3, ET small": 48,
+    "evre 2-3, ET tiny": 6
+  }
+}
