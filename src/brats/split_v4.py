@@ -26,6 +26,7 @@ from pathlib import Path
 from src.brats.data import save_split
 
 VAL_SHARE = 0.10
+LOWER_GRADE_TIMES = 3   # v3 trained on 21% lower-grade patients; without this v4 would see 9% (spec, Ek 2)
 UTSW_TEST_SHARE = 0.25
 
 _GLI = re.compile(r"BraTS-GLI-(\d{5})-\d{3}")
@@ -96,13 +97,13 @@ def split_gli(case_ids: Iterable[str], ucsf_brats21_ids: Iterable[str], own_test
     return groups
 
 
-def split_utsw(grades: Mapping[str, str], reviewed: Iterable[str] | None = None) -> dict[str, list[str]]:
+def split_utsw(grades: Mapping[str, str], testable: Iterable[str] | None = None) -> dict[str, list[str]]:
     """Groups of the UTSW patients, shared out within each grade.
 
-    ``reviewed``: patients whose mask was corrected by hand, if the data set says so. Then only they can be test
-    patients; an uncorrected one that would have been drawn trains instead.
+    ``testable``: patients whose mask is good enough to be measured against (corrected by hand and not repaired by
+    us). Only they can be test patients; another one that would have been drawn trains instead.
     """
-    allowed = None if reviewed is None else set(reviewed)
+    allowed = None if testable is None else set(testable)
     by_grade: dict[str, list[str]] = {}
     for patient, grade in grades.items():
         by_grade.setdefault(grade, []).append(patient)
@@ -131,7 +132,7 @@ def join(*parts: Mapping[str, list[str]]) -> dict[str, list[str]]:
 def build(gli_csv: str | Path, own_test_json: str | Path, utsw_json: str | Path) -> tuple[dict[str, list[str]], dict]:
     """The split for ``train.py`` from the three published tables, and a report of who went where and why.
 
-    ``own_test_json`` comes from ``same_scan.find_same``; ``utsw_json`` lists ``case_id``, ``grade`` and ``reviewed``.
+    ``own_test_json`` comes from ``same_scan.find_same``; ``utsw_json`` lists ``case_id``, ``grade`` and ``testable``.
     """
     from src.brats.label_audit import audit, older_scans, read_cases
 
@@ -143,7 +144,7 @@ def build(gli_csv: str | Path, own_test_json: str | Path, utsw_json: str | Path)
     gli = split_gli([s["case_id"] for s in scans], ucsf, own_test, older)
 
     patients = json.loads(Path(utsw_json).read_text(encoding="utf-8"))
-    utsw = split_utsw({p["case_id"]: p["grade"] or "?" for p in patients}, [p["case_id"] for p in patients if p["reviewed"]])
+    utsw = split_utsw({p["case_id"]: p["grade"] or "?" for p in patients}, [p["case_id"] for p in patients if p["testable"]])
     split = join(gli, utsw)
     grade = {p["case_id"]: p["grade"] or "?" for p in patients}
     report = {
@@ -155,6 +156,11 @@ def build(gli_csv: str | Path, own_test_json: str | Path, utsw_json: str | Path)
     return split, report
 
 
+def repeats(split: Mapping[str, list[str]], grades: Mapping[str, str]) -> dict[str, int]:
+    """Training patients of grade 2-3 and how often each is shown per epoch, so that their share stays as in v3."""
+    return {i: LOWER_GRADE_TIMES for i in split["train"] if grades.get(i) in {"2", "3"}}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--gli", default="results/v4_veri/brats2023_gli.csv")
@@ -164,6 +170,8 @@ def main() -> None:
     args = parser.parse_args()
     split, report = build(args.gli, args.own_test, args.utsw)
     save_split(split, args.out)
+    grades = {p["case_id"]: p["grade"] for p in json.loads(Path(args.utsw).read_text(encoding="utf-8"))}
+    Path(args.out).with_name("repeat.json").write_text(json.dumps(repeats(split, grades), indent=0) + "\n", encoding="utf-8")
     Path(args.out).with_name("split_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 

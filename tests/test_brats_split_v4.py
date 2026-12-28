@@ -65,16 +65,16 @@ def test_forgetting_the_ucsf_list_stops_the_split():
         split_gli(SCANS, [], OWN_TEST)
 
 
-def test_utsw_groups_have_every_grade_and_only_reviewed_test_patients():
+def test_utsw_groups_have_every_grade_and_only_testable_test_patients():
     grades = {f"BT{n:04d}": "2" if n < 80 else "3" if n < 160 else "4" for n in range(400)}
-    reviewed = {p for n, p in enumerate(grades) if n % 2}
-    groups = split_utsw(grades, reviewed)
+    testable = {p for n, p in enumerate(grades) if n % 2}
+    groups = split_utsw(grades, testable)
     assert sorted(p for ids in groups.values() for p in ids) == sorted(grades)
-    assert set(groups["test"]) <= reviewed
+    assert set(groups["test"]) <= testable
     for grade, count in (("2", 80), ("3", 80), ("4", 240)):
         shares = [sum(grades[p] == grade for p in groups[g]) for g in ("train", "val", "test")]
         assert shares == [count * 65 // 100, count // 10, count // 4]
-    assert split_utsw(dict(reversed(grades.items())), reviewed) == groups
+    assert split_utsw(dict(reversed(grades.items())), testable) == groups
 
 
 def test_join_refuses_a_scan_in_two_groups():
@@ -87,7 +87,7 @@ def test_join_refuses_a_scan_in_two_groups():
 def test_the_published_tables_become_one_split(tmp_path):
     own = {f"BraTS20_Training_{n:03d}": {"match": f"BraTS-GLI-{n:05d}-000"} for n in (1000, 1001)}      # not UCSF
     (tmp_path / "own.json").write_text(json.dumps(own))
-    utsw = [{"case_id": f"BT{n:04d}", "grade": "2", "reviewed": n % 2 == 0} for n in range(40)]
+    utsw = [{"case_id": f"BT{n:04d}", "grade": "2", "testable": n % 2 == 0} for n in range(40)]
     (tmp_path / "utsw.json").write_text(json.dumps(utsw))
     split, report = build("results/v4_veri/brats2023_gli.csv", tmp_path / "own.json", tmp_path / "utsw.json")
     assert {"BraTS-GLI-01000-000", "BraTS-GLI-01001-000"} <= set(split["test"])

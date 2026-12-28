@@ -1,332 +1,337 @@
 {
- "BraTS20_Training_011": {
-  "match": "BraTS-GLI-01211-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01211-000",
-  "runner_up": 0.2654
- },
- "BraTS20_Training_026": {
-  "match": "BraTS-GLI-01228-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01228-000",
-  "runner_up": 0.3067
- },
- "BraTS20_Training_027": {
-  "match": "BraTS-GLI-01229-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01229-000",
-  "runner_up": 0.3013
- },
- "BraTS20_Training_035": {
-  "match": "BraTS-GLI-01237-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01237-000",
-  "runner_up": 0.2796
- },
- "BraTS20_Training_054": {
-  "match": "BraTS-GLI-01242-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01242-000",
-  "runner_up": 0.3589
- },
- "BraTS20_Training_056": {
-  "match": "BraTS-GLI-01243-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01243-000",
-  "runner_up": 0.3168
- },
- "BraTS20_Training_066": {
-  "match": "BraTS-GLI-01258-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01258-000",
-  "runner_up": 0.3267
- },
- "BraTS20_Training_067": {
-  "match": "BraTS-GLI-01260-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01260-000",
-  "runner_up": 0.3399
- },
- "BraTS20_Training_073": {
-  "match": "BraTS-GLI-01268-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01268-000",
-  "runner_up": 0.2977
- },
- "BraTS20_Training_075": {
-  "match": "BraTS-GLI-01270-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01270-000",
-  "runner_up": 0.384
- },
- "BraTS20_Training_078": {
-  "match": "BraTS-GLI-00320-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00320-000",
-  "runner_up": 0.3097
- },
- "BraTS20_Training_081": {
-  "match": "BraTS-GLI-01275-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01275-000",
-  "runner_up": 0.3047
- },
- "BraTS20_Training_086": {
-  "match": "BraTS-GLI-00321-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00321-000",
-  "runner_up": 0.2404
- },
- "BraTS20_Training_090": {
-  "match": "BraTS-GLI-01220-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01220-000",
-  "runner_up": 0.3007
- },
- "BraTS20_Training_092": {
-  "match": "BraTS-GLI-00423-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00423-000",
-  "runner_up": 0.2372
- },
- "BraTS20_Training_100": {
-  "match": "BraTS-GLI-01256-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01256-000",
-  "runner_up": 0.2675
- },
- "BraTS20_Training_101": {
-  "match": "BraTS-GLI-01259-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01259-000",
-  "runner_up": 0.3242
- },
- "BraTS20_Training_104": {
-  "match": "BraTS-GLI-00300-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00300-000",
-  "runner_up": 0.2505
- },
- "BraTS20_Training_107": {
-  "match": "BraTS-GLI-01278-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01278-000",
-  "runner_up": 0.3028
- },
- "BraTS20_Training_121": {
-  "match": "BraTS-GLI-00336-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00336-000",
-  "runner_up": 0.278
- },
- "BraTS20_Training_144": {
-  "match": "BraTS-GLI-01425-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01425-000",
-  "runner_up": 0.2509
- },
- "BraTS20_Training_148": {
-  "match": "BraTS-GLI-01429-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01429-000",
-  "runner_up": 0.3396
- },
- "BraTS20_Training_155": {
-  "match": null,
-  "likeness": 0.8785,
-  "nearest": "BraTS-GLI-00561-000",
-  "runner_up": 0.2111
- },
- "BraTS20_Training_163": {
-  "match": "BraTS-GLI-01281-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01281-000",
-  "runner_up": 0.422
- },
- "BraTS20_Training_168": {
-  "match": "BraTS-GLI-01284-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01284-000",
-  "runner_up": 0.4276
- },
- "BraTS20_Training_171": {
-  "match": "BraTS-GLI-00999-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00999-000",
-  "runner_up": 0.4712
- },
- "BraTS20_Training_178": {
-  "match": "BraTS-GLI-01292-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01292-000",
-  "runner_up": 0.2852
- },
- "BraTS20_Training_179": {
-  "match": "BraTS-GLI-01002-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01002-000",
-  "runner_up": 0.2348
- },
- "BraTS20_Training_191": {
-  "match": "BraTS-GLI-01302-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01302-000",
-  "runner_up": 0.3865
- },
- "BraTS20_Training_209": {
-  "match": "BraTS-GLI-00144-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00144-000",
-  "runner_up": 0.2975
- },
- "BraTS20_Training_210": {
-  "match": "BraTS-GLI-01455-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01455-000",
-  "runner_up": 0.4202
- },
- "BraTS20_Training_218": {
-  "match": "BraTS-GLI-01460-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01460-000",
-  "runner_up": 0.3395
- },
- "BraTS20_Training_225": {
-  "match": "BraTS-GLI-01467-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01467-000",
-  "runner_up": 0.2565
- },
- "BraTS20_Training_228": {
-  "match": "BraTS-GLI-01470-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01470-000",
-  "runner_up": 0.3798
- },
- "BraTS20_Training_231": {
-  "match": "BraTS-GLI-00128-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00128-000",
-  "runner_up": 0.278
- },
- "BraTS20_Training_232": {
-  "match": "BraTS-GLI-00112-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00112-000",
-  "runner_up": 0.4239
- },
- "BraTS20_Training_234": {
-  "match": "BraTS-GLI-00134-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00134-000",
-  "runner_up": 0.1712
- },
- "BraTS20_Training_238": {
-  "match": "BraTS-GLI-00124-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00124-000",
-  "runner_up": 0.3828
- },
- "BraTS20_Training_241": {
-  "match": "BraTS-GLI-00106-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00106-000",
-  "runner_up": 0.3086
- },
- "BraTS20_Training_249": {
-  "match": "BraTS-GLI-00148-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00148-000",
-  "runner_up": 0.3268
- },
- "BraTS20_Training_250": {
-  "match": "BraTS-GLI-00108-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00108-000",
-  "runner_up": 0.4263
- },
- "BraTS20_Training_260": {
-  "match": "BraTS-GLI-01431-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01431-000",
-  "runner_up": 0.2029
- },
- "BraTS20_Training_268": {
-  "match": "BraTS-GLI-01439-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01439-000",
-  "runner_up": 0.3249
- },
- "BraTS20_Training_272": {
-  "match": "BraTS-GLI-01477-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01477-000",
-  "runner_up": 0.2466
- },
- "BraTS20_Training_281": {
-  "match": "BraTS-GLI-01486-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01486-000",
-  "runner_up": 0.4233
- },
- "BraTS20_Training_290": {
-  "match": "BraTS-GLI-01495-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01495-000",
-  "runner_up": 0.4396
- },
- "BraTS20_Training_298": {
-  "match": "BraTS-GLI-01503-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01503-000",
-  "runner_up": 0.3898
- },
- "BraTS20_Training_299": {
-  "match": "BraTS-GLI-01504-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01504-000",
-  "runner_up": 0.3527
- },
- "BraTS20_Training_321": {
-  "match": "BraTS-GLI-01526-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01526-000",
-  "runner_up": 0.5248
- },
- "BraTS20_Training_323": {
-  "match": "BraTS-GLI-01528-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01528-000",
-  "runner_up": 0.3369
- },
- "BraTS20_Training_330": {
-  "match": "BraTS-GLI-01535-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-01535-000",
-  "runner_up": 0.4174
- },
- "BraTS20_Training_344": {
-  "match": "BraTS-GLI-00576-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00576-000",
-  "runner_up": 0.3547
- },
- "BraTS20_Training_359": {
-  "match": "BraTS-GLI-00115-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00115-000",
-  "runner_up": 0.2557
- },
- "BraTS20_Training_361": {
-  "match": "BraTS-GLI-00597-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00597-000",
-  "runner_up": 0.2585
- },
- "BraTS20_Training_364": {
-  "match": "BraTS-GLI-00598-000",
-  "likeness": 1.0,
-  "nearest": "BraTS-GLI-00598-000",
-  "runner_up": 0.2387
- }
+  "BraTS20_Training_011": {
+    "match": "BraTS-GLI-01211-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01211-000",
+    "runner_up": 0.2654
+  },
+  "BraTS20_Training_026": {
+    "match": "BraTS-GLI-01228-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01228-000",
+    "runner_up": 0.3067
+  },
+  "BraTS20_Training_027": {
+    "match": "BraTS-GLI-01229-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01229-000",
+    "runner_up": 0.3013
+  },
+  "BraTS20_Training_035": {
+    "match": "BraTS-GLI-01237-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01237-000",
+    "runner_up": 0.2796
+  },
+  "BraTS20_Training_054": {
+    "match": "BraTS-GLI-01242-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01242-000",
+    "runner_up": 0.3589
+  },
+  "BraTS20_Training_056": {
+    "match": "BraTS-GLI-01243-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01243-000",
+    "runner_up": 0.3168
+  },
+  "BraTS20_Training_066": {
+    "match": "BraTS-GLI-01258-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01258-000",
+    "runner_up": 0.3267
+  },
+  "BraTS20_Training_067": {
+    "match": "BraTS-GLI-01260-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01260-000",
+    "runner_up": 0.3399
+  },
+  "BraTS20_Training_073": {
+    "match": "BraTS-GLI-01268-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01268-000",
+    "runner_up": 0.2977
+  },
+  "BraTS20_Training_075": {
+    "match": "BraTS-GLI-01270-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01270-000",
+    "runner_up": 0.384
+  },
+  "BraTS20_Training_078": {
+    "match": "BraTS-GLI-00320-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00320-000",
+    "runner_up": 0.3097
+  },
+  "BraTS20_Training_081": {
+    "match": "BraTS-GLI-01275-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01275-000",
+    "runner_up": 0.3047
+  },
+  "BraTS20_Training_086": {
+    "match": "BraTS-GLI-00321-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00321-000",
+    "runner_up": 0.2404
+  },
+  "BraTS20_Training_090": {
+    "match": "BraTS-GLI-01220-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01220-000",
+    "runner_up": 0.3007
+  },
+  "BraTS20_Training_092": {
+    "match": "BraTS-GLI-00423-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00423-000",
+    "runner_up": 0.2372
+  },
+  "BraTS20_Training_100": {
+    "match": "BraTS-GLI-01256-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01256-000",
+    "runner_up": 0.2675
+  },
+  "BraTS20_Training_101": {
+    "match": "BraTS-GLI-01259-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01259-000",
+    "runner_up": 0.3242
+  },
+  "BraTS20_Training_104": {
+    "match": "BraTS-GLI-00300-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00300-000",
+    "runner_up": 0.2505
+  },
+  "BraTS20_Training_107": {
+    "match": "BraTS-GLI-01278-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01278-000",
+    "runner_up": 0.3028
+  },
+  "BraTS20_Training_121": {
+    "match": "BraTS-GLI-00336-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00336-000",
+    "runner_up": 0.278
+  },
+  "BraTS20_Training_144": {
+    "match": "BraTS-GLI-01425-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01425-000",
+    "runner_up": 0.2509
+  },
+  "BraTS20_Training_148": {
+    "match": "BraTS-GLI-01429-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01429-000",
+    "runner_up": 0.3396
+  },
+  "BraTS20_Training_155": {
+    "match": "BraTS-GLI-00561-000",
+    "likeness": 0.8785,
+    "nearest": "BraTS-GLI-00561-000",
+    "runner_up": 0.2111,
+    "t2f": 0.9685,
+    "t1n": 0.9113,
+    "t1c": 0.8785,
+    "t2w": 0.9518,
+    "not": "Eşik altında (T1c 0,8785); dört sekansta da en yakın aday aynı hasta (0,88-0,97), ikinci aday 0,21. Elle kabul edildi: yanlışsa bedeli eğitimden bir hasta eksik kalmasıdır."
+  },
+  "BraTS20_Training_163": {
+    "match": "BraTS-GLI-01281-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01281-000",
+    "runner_up": 0.422
+  },
+  "BraTS20_Training_168": {
+    "match": "BraTS-GLI-01284-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01284-000",
+    "runner_up": 0.4276
+  },
+  "BraTS20_Training_171": {
+    "match": "BraTS-GLI-00999-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00999-000",
+    "runner_up": 0.4712
+  },
+  "BraTS20_Training_178": {
+    "match": "BraTS-GLI-01292-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01292-000",
+    "runner_up": 0.2852
+  },
+  "BraTS20_Training_179": {
+    "match": "BraTS-GLI-01002-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01002-000",
+    "runner_up": 0.2348
+  },
+  "BraTS20_Training_191": {
+    "match": "BraTS-GLI-01302-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01302-000",
+    "runner_up": 0.3865
+  },
+  "BraTS20_Training_209": {
+    "match": "BraTS-GLI-00144-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00144-000",
+    "runner_up": 0.2975
+  },
+  "BraTS20_Training_210": {
+    "match": "BraTS-GLI-01455-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01455-000",
+    "runner_up": 0.4202
+  },
+  "BraTS20_Training_218": {
+    "match": "BraTS-GLI-01460-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01460-000",
+    "runner_up": 0.3395
+  },
+  "BraTS20_Training_225": {
+    "match": "BraTS-GLI-01467-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01467-000",
+    "runner_up": 0.2565
+  },
+  "BraTS20_Training_228": {
+    "match": "BraTS-GLI-01470-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01470-000",
+    "runner_up": 0.3798
+  },
+  "BraTS20_Training_231": {
+    "match": "BraTS-GLI-00128-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00128-000",
+    "runner_up": 0.278
+  },
+  "BraTS20_Training_232": {
+    "match": "BraTS-GLI-00112-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00112-000",
+    "runner_up": 0.4239
+  },
+  "BraTS20_Training_234": {
+    "match": "BraTS-GLI-00134-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00134-000",
+    "runner_up": 0.1712
+  },
+  "BraTS20_Training_238": {
+    "match": "BraTS-GLI-00124-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00124-000",
+    "runner_up": 0.3828
+  },
+  "BraTS20_Training_241": {
+    "match": "BraTS-GLI-00106-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00106-000",
+    "runner_up": 0.3086
+  },
+  "BraTS20_Training_249": {
+    "match": "BraTS-GLI-00148-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00148-000",
+    "runner_up": 0.3268
+  },
+  "BraTS20_Training_250": {
+    "match": "BraTS-GLI-00108-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00108-000",
+    "runner_up": 0.4263
+  },
+  "BraTS20_Training_260": {
+    "match": "BraTS-GLI-01431-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01431-000",
+    "runner_up": 0.2029
+  },
+  "BraTS20_Training_268": {
+    "match": "BraTS-GLI-01439-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01439-000",
+    "runner_up": 0.3249
+  },
+  "BraTS20_Training_272": {
+    "match": "BraTS-GLI-01477-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01477-000",
+    "runner_up": 0.2466
+  },
+  "BraTS20_Training_281": {
+    "match": "BraTS-GLI-01486-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01486-000",
+    "runner_up": 0.4233
+  },
+  "BraTS20_Training_290": {
+    "match": "BraTS-GLI-01495-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01495-000",
+    "runner_up": 0.4396
+  },
+  "BraTS20_Training_298": {
+    "match": "BraTS-GLI-01503-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01503-000",
+    "runner_up": 0.3898
+  },
+  "BraTS20_Training_299": {
+    "match": "BraTS-GLI-01504-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01504-000",
+    "runner_up": 0.3527
+  },
+  "BraTS20_Training_321": {
+    "match": "BraTS-GLI-01526-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01526-000",
+    "runner_up": 0.5248
+  },
+  "BraTS20_Training_323": {
+    "match": "BraTS-GLI-01528-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01528-000",
+    "runner_up": 0.3369
+  },
+  "BraTS20_Training_330": {
+    "match": "BraTS-GLI-01535-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-01535-000",
+    "runner_up": 0.4174
+  },
+  "BraTS20_Training_344": {
+    "match": "BraTS-GLI-00576-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00576-000",
+    "runner_up": 0.3547
+  },
+  "BraTS20_Training_359": {
+    "match": "BraTS-GLI-00115-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00115-000",
+    "runner_up": 0.2557
+  },
+  "BraTS20_Training_361": {
+    "match": "BraTS-GLI-00597-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00597-000",
+    "runner_up": 0.2585
+  },
+  "BraTS20_Training_364": {
+    "match": "BraTS-GLI-00598-000",
+    "likeness": 1.0,
+    "nearest": "BraTS-GLI-00598-000",
+    "runner_up": 0.2387
+  }
 }

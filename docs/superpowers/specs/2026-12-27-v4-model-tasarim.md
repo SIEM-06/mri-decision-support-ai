@@ -64,3 +64,29 @@ Sonuçları:
 - Kendi 55 test hastamızın LGG olanlarında 2021 maskeleri de eski tanımlı olabilir. Orada zaten yalnızca ortak skor (WT+ET)/2 ölçülüyor; TC yorumlanmaz.
 - UCSF hastaları iki tablonun birleşimiyle ayıklanır: BraTS kaynak tablosunda UCSF'nin kendi tablosunda olmayan 2 hasta daha var (00051 ve 01610).
 - BraTS 2020 ile 2021 numaraları arasında yayımlanmış tablo bulamadık. 55 hasta görüntüden tanınır (`src/brats/same_scan.py`): aynı çekimin voksel korelasyonu en az 0,95, en yakın yabancınınki 0,80'in altında olmalı. Yöntem, programdaki örnek hastada (MSD `BRATS_306`) sınandı: 1,00 ve 0,37.
+
+## Ek 2: UTSW-Glioma denetiminin sonucu (28 Aralık 2026, eğitimden önce)
+625 hastanın tamamı indi; hiçbiri BraTS 2023'te yok (en yüksek benzerlik 0,62). Aşağıdaki kararlar **maskeler görüldükten sonra, eğitimden önce** verildi.
+
+**Elle düzeltilmemiş 263 maske eğitime girmez.** Bunlar otomatik (FeTS) maskelerdir ve eski tanımdadır: ET'si boş 61 hastanın yalnızca 8'inde etiket 1 de boş (3. şart tutmuyor).
+
+**Elle düzeltilmiş 362 maske girer**, ama içindeki kodları veri seti açıklamıyor. Bulduğumuz (`src/brats/utsw_masks.py`):
+
+| Durum | Hasta | Ne yapıldı |
+|---|---|---|
+| 1 nekroz, 2 ödem + kontrast tutmayan tümör, 4 ET | 231 | olduğu gibi |
+| 1 ve 2 yok, ET dışındaki her yer 3 (T1c'de koyu) | 32 | 3, 2 yapıldı |
+| Etiketler ara değerlemeyle bozulmuş | 99 | onarıldı |
+
+Son satır: maske başka bir ızgaraya taşınırken etiketler parlaklık gibi ortalanmış. 0 ile 2'nin ortası 1 ("nekroz"), 2 ile 4'ün ortası 3 çıkıyor. İzi, bütün tümörü saran 1-2 voksellik bir 1 kabuğudur: tümör yüzeyinin sağlam maskelerde en çok 0,06'sı, bozuklarda en az 0,47'si kod 1; arada hasta yok. Düzeltilmeden eğitilseydi model her tümörün çevresine nekroz çizmeyi öğrenirdi.
+
+Onarım: güvenilmeyen voksel (ince film ya da yüzeye 2 vokselden yakın 1), çevresindeki güvenilir etiketlerden en çok oyu alana gider. Sınandı:
+- 40 sağlam maske aynı yolla bozulup onarıldı; aslına göre Dice WT 0,98, TC 0,97, ET 0,95. Onarılmadan TC 0,85 idi.
+- Gerçek bozuk maskelerin ET'li 82'sinde bağımsız FeTS maskesiyle TC uyumu 0,60'tan 0,79'a çıktı. ET'si boş 15'inin hepsinde sahte nekroz tamamen silindi.
+- Onarım kusursuz değildir; bu yüzden **onarılan 99 hasta test edilmez**, yalnızca eğitim ve doğrulamaya girer.
+
+**Şartlar** (`utsw_audit.json`): etiketler uygun; ET, T1c'de denetlenen sağlam maskelerin biri dışında hepsinde en parlak; ET'si boş 92 hastanın 73'ünde etiket 1 boş (%79). Onarılanlar sayılmasa 77'de 58 (%75), yani geçişi onarım sağlamıyor.
+
+**Ayrım:** 896 eğitim, 107 doğrulama, 145 test (55 eski hastamız + 90 UTSW). Evre 2-3: 81 eğitim, 12 doğrulama, 31 UTSW testi. UCSF 202 hasta ayrıca dış testtir.
+
+**Tarife tek ek:** v3'ün verisinde hastaların yaklaşık %21'i düşük dereceliydi (76/369); burada bu pay %9'a düşerdi ve model onları v3'ten seyrek görürdü. Bu yüzden evre 2-3 eğitim hastaları her epoch'ta 3 kez, her seferinde başka bir parçayla gösterilir (pay %23). Kat sayısı v3'ün payından hesaplandı, sonuç görerek seçilmedi. Geri kalan tarif v3'tür.

@@ -1,0 +1,35 @@
+{
+  "brats2023": {
+    "train": 660,
+    "val": 71,
+    "test": 55,
+    "left_out": 465
+  },
+  "brats2023_older_labels": [
+    "Collection 4",
+    "TCGA-LGG"
+  ],
+  "utsw_by_grade": {
+    "train": {
+      "2": 40,
+      "3": 41,
+      "4": 153,
+      "?": 2
+    },
+    "val": {
+      "2": 6,
+      "3": 6,
+      "4": 24
+    },
+    "test": {
+      "2": 15,
+      "3": 16,
+      "4": 59
+    }
+  },
+  "total": {
+    "train": 896,
+    "val": 107,
+    "test": 145
+  }
+}

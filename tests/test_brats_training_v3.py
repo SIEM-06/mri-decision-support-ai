@@ -345,3 +345,20 @@ def test_two_processes_train_one_model(start, fake_brats_dir, cache, tmp_path):
     data = _CachedData(val, val, cache, (16, 16, 16), 1, 0, torch.device("cpu"), 0, 1, 42, 0.0, False, 0.0)
     alone = _validate(model, data.val_volumes(), len(val), ckpt["config"], torch.device("cpu"))
     assert alone == pytest.approx([history["val_dice"][-1][r] for r in ("TC", "WT", "ET")], abs=1e-3)
+
+
+# ---- repeated patients ---------------------------------------------------------
+def test_repeated_patients_are_seen_more_often_with_other_patches(fake_brats_dir, cache, tmp_path, caplog):
+    from src.brats.data import save_split
+
+    ids = [c["case_id"] for c in find_cases(fake_brats_dir)]
+    save_split({"train": ids[:3], "val": ids[3:4], "test": []}, tmp_path / "split.json")
+    (tmp_path / "repeat.json").write_text(json.dumps({ids[0]: 3, "not here": 5}))
+    with caplog.at_level("INFO"):
+        train(fake_brats_dir, tmp_path, cache_dir=cache, repeat=tmp_path / "repeat.json", **{**V3, "epochs": 1})
+    assert "Repeated patients: 5 patches per epoch" in caplog.text
+    assert torch.load(tmp_path / "last_model.pt", weights_only=True)["config"]["recipe"]["repeated"] is True
+    patches = PatchDataset([ids[0]] * 3, cache, (16, 16, 16), 0.0, seed=0)
+    assert not torch.equal(patches[0]["image"], patches[1]["image"])
+    with pytest.raises(ValueError, match="need cache_dir"):
+        train(fake_brats_dir, tmp_path, repeat=tmp_path / "repeat.json")
