@@ -1,7 +1,8 @@
-"""The two Kaggle notebooks run from top to bottom, unattended, on fake patients on this computer."""
+"""The Kaggle notebooks run from top to bottom, unattended, on fake patients on this computer."""
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -155,3 +156,28 @@ def test_external_notebook_downloads_only_the_primary_group(tmp_path):
     listing[0] = entry("UCSF-PDGM-0004", "0" * 64)
     with pytest.raises(AssertionError, match="Bozuk dosya"):
         scope["download_ucsf"](tmp_path / "b")
+
+
+def test_version_4_training_notebook_in_two_sessions(fake_brats_dir, tmp_path):
+    """Trains with repeated patients, resumes, picks the limits on validation patients and never opens a test patient."""
+    repo, inputs = tmp_path / "repo", tmp_path / "input"
+    (repo / "results/v4_veri").mkdir(parents=True)
+    (repo / "src").symlink_to(ROOT / "src")
+    cases = find_cases(fake_brats_dir)
+    ids = [c["case_id"] for c in cases]
+    save_split({"train": ids[:4], "val": ids[4:6], "test": ids[6:]}, repo / "results/v4_veri/split.json")
+    (repo / "results/v4_veri/repeat.json").write_text(json.dumps({ids[0]: 3}))
+    for case in cases:                          # images and masks come from two different inputs, as on Kaggle
+        for path in (*case["image"], case["label"]):
+            target = inputs / ("maske" if path == case["label"] else "goruntu") / case["case_id"] / Path(path).name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.symlink_to(path)
+    small = "--roi 16 16 16 --init-filters 8 --epochs 7 --num-workers 0"
+    log = _run("kaggle_egitim_v4.ipynb", tmp_path, inputs, tmp_path / "bir", repo, NEURASCAN_TRAIN_ARGS=small + " --max-hours 0.0000001")
+    assert "Repeated patients: 6 patches per epoch" in log and "DEVAM GEREKİYOR" in log
+    (tmp_path / "bir").rename(inputs / "onceki")
+    shutil.rmtree(inputs / "onceki/data")       # on Kaggle the links are outside the output
+    log = _run("kaggle_egitim_v4.ipynb", tmp_path, inputs, tmp_path / "iki", repo, NEURASCAN_TRAIN_ARGS=small)
+    assert "Önceki oturum bulundu" in log and "Resumed from epoch 1" in log and "BİTTİ" in log
+    out = tmp_path / "iki/segresnet_v4"
+    assert (out / "postprocess_val.json").is_file() and not list(out.rglob("*test*"))
