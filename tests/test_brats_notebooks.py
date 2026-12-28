@@ -181,3 +181,43 @@ def test_version_4_training_notebook_in_two_sessions(fake_brats_dir, tmp_path):
     assert "Önceki oturum bulundu" in log and "Resumed from epoch 1" in log and "BİTTİ" in log
     out = tmp_path / "iki/segresnet_v4"
     assert (out / "postprocess_val.json").is_file() and not list(out.rglob("*test*"))
+
+
+def test_version_4_is_measured_once_and_judged_by_the_fixed_rule(fake_brats_dir, tiny_checkpoint, tmp_path):
+    repo, inputs = tmp_path / "repo", tmp_path / "input"
+    (repo / "results/v4_veri").mkdir(parents=True)
+    (repo / "src").symlink_to(ROOT / "src")
+    cases, test = find_cases(fake_brats_dir)[:4], []
+    for n, case in enumerate(cases):            # two patients under BraTS 2023 names, two under the older ones
+        name = f"BraTS-GLI-{n:05d}-000" if n < 2 else f"BT{n:04d}"
+        kinds = ("-t2f", "-t1n", "-t1c", "-t2w", "-seg") if n < 2 else ("_flair", "_t1", "_t1ce", "_t2", "_seg")
+        (inputs / "set" / name).mkdir(parents=True)
+        for path, kind in zip((*case["image"], case["label"]), kinds):
+            shutil.copy(path, inputs / "set" / name / f"{name}{kind}.nii.gz")
+        test.append(name)
+    save_split({"train": ["x"], "val": ["y"], "test": test}, repo / "results/v4_veri/split.json")
+    make_synthetic_ucsf(inputs / "ucsf", num_cases=8)
+    table = inputs / "ucsf/UCSF-PDGM-metadata.csv"
+    head, *rows = table.read_text().splitlines()
+    table.write_text("\n".join([head + ",WHO CNS Grade", *(f"{r},{2 + n % 4}" for n, r in enumerate(rows))]) + "\n")
+
+    (inputs / "v3").mkdir()
+    (inputs / "v3/best_model.pt").write_bytes(tiny_checkpoint.read_bytes())
+    old = repo / "results/segresnet_v3/external_ucsf_pdgm"
+    subprocess.run([sys.executable, "-m", "src.brats.external", "--data-dir", str(inputs / "ucsf"), "--metadata", str(table),
+                    "--checkpoint", str(tiny_checkpoint), "--out-dir", str(old)], check=True, cwd=ROOT, capture_output=True)
+    model, ckpt = load_checkpoint(tiny_checkpoint)
+    config = {**ckpt["config"], "recipe": {"repeated": True}}
+    save_checkpoint(inputs / "v4/best_model.pt", model, config)
+    sha = {"NEURASCAN_V3_SHA": file_sha256(tiny_checkpoint)[:8]}
+    with pytest.raises(AssertionError, match="bitmiş bir v4 gerekli"):
+        _run("kaggle_v4_test.ipynb", tmp_path, inputs, tmp_path / "w", repo, **sha)
+    save_checkpoint(inputs / "v4/best_model.pt", model, {**config, "postprocess": {"min_component_voxels": 0, "et_min_voxels": 0}})
+    log = _run("kaggle_v4_test.ipynb", tmp_path, inputs, tmp_path / "w", repo, **sha)
+    assert "BİTTİ." in log, log[-3000:]
+    with zipfile.ZipFile(tmp_path / "w/neurascan_v4_test.zip") as zf:
+        result = json.loads(zf.read("karar.json"))
+        assert "ucsf/v4/external_per_case.csv" in zf.namelist()
+    # The same weights twice: no gain, so the main condition must fail.
+    assert result["ships"] is False and result["conditions"]["1_ucsf_grade_2_3_ET"]["mean"] == 0
+    assert result["conditions"]["4_own_test_common"]["n"] == 2 and result["utsw_test"]["ET"]["n"] == 2

@@ -90,3 +90,5 @@ Onarım: güvenilmeyen voksel (ince film ya da yüzeye 2 vokselden yakın 1), ç
 **Ayrım:** 896 eğitim, 107 doğrulama, 145 test (55 eski hastamız + 90 UTSW). Evre 2-3: 81 eğitim, 12 doğrulama, 31 UTSW testi. UCSF 202 hasta ayrıca dış testtir.
 
 **Tarife tek ek:** v3'ün verisinde hastaların yaklaşık %21'i düşük dereceliydi (76/369); burada bu pay %9'a düşerdi ve model onları v3'ten seyrek görürdü. Bu yüzden evre 2-3 eğitim hastaları her epoch'ta 3 kez, her seferinde başka bir parçayla gösterilir (pay %23). Kat sayısı v3'ün payından hesaplandı, sonuç görerek seçilmedi. Geri kalan tarif v3'tür.
+
+Test defteri eğitim bitmeden yazıldı ve sahte hastalarda denendi: `notebooks/kaggle_v4_test.ipynb`. v3'ün UCSF sonucu depodaki hasta tablosundan okunur; kendi 55 hastamızda ve UTSW'de iki model aynı oturumda ölçülür.
