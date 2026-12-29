@@ -331,7 +331,7 @@ Her epoch: eğitim hastalarından rastgele parçalar → `loss_fn(model(image), 
 | `save_on_grid_of(reference_path, lps_volume, out_path)` | LPS maskeyi referans çekimin düzenine çevirip kaydeder |
 | `predict_case(checkpoint, image_paths, out_path, tta, min_component_voxels, progress)` | `{"output": yol, "volumes_cm3": {...}}`; `progress` "prepare" ve "model" adımlarını bildirir |
 
-**Neden böyle?** Maske, girdi taramasının **kendi affine'iyle** kaydedilir; ITK-SNAP, 3D Slicer ya da NiiVue onu MR'ın tam üstüne oturtur. Sunucu varsayılan ayarları kullanır: TTA ve küçük parça temizleme kapalıdır, çünkü yayımlanan sonuç böyle ölçüldü.
+**Neden böyle?** Maske, girdi taramasının **kendi affine'iyle** kaydedilir; ITK-SNAP, 3D Slicer ya da NiiVue onu MR'ın tam üstüne oturtur. Sunucu varsayılan ayarları kullanır: TTA kapalıdır; küçük parça sınırı modelin kendi içindedir (v4.2'de 30 voksel), çünkü yayımlanan sonuç böyle ölçüldü.
 
 **Testler:** `tests/test_brats_pipeline.py`, `tests/test_brats_orientation.py`.
 

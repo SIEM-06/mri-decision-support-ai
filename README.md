@@ -204,7 +204,7 @@ Beyin MR görüntülerini **tamamen yerelde** analiz eden bir karar destek proto
 - Yalnızca glioma vakalarıyla eğitildi; sağlıklı beyin ve başka hastalık görmedi.
 - Model eksik sekansla da çalışır, ama daha zayıftır. T1ce yoksa kontrast tutan bölgeye güvenilmez (Dice 0,546).
 - Hazırlık 9, değişim haritası 12 gerçek hastada denendi; hepsi araştırma arşivlerinden. Türkiye'deki bir hastanenin dosyalarıyla denenmedi.
-- Değişim haritası iki çizimin farkıdır. Model aynı başı ikinci kez işaretlediğinde (ikinci çekim yapay) 17 hastanın 2'sinde sınırı aşan bir fark çıktı (v2 modelinde 5'inde).
+- Değişim haritası iki çizimin farkıdır. Model aynı başı ikinci kez işaretlediğinde (ikinci çekim yapay) 17 hastanın 3'ünde sınırı aşan bir fark çıktı (v3 modelinde 2'sinde).
 - DICOM SEG ve SR gerçek bir hastane arşivinde (PACS) denenmedi. Bu iki dosya hastanın kimliğini taşır.
 - Giriş ekranı yoktur ve kayıtlı vakalar şifrelenmez.
 

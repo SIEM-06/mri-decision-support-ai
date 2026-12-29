@@ -268,7 +268,7 @@ Bunları bilmeden kimseye gösterme:
 
 ## 11. v3 tarifi: neyi, neden değiştirdik
 
-> **Durum:** Model 25 Aralık 2026'da bu tarifle eğitildi (494 epoch, iki Kaggle oturumu) ve NeuraScan'in güncel modelidir. Sonuç bölümün sonundadır. Aşağıdaki gerekçeler eğitimden önce yazıldı; hangi değişikliğin ne kadar katkı yaptığını ayrı ayrı ölçmedik.
+> **Durum:** Model 25 Aralık 2026'da bu tarifle eğitildi (494 epoch, iki Kaggle oturumu) ve 3.1 sürümünün modeliydi; güncel model v4.2'dir (13. bölüm). Sonuç bölümün sonundadır. Aşağıdaki gerekçeler eğitimden önce yazıldı; hangi değişikliğin ne kadar katkı yaptığını ayrı ayrı ölçmedik.
 
 ### Eski model nerede yanılıyor?
 
@@ -413,7 +413,7 @@ T1ce olmadan ET belirgin biçimde düşer. Kaynak: `results/segresnet_v3/`.
 
 ## 12. Dış doğrulama: UCSF-PDGM
 
-> **Durum:** v2 modeli 24 Aralık, v3 modeli 26 Aralık 2026'da ana gruptaki 202 hastanın hepsinde ölçüldü (sonuçlar bölümün sonunda). BraTS 2021'de de bulunan 293 hasta ölçülmedi. Veri: Hugging Face `MedOtter/UCSF-PDGM`, sürüm `e937221`.
+> **Durum:** v2 modeli 24 Aralık, v3 modeli 26 Aralık 2026'da ana gruptaki 202 hastanın hepsinde ölçüldü (sonuçlar bölümün sonunda); güncel model v4.2'nin sonucu 13. bölümdedir. BraTS 2021'de de bulunan 293 hasta ölçülmedi. Veri: Hugging Face `MedOtter/UCSF-PDGM`, sürüm `e937221`.
 
 Aynı veri setindeki başarı başka hastaneye geçmeyebilir. `external.py` modeli UCSF hastalarında ölçer. Kurallar **ilk ölçümden önce** sabitlendi:
 
@@ -488,3 +488,34 @@ Hasta başına değerler: `results/segresnet_v3/external_ucsf_pdgm/`.
 - **Kontrast tutan (ET):** Bu 75 hastanın 59'unda model yine de kontrast tutan yer işaretledi (medyan 0,15 cm³, 11 hastada en az 0,5 cm³). Bu gerçek bir model hatasıdır. Hiç yokken tek voksel bile Dice'ı 0 yapar.
 
 Hasta başına değerler: `results/segresnet_brats2020/external_ucsf_pdgm/`. Bu 202 hasta hiçbir eğitimde ya da ayar seçiminde kullanılmamalıdır; yoksa sonraki modeller için temiz bir dış test kalmaz.
+
+## 13. v4.2: yeni veri, yeni etiket tanımı (güncel model)
+
+v3'ün UCSF'teki kaybı iki parçaya ayrıldı (12. bölümün sonu): etiket tanımı farkı ve derece 2-3'te kontrast tutan bölge (ET) hatası. v4.2 ikisine de dokunur:
+
+- **Tanım:** eğitimdeki bütün maskeler BraTS 2021 tanımındadır. Kontrast tutmayan tümör çekirdeğe değil, ödemle birlikte 2 numaralı etikete girer. **Bu yüzden v4.2'nin çekirdek hacmi v3'ünkiyle aynı şeyi ölçmez.**
+- **Veri:** BraTS 2023 GLI'den eski tanımla çizilmemiş hastalar ve UTSW-Glioma'nın elle düzeltilmiş 362 hastası. Eğitim 886, doğrulama 117, test 145 hasta (önceki 55 hasta ve 90 UTSW hastası).
+- **Örnekleme:** ET'si olan derece 2-3 hastaları ve küçük ET'ler eğitimde daha sık gösterildi. Ağ ve kayıp v3 ile aynıdır.
+- **Küçük parça temizliği:** 30 vokselden (1 mm vokselde 0,03 cm³) küçük parçalar silinir. Sınır doğrulama hastalarında seçildi ve model dosyasının içindedir; program da aynısını uygular.
+
+Aynı hastalarda v3 ile karşılaştırma. İki tanımda da aynı anlama gelen WT ve ET kullanılır:
+
+| Grup | Ölçüt | v3 | v4.2 | Fark (%95 aralık) |
+|---|---|---|---|---|
+| UCSF derece 2-3 (99) | ET Dice | 0,468 | 0,767 | +0,299 (+0,208 ile +0,392) |
+| Bunların ET'si olan 24'ü | ET Dice | 0,430 | 0,538 | +0,108 (+0,031 ile +0,196) |
+| Bunların ET'si olan 24'ü | tamamen kaçırılan ET | 7 | 4 | |
+| Bunların ET'si olmayan 75'i | uydurulan ET | 39 | 12 | |
+| UCSF derece 4 (103) | (WT+ET)/2 | 0,892 | 0,893 | +0,000 (-0,005 ile +0,004): fark yok |
+| Önceki 55 test hastası | (WT+ET)/2 | 0,834 | 0,859 | +0,026 (-0,001 ile +0,059): fark gösterilemedi |
+| UTSW testi (90) | ET Dice | 0,752 | 0,856 | +0,104 (+0,046 ile +0,171) |
+
+UCSF'nin 202 hastasında v4.2: WT 0,912, TC 0,788, ET 0,815; ortalama 0,839 (%95 aralık 0,809-0,866). Derece 4'te 0,923 / 0,917 / 0,862, derece 2-3'te 0,901 / 0,654 / 0,767.
+
+**Bu sayıları okurken:**
+- TC ve üç bölgeli ortalamadaki artış başarı sayılmaz: v3 başka bir etiket tanımıyla eğitildi, artışın çoğu tanımdan gelir.
+- Test iki kez kullanıldı. v4 ilk bakışta kaçırılan ET şartında kaldı; v4.2 o sonuca bakılarak tasarlandı ve önceden yazılmış altı şartın altısını tuttu. Bu, bağımsız ve yeni bir testte doğrulama değildir. Bu testle başka deneme yapılmayacak.
+- UTSW'nin ET'li 10 derece 2-3 hastasında ET Dice 0,732'den 0,675'e **düştü** (-0,057; -0,123 ile -0,001).
+- Derece 2-3'te ET'si olan hastalarda 0,538 hâlâ düşüktür. Bu grupta çizim mutlaka elle kontrol edilmelidir.
+
+Kurallar ve ayrıntı: [tasarım](superpowers/specs/2026-12-29-v4.2-tasarim.md), [sonuç](../results/segresnet_v42/README.md).

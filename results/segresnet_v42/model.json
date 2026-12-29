@@ -1,0 +1,14 @@
+{
+  "file": "best_model.pt",
+  "sha256": "f82218c4934261a8e172e2541a44f5985482845b0be20679c34cf12f88281f54",
+  "size_bytes": 75228992,
+  "checkpoint_epoch": 80,
+  "scores": [
+    "test_summary.json",
+    "test_per_case.csv"
+  ],
+  "dataset": "BraTS 2023 GLI (BraTS 2021 tanımıyla çizilmiş olanlar) ve UTSW-Glioma (elle düzeltilmiş maskeler), 1148 hasta",
+  "dataset_note": "Etiket tanımı BraTS 2021'inkidir: kontrast tutmayan tümör çekirdeğe (TC) değil, ödemle birlikte 2 numaralı etikete girer. Bu yüzden bu modelin çekirdek hacmi eski modellerinkiyle (3.2 sürümünden önce) aynı şeyi ölçmez.",
+  "test_note": "Test grubu iki kaynaktandır: önceki modellerin de ölçüldüğü 55 BraTS2020 hastası ve 90 UTSW hastası. 55 hastanın düşük evreli olanlarının uzman maskeleri eski tanımla çizilmiştir; bu, TC ortalamasını düşürür. Bu test v4 için bir kez açılmıştı, v4.2 ile ikinci ve son kez kullanıldı; bağımsız, yeni bir testte doğrulama sayılmaz.",
+  "several_sources": true
+}
