@@ -144,7 +144,9 @@ def _cautions(earlier: dict, later: dict, volumes: dict, same_model: bool | None
     # The model only matters when at least one of the two masks is the model's own.
     if "model" in sources:
         if same_model is False:
-            add("model_differs", "İki çalışma farklı modellerle analiz edildi; farkın bir kısmı modelden kaynaklanabilir.")
+            add("model_differs", "İki çalışma farklı modellerle analiz edildi; farkın bir kısmı modelden kaynaklanabilir. "
+                "Eski modeller (3.2 sürümünden önce) kontrast tutmayan tümörü çekirdeğe katıyordu; yeni model katmaz. "
+                "Çekirdek farkına güvenme: eski çekimi yeni vaka olarak yeniden yükleyip analiz et.")
         small = [REGION_TEXT[r] for r in ("WT", "TC", "ET") if _is_small(r, volumes[r])]
         if small:
             add("small_change",

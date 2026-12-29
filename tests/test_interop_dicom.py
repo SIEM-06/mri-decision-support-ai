@@ -192,7 +192,7 @@ def test_segments_say_what_they_are_and_who_drew_them(series, tmp_path):
     for case, kind in ((make_case(), "AUTOMATIC"), (corrected(make_case(review=REVIEW)), "SEMIAUTOMATIC")):
         dicom_seg.write(source, mask, case, tmp_path / "seg.dcm")
         segments = pydicom.dcmread(tmp_path / "seg.dcm").SegmentSequence
-        assert [s.SegmentLabel for s in segments] == ["Necrotic core", "Edema", "Enhancing tumor"]
+        assert [s.SegmentLabel for s in segments] == ["Necrotic core", "Edema / non-enhancing tumor", "Enhancing tumor"]
         assert {s.SegmentAlgorithmType for s in segments} == {kind}
         algorithm = segments[0].SegmentationAlgorithmIdentificationSequence[0]
         assert algorithm.AlgorithmVersion == SHA

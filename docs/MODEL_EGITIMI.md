@@ -45,7 +45,7 @@ Maskede her vokselin bir etiketi vardır:
 |---|---|
 | 0 | Sağlıklı doku / arka plan |
 | 1 | Nekrotik çekirdek (ölü tümör dokusu) |
-| 2 | Ödem |
+| 2 | Ödem ve kontrast tutmayan tümör (BraTS 2021 tanımı; BraTS 2020 ikincisini 1 numaraya koyardı) |
 | 4 | Kontrast tutan (aktif) tümör |
 
 BraTS modelleri bu etiketleri doğrudan değil, iç içe geçmiş üç bölge olarak öğrenir ve bu üç bölge üzerinden puanlanır:

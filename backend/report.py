@@ -39,7 +39,7 @@ FONT_FILES = {"": FONTS / "DejaVuSans.ttf", "B": FONTS / "DejaVuSans-Bold.ttf"}
 
 # Same colours as the viewer: label value -> RGB.
 LABEL_COLORS = {2: (239, 159, 39), 1: (55, 138, 221), 4: (226, 75, 74)}
-LABEL_NAMES = {2: "Ödem", 1: "Nekrotik çekirdek", 4: "Kontrast tutan"}
+LABEL_NAMES = {2: "Ödem / kontrast tutmayan", 1: "Nekrotik çekirdek", 4: "Kontrast tutan"}
 REGION_NAMES = {"WT": "Tüm tümör (WT), ödem dahil", "TC": "Tümör çekirdeği (TC)", "ET": "Kontrast tutan (ET)"}
 VERDICT_TEXT = {"ok": "Uygun", "partial": "Kısmen uygun", "wrong": "Hatalı"}
 # Change map value -> (colour, name), as on the screen. Not the label colours: a map and an outline must never be mixed up.

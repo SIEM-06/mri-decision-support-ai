@@ -174,7 +174,7 @@ def select_cases(cases: list[dict], case_ids: list[str]) -> list[dict]:
 def brats_labels_to_regions(label: np.ndarray) -> np.ndarray:
     """Turn a BraTS label map into 3 overlapping yes/no masks.
 
-    Mask voxel values: 0 background, 1 necrotic core, 2 edema, 4 enhancing
+    Mask voxel values: 0 background, 1 necrotic core, 2 edema and non-enhancing tumour, 4 enhancing
     tumour (newer BraTS releases use 3 instead of 4; both are accepted).
 
     Output channels, stacked on a new first axis:
