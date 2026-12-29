@@ -1,0 +1,114 @@
+{
+  "ships": true,
+  "conditions": {
+    "1_ucsf_grade_2_3_ET": {
+      "n": 99,
+      "v3": 0.4678685144660413,
+      "v4": 0.7668432057384064,
+      "mean": 0.298974691272365,
+      "ci95": [
+        0.2082115076015443,
+        0.392121425318865
+      ],
+      "rule": "lower bound > 0",
+      "passed": true
+    },
+    "2_ucsf_grade_2_3_missed_ET": {
+      "et_present": 24,
+      "missed_completely": 4,
+      "et_empty": 75,
+      "invented": 12,
+      "rule": "missed <= 7",
+      "passed": true
+    },
+    "3_ucsf_grade_4_common": {
+      "n": 103,
+      "v3": 0.8923924668460188,
+      "v4": 0.8926388589464552,
+      "mean": 0.00024639210043637586,
+      "ci95": [
+        -0.004518418553269932,
+        0.004050089487317963
+      ],
+      "rule": "lower bound > -0.01",
+      "passed": true
+    },
+    "4_own_test_common": {
+      "n": 55,
+      "v3": 0.8337422965790371,
+      "v4": 0.8592793931051639,
+      "mean": 0.025537096526126842,
+      "ci95": [
+        -0.0011322630551425276,
+        0.059438218709532545
+      ],
+      "rule": "lower bound > -0.02",
+      "passed": true
+    },
+    "5_ucsf_grade_2_3_ET_present": {
+      "n": 24,
+      "v3": 0.43,
+      "v42": 0.538228223670926,
+      "passed": true
+    },
+    "6_ucsf_grade_2_3_invented_ET": {
+      "n": 75,
+      "invented": 12,
+      "passed": true
+    }
+  },
+  "not_a_success_measure": {
+    "note": "TC ve üç bölgeli ortalamadaki artış başarı sayılmaz: v3 başka bir etiket tanımıyla eğitildi, artışın çoğu tanımdan gelir.",
+    "ucsf_mean_dice": {
+      "n": 202,
+      "v3": 0.6902520181414922,
+      "v4": 0.8385854494895504,
+      "mean": 0.14833343134805815,
+      "ci95": [
+        0.11504963562332231,
+        0.18255849015846054
+      ]
+    },
+    "v3_missed": {
+      "et_present": 24,
+      "missed_completely": 7,
+      "et_empty": 75,
+      "invented": 39
+    }
+  },
+  "utsw_test": {
+    "ET": {
+      "n": 90,
+      "v3": 0.7517246340785413,
+      "v4": 0.8558599777752971,
+      "mean": 0.10413534369675577,
+      "ci95": [
+        0.045765405104997145,
+        0.17143389789404123
+      ]
+    },
+    "common": {
+      "n": 90,
+      "v3": 0.8263424445359986,
+      "v4": 0.8807040494787606,
+      "mean": 0.05436160494276212,
+      "ci95": [
+        0.024442067745137106,
+        0.08848039632552723
+      ]
+    },
+    "v3": {
+      "et_present": 67,
+      "missed_completely": 0,
+      "et_empty": 23,
+      "invented": 12
+    },
+    "v4": {
+      "et_present": 67,
+      "missed_completely": 0,
+      "et_empty": 23,
+      "invented": 3
+    }
+  },
+  "note": "Test ikinci kez kullanıldı ve nereye bakılacağını ilk test söyledi: bu sonuç bağımsız, yeni bir testte doğrulanmış sayılmaz."
+}
