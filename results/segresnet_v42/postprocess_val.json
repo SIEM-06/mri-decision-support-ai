@@ -1,0 +1,77 @@
+{
+  "subset": "val",
+  "num_cases": 117,
+  "min_gain": 0.005,
+  "chosen": {
+    "min_component_voxels": 30,
+    "et_min_voxels": 0
+  },
+  "component_candidates": {
+    "0": {
+      "TC": 0.8450966420027755,
+      "WT": 0.9263394554632769,
+      "ET": 0.8339834193676265,
+      "patients_losing_a_real_region": 0
+    },
+    "10": {
+      "TC": 0.8450761666026846,
+      "WT": 0.9263497461641159,
+      "ET": 0.8339290408852472,
+      "patients_losing_a_real_region": 0
+    },
+    "30": {
+      "TC": 0.8537427468583544,
+      "WT": 0.9263606863927444,
+      "ET": 0.8426091983213266,
+      "patients_losing_a_real_region": 0
+    },
+    "50": {
+      "TC": 0.8537600592218784,
+      "WT": 0.9263624609446054,
+      "ET": 0.8416903417015146,
+      "patients_losing_a_real_region": 1
+    },
+    "100": {
+      "TC": 0.8530953021263636,
+      "WT": 0.9264173669830056,
+      "ET": 0.8414061338749401,
+      "patients_losing_a_real_region": 1
+    },
+    "200": {
+      "TC": 0.855526809883,
+      "WT": 0.9265006524128948,
+      "ET": 0.8434530368781361,
+      "patients_losing_a_real_region": 2
+    }
+  },
+  "et_candidates": {
+    "0": {
+      "ET": 0.8426091983213266,
+      "patients_losing_a_real_region": 0
+    },
+    "30": {
+      "ET": 0.8426091983213266,
+      "patients_losing_a_real_region": 0
+    },
+    "50": {
+      "ET": 0.8419215079784639,
+      "patients_losing_a_real_region": 1
+    },
+    "100": {
+      "ET": 0.8419215079784639,
+      "patients_losing_a_real_region": 1
+    },
+    "200": {
+      "ET": 0.8430986408921238,
+      "patients_losing_a_real_region": 2
+    },
+    "300": {
+      "ET": 0.8444263315402027,
+      "patients_losing_a_real_region": 3
+    },
+    "500": {
+      "ET": 0.8230020192255069,
+      "patients_losing_a_real_region": 7
+    }
+  }
+}
