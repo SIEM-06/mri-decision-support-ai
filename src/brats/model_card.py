@@ -173,6 +173,8 @@ def build_model_card(
         lines.append("- Veri seti: belirtilmedi (`--dataset` ile ekleyin). Hat BraTS klasör düzenini bekler.")
     if model_info.get("dataset_note"):
         lines.append(f"- Hasta sayısı hakkında: {model_info['dataset_note']}")
+    if model_info.get("label_note"):
+        lines.append(f"- Etiket tanımı: {model_info['label_note']}")
     lines += _split_lines(split)
     lines.append(f"- Tamamlanan epoch sayısı (`history.json`): {epochs_done}")
     epoch = summary.get("checkpoint_epoch")

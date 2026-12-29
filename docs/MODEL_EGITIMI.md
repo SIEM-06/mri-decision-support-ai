@@ -234,7 +234,7 @@ ET'de ortalama ile medyan arasındaki fark büyüktür: çoğu hastada sonuç iy
 Bunları bilmeden kimseye gösterme:
 
 1. **Yalnızca BraTS gibi hazırlanmış veride çalışır.** Hastaneden gelen ham DICOM serileri hizalanmamış, kafatası çıkarılmamış ve farklı çözünürlüktedir. Model onlarda güvenilir değildir. Gerçek kullanım için DICOM → NIfTI dönüşümü, hizalama ve kafatası çıkarma adımları gerekir; bu ayrı bir iştir.
-2. **Dört sekansın dördü de gerekir.** Yayımlanan (v2) model eksik sekansı reddeder. v3 tarifi eksik sekansla da eğitir (11. bölüm); o model henüz eğitilmedi.
+2. **Dört sekansın dördü de gerekir.** Bu, ilk (v2) modelin sınırıdır. v3 ve v4.2 eksik sekansla da çalışır, ama daha zayıftır (11. ve 13. bölüm).
 3. **Yalnızca glioma görmüştür.** Menenjiyom, metastaz, inme, MS plağı gibi başka durumları tanımaz; onlara da "tümör" diyebilir ya da hiçbir şey demeyebilir.
 4. **Sağlıklı beyin görmemiştir.** Eğitim verisindeki her hastada tümör vardır. Model "tümör var mı yok mu" sorusuna cevap vermek için eğitilmedi; "tümör nerede" sorusuna cevap veriyor.
 5. **Tek bir veri setinde ölçülmüş başarı, başka hastanelerin verisine genellenmeyebilir.** Doktor kullanımından önce dış veriyle doğrulama ve etik kurul/regülasyon süreci gerekir.
@@ -511,6 +511,28 @@ Aynı hastalarda v3 ile karşılaştırma. İki tanımda da aynı anlama gelen W
 | UTSW testi (90) | ET Dice | 0,752 | 0,856 | +0,104 (+0,046 ile +0,171) |
 
 UCSF'nin 202 hastasında v4.2: WT 0,912, TC 0,788, ET 0,815; ortalama 0,839 (%95 aralık 0,809-0,866). Derece 4'te 0,923 / 0,917 / 0,862, derece 2-3'te 0,901 / 0,654 / 0,767.
+
+**Eksik sekansla (ortalama Dice, 145 test hastası):**
+
+| Verilen sekanslar | WT | TC | ET |
+|---|---|---|---|
+| FLAIR + T1 + T1ce + T2 | 0,910 | 0,785 | 0,835 |
+| FLAIR + T1 + T1ce | 0,900 | 0,772 | 0,824 |
+| FLAIR + T1 + T2 | 0,909 | 0,548 | 0,433 |
+| FLAIR + T1ce + T2 | 0,910 | 0,789 | 0,844 |
+| T1 + T1ce + T2 | 0,860 | 0,752 | 0,808 |
+| FLAIR + T1 | 0,900 | 0,541 | 0,431 |
+| FLAIR + T1ce | 0,900 | 0,777 | 0,830 |
+| FLAIR + T2 | 0,907 | 0,531 | 0,406 |
+| T1 + T1ce | 0,727 | 0,719 | 0,759 |
+| T1 + T2 | 0,858 | 0,538 | 0,425 |
+| T1ce + T2 | 0,860 | 0,742 | 0,789 |
+| FLAIR | 0,890 | 0,512 | 0,400 |
+| T1 | 0,711 | 0,471 | 0,362 |
+| T1ce | 0,704 | 0,696 | 0,752 |
+| T2 | 0,848 | 0,528 | 0,443 |
+
+T1ce olmadan ne çekirdeğe ne ET'ye güvenilir. Eksik T2 ya da T1 sonucu az değiştirir.
 
 **Bu sayıları okurken:**
 - TC ve üç bölgeli ortalamadaki artış başarı sayılmaz: v3 başka bir etiket tanımıyla eğitildi, artışın çoğu tanımdan gelir.
