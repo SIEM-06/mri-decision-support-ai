@@ -35,7 +35,7 @@ CATEGORY = Code("49755003", "SCT", "Morphologically Abnormal Structure")
 # mask label -> (segment number, name, code, colour as on the screen). English: these names are read in any hospital.
 SEGMENTS = {
     1: (1, "Necrotic core", Code("6574001", "SCT", "Necrosis"), "#378ADD"),
-    2: (2, "Edema", Code("79654002", "SCT", "Edema"), "#EF9F27"),
+    2: (2, "Edema / non-enhancing tumor", Code("79654002", "SCT", "Edema"), "#EF9F27"),
     4: (3, "Enhancing tumor", Code("C113842", "NCIt", "Enhancing Lesion"), "#E24B4A"),
 }
 

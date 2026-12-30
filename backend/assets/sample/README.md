@@ -23,8 +23,8 @@ başlık metinleri silindi, int16 olarak yeniden sıkıştırıldı.
 düzgün biçimde küçültülerek bilgisayarla üretilir (`backend/sample.py`, `shrink_lesion`); uygulama bunu adında ve
 açıklamasında söyler. Çalışma tarihleri temsilîdir.
 
-**Çizimler eski (v2) modelindir** (`sample.json` içindeki SHA-256). Güncel v3 modeli bu çekimlerde biraz farklı çizer:
-tüm tümör 29,3 yerine 26,9 cm³.
+**Çizimler eski (v2) modelindir** (`sample.json` içindeki SHA-256). Güncel v4.2 modeli bu çekimi biraz farklı çizer:
+tüm tümör 29,3 yerine 26,8 cm³. v2 kontrast tutmayan tümörü çekirdeğe sayardı, v4.2 saymaz.
 
 **Doğruluk kanıtı değildir.** Bu veri kümesi, modelin eğitildiği BraTS 2020 ile örtüşebilir; yani model bu hastayı
 eğitimde görmüş olabilir. Örnek, aracın nasıl çalıştığını gösterir, ne kadar doğru olduğunu değil.

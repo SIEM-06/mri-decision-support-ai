@@ -1,0 +1,1812 @@
+[
+{
+"case_id": "BT0001",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0002",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0003",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0005",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0007",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0009",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0011",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0013",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0015",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0019",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0020",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0021",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0026",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0027",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0029",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0030",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0033",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0034",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0035",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0036",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0041",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0042",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0045",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0048",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0050",
+"grade": "?",
+"testable": true
+},
+{
+"case_id": "BT0053",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0055",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0059",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0060",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0061",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0062",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0063",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0065",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0066",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0068",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0070",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0075",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0076",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0078",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0081",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0083",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0086",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0087",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0089",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0090",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0091",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0095",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0099",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0103",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0104",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0107",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0108",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0112",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0113",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0115",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0120",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0122",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0124",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0126",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0127",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0128",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0129",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0130",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0133",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0136",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0137",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0138",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0139",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0140",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0141",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0142",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0143",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0144",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0145",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0146",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0148",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0149",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0150",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0152",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0155",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0156",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0157",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0158",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0160",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0162",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0165",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0166",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0168",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0169",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0170",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0172",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0173",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0179",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0181",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0182",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0183",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0184",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0188",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0189",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0190",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0191",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0194",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0196",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0197",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0199",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0204",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0206",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0210",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0211",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0212",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0213",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0216",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0220",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0221",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0222",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0223",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0224",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0225",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0226",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0227",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0228",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0233",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0234",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0235",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0236",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0237",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0240",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0242",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0244",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0246",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0248",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0250",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0251",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0252",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0254",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0255",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0258",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0261",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0269",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0270",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0273",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0275",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0276",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0277",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0281",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0282",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0283",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0285",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0287",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0288",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0289",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0292",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0294",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0295",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0296",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0299",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0300",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0301",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0306",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0307",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0308",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0310",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0311",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0312",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0315",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0318",
+"grade": "?",
+"testable": true
+},
+{
+"case_id": "BT0319",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0320",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0323",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0324",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0325",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0327",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0333",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0336",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0339",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0342",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0345",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0348",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0351",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0358",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0360",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0361",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0363",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0364",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0365",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0367",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0373",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0374",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0376",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0377",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0378",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0384",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0387",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0394",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0397",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0398",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0399",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0400",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0405",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0406",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0407",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0408",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0411",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0412",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0416",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0421",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0422",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0424",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0426",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0427",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0436",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0448",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0450",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0452",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0456",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0460",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0461",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0462",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0463",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0465",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0468",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0474",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0482",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0486",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0488",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0489",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0490",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0491",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0498",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0501",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0507",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0533",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0540",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0600",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0602",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0605",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0606",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0607",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0610",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0612",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0614",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0616",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0617",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0619",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0622",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0623",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0624",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0625",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0626",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0629",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0630",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0631",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0632",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0635",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0636",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0637",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0638",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0642",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0643",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0645",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0646",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0647",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0649",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0652",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0653",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0655",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0656",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0657",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0660",
+"grade": "2",
+"testable": false
+},
+{
+"case_id": "BT0661",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0663",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0669",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0670",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0671",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0672",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0675",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0678",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0679",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0680",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0681",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0686",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0687",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0688",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0690",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0694",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0695",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0704",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0707",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0709",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0712",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0713",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0716",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0719",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0725",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0726",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0728",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0729",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0732",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0733",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0734",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0735",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0737",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0738",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0740",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0741",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0742",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0743",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0747",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0748",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0749",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0750",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0751",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0752",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0753",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0754",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0756",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0757",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0759",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0762",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0764",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0765",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0766",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0767",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0768",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0769",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0770",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0772",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0773",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0777",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0781",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0782",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0783",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0784",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0785",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0786",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0787",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0788",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0790",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0791",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0793",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0794",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0796",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0802",
+"grade": "3",
+"testable": true
+},
+{
+"case_id": "BT0804",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0805",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0809",
+"grade": "3",
+"testable": false
+},
+{
+"case_id": "BT0812",
+"grade": "2",
+"testable": true
+},
+{
+"case_id": "BT0817",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0818",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0820",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0823",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0828",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0830",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0833",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0835",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0836",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0837",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0840",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0842",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0843",
+"grade": "4",
+"testable": true
+},
+{
+"case_id": "BT0847",
+"grade": "4",
+"testable": false
+},
+{
+"case_id": "BT0848",
+"grade": "2",
+"testable": true
+}
+]

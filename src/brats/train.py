@@ -246,6 +246,7 @@ def train(
     warmup_epochs: int = 0,
     val_every: int = 1,
     fit_hours: float | None = None,
+    repeat: str | Path | None = None,
 ) -> dict:
     """Run training and return the history dict (also saved as history.json).
 
@@ -270,11 +271,13 @@ def train(
       fit_hours         measure the speed in the first epochs, then choose the number of
                         epochs that fits into this many hours over all sessions together;
                         ``epochs`` is then only the upper limit
+      repeat            JSON file {patient: times}: training patients shown more than once per
+                        epoch, each time with another patch, e.g. because their kind is rare
 
     Started with ``torchrun``, several GPUs share the work; ``batch_size`` is per GPU.
     """
-    if cache_dir is None and (modality_dropout or strong_augment or tumour_crop):
-        raise ValueError("modality_dropout, strong_augment and tumour_crop need cache_dir.")
+    if cache_dir is None and (modality_dropout or strong_augment or tumour_crop or repeat):
+        raise ValueError("modality_dropout, strong_augment, tumour_crop and repeat need cache_dir.")
     if fit_hours is not None and (warmup_epochs <= PLAN_AFTER or epochs <= warmup_epochs):
         raise ValueError(f"fit_hours needs warmup_epochs above {PLAN_AFTER} (the learning rate must not depend on "
                          "the number of epochs before that is known) and epochs above warmup_epochs.")
@@ -310,6 +313,10 @@ def train(
             if first:
                 build_cache(train_cases + val_cases, cache_dir, workers=2 * num_workers)
             _from_first(None, world)        # the others wait here until the cache is complete
+            if repeat is not None:
+                times = json.loads(Path(repeat).read_text(encoding="utf-8"))
+                train_cases = [c for c in train_cases for _ in range(int(times.get(c["case_id"], 1)))]
+                say("Repeated patients: %d patches per epoch", len(train_cases))
             data = _CachedData(train_cases, val_cases, cache_dir, roi_size, batch_size, num_workers, device,
                                rank, world, seed, tumour_crop, strong_augment, modality_dropout)
             # Patches all have one size, so cuDNN may look for its fastest method once (set_determinism forbids it).
@@ -346,7 +353,7 @@ def train(
         config["recipe"] = {
             "loss": loss, "modality_dropout": modality_dropout, "strong_augment": strong_augment,
             "tumour_crop": tumour_crop, "ema_decay": ema_decay, "warmup_epochs": warmup_epochs, "lr": lr,
-            "batch_size": batch_size, "processes": world, "cached": cache_dir is not None,
+            "batch_size": batch_size, "processes": world, "cached": cache_dir is not None, "repeated": repeat is not None,
         }
         history = {"train_loss": [], "val_dice_mean": [], "val_dice": [], "val_epoch": [], "lr": [],
                    "epoch_seconds": [], "train_seconds": [], "val_seconds": []}
@@ -517,6 +524,7 @@ def main() -> None:
     parser.add_argument("--val-every", type=int, default=1)
     parser.add_argument("--fit-hours", type=float, default=None,
                         help="Choose the number of epochs that fits into this many hours, over all sessions")
+    parser.add_argument("--repeat", default=None, help="JSON {patient: times}: patients shown several times per epoch")
     known, _ = parser.parse_known_args()
     parser.set_defaults(**RECIPES[known.recipe])
     options = vars(parser.parse_args())

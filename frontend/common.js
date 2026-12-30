@@ -5,7 +5,7 @@ export { SEQUENCES, SEQUENCE_LABEL } from "./sequences.js";
 
 // Mask label values and how they are drawn. Order matters for the composition bar.
 export const LAYERS = [
-  { value: 2, name: "Ödem", rgb: [239, 159, 39] },
+  { value: 2, name: "Ödem / kontrast tutmayan", rgb: [239, 159, 39] },
   { value: 1, name: "Nekrotik çekirdek", rgb: [55, 138, 221] },
   { value: 4, name: "Kontrast tutan", rgb: [226, 75, 74] },
 ];

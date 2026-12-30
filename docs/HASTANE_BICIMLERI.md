@@ -38,7 +38,7 @@ FHIR, hastane yazılımlarının veri alışverişi için kullandığı standart
 ## DICOM SEG
 
 Çizimin, özgün MR serisinin üzerine oturan halidir. Her kare hangi MR kesitine ait olduğunu adıyla söyler. Üç bölge her
-zaman aynı sıradadır: 1 nekrotik çekirdek, 2 ödem, 3 kontrast tutan tümör. Bölge adları her hastanede okunabilsin diye İngilizcedir.
+zaman aynı sıradadır: 1 nekrotik çekirdek, 2 ödem, 3 kontrast tutan tümör. Yeni modelde (3.2) 2 numara kontrast tutmayan tümörü de içerir. Bölge adları her hastanede okunabilsin diye İngilizcedir.
 
 - Çizim özgün serinin ızgarasında olmalıdır. Konumu, boyutu ya da kesit sayısı uymuyorsa dosya **üretilmez**.
 - Çizim modelinse `AUTOMATIC`, radyolog düzelttiyse `SEMIAUTOMATIC` yazar. Modelin SHA-256 özeti "Algorithm Version" alanındadır.

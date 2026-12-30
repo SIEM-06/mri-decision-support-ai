@@ -1,4 +1,4 @@
-# 3 dakikalık jüri sunumu (v3)
+# 3 dakikalık jüri sunumu (v4.2)
 
 Aynı hastanın iki **gerçek** çekimiyle yapılır; yedek plan programla gelen örnek hastadır. Aşağıdaki her adım 1366 × 768 ekran boyunda, gerçek model ve gerçek sunucuyla denendi.
 
@@ -9,7 +9,7 @@ Aynı hastanın iki **gerçek** çekimiyle yapılır; yedek plan programla gelen
 **Bir gün önce** (yaklaşık yarım saat ayır):
 
 1. Programı sunum bilgisayarında aç: Windows'ta `NeuraScan-Baslat.bat`, Linux/macOS'ta `./baslat.sh`. İlk açılış paketleri indirir; internet ister.
-2. `models/` klasöründe `best_model.pt` olsun. Sağ üstte **Test Dice WT 0,92 · TC 0,87 · ET 0,75** yazmalı.
+2. `models/` klasöründe `best_model.pt` olsun. Sağ üstte **Test Dice WT 0,91 · TC 0,78 · ET 0,83** yazmalı.
 3. `demo_pair` klasöründeki iki çekimi aç. Klasör depoda **yoktur** (hasta görüntüsü git'e konmaz), ayrıca kopyalanır. Açılış ekranında **Hazırlanmış dört dosyam var** → **Dört dosyayı birlikte seç**:
 
    | Klasör | Hasta etiketi | Çalışma tarihi | Vaka adı |
@@ -30,18 +30,18 @@ Aynı hastanın iki **gerçek** çekimiyle yapılır; yedek plan programla gelen
 |---|---|---|
 | **0:00-0:20** | Açılış ekranı | "Beyin tümörü takibinde radyolog aynı tümörü her çekimde yeniden ölçer. Asıl soru şudur: geçen seferden beri nerede ne değişti? NeuraScan bunun taslağını çıkarır. Tanı koymaz." |
 | **0:20-0:40** | Üstteki listeden **DEMO-353 · 30.01.2009** | "Bu, Pennsylvania Üniversitesi'nin herkese açık, kimliksizleştirilmiş verisinden gerçek bir hasta. Analizi önceden yaptık, bu bilgisayarda bir dakikaya yakın sürüyor. Görüntüler buradan çıkmıyor." |
-| **0:40-1:05** | **3** (T1ce), **O** üç kez (çizgi → dolgu → kapalı → çizgi), **G** | "Model üç bölge çiziyor: tüm tümör, çekirdek, kontrast tutan kısım. Maskeyi kapatıp alttaki görüntüye bakabiliyorum. Radyoloğun ilk yapacağı şey bu kontroldür. Tüm tümör 164 cm³. Cümleyi dil modeli yazmıyor, sayılar maskeden geliyor." |
+| **0:40-1:05** | **3** (T1ce), **O** üç kez (çizgi → dolgu → kapalı → çizgi), **G** | "Model üç bölge çiziyor: tüm tümör, çekirdek, kontrast tutan kısım. Maskeyi kapatıp alttaki görüntüye bakabiliyorum. Radyoloğun ilk yapacağı şey bu kontroldür. Tüm tümör 162 cm³. Cümleyi dil modeli yazmıyor, sayılar maskeden geliyor." |
 | **1:05-1:45** | **H** (harita), **B** iki kez (önceki / sonraki), **Kontrast tutan** | "Dört ay önceki çekimi bugünkünün üzerine oturttu. Solda önceki, sağda sonraki. Sarı: yalnızca yeni çekimde işaretli. Mavi çizgili: yalnızca eskisinde. Kontrast tutan kısım 16'dan 46 cm³'e çıkmış; bu kesitte yanda ikinci bir parlak alan var." |
-| **1:45-2:05** | Üstteki cümle: **Kenar belirsizliği 28,4 cm³** | "Her farkın yanında belirsizliği de yazıyor. Fark bunun altındaysa ekran sarıya döner ve bunu en başta söyler. Programın bilmediği şey nedeni: veri setindeki bu takip hastaları arada ameliyat ve tedavi görüyor. 'İlerleme var' demiyoruz, farkı gösteriyoruz." |
+| **1:45-2:05** | Üstteki cümle: **Kenar belirsizliği 26,9 cm³** | "Her farkın yanında belirsizliği de yazıyor. Fark bunun altındaysa ekran sarıya döner ve bunu en başta söyler. Programın bilmediği şey nedeni: veri setindeki bu takip hastaları arada ameliyat ve tedavi görüyor. 'İlerleme var' demiyoruz, farkı gösteriyoruz." |
 | **2:05-2:15** | **D** (3B), fareyle bir kez döndür, **A**, **H** | "Aynı harita üç boyutta. Yalnızca genel bakış için; ölçüm kesitlerde yapılır." |
 | **2:15-2:35** | **E**, fırçayla küçük bir çizgi, **Vazgeç** → **Kaydetmeden çık** | "Çizim yanlışsa radyolog düzeltir. Kaydetseydim ölçümler yenilenir, eski harita geçersiz olurdu. Modelin ilk çizimi de saklanır." |
-| **2:35-3:00** | Sağ üstte **Test Dice** düğmesi | "Modeli kendimiz eğittik, görmediği 55 hastada ölçtük. Her nokta bir hasta. Tüm tümörde Dice 0,92, çekirdekte 0,87, kontrast tutan kısımda 0,75. En zayıf yerimiz bu sonuncusu: 55 hastanın 9'unda 0,5'in altında. Başka bir hastanenin 202 hastasında da sınadık; orada ortalama 0,85'ten 0,69'a düşüyor." |
+| **2:35-3:00** | Sağ üstte **Test Dice** düğmesi | "Modeli kendimiz eğittik, görmediği 145 hastada ölçtük. Her nokta bir hasta. Tüm tümörde Dice 0,91, çekirdekte 0,78, kontrast tutan kısımda 0,83. En zayıf yerimiz çekirdek: 145 hastanın 22'sinde 0,5'in altında. Başka bir hastanenin 202 hastasında da sınadık; orada ortalama 0,84." |
 
 Zaman kalırsa **PDF rapor oluştur**. **Kararsızlığı hesapla** düğmesini ve yeni bir analizi sahnede başlatma: ikisi de bekletir. Düzeltmeyi sahnede **kaydetme**: program her elle düzeltmeye "radyolog düzeltmesi" der, haritayı da yeniden çıkarmak gerekir.
 
 ### Neden bu hasta?
 
-Programla gelen örneğin takip çekimi yapaydır; farkı da belirsizliğin ancak sınırındadır (9,9'a karşı 9,9 cm³). Değişim haritasını anlatmaya yetmez. `DEMO-353`'te ise fark üç bölgede de sınırın üstünde: tüm tümörde büyüyen 70,3 (sınır 33,6), çekirdekte 48,7 (15,1), kontrast tutanda 37,1 cm³ (28,4). Bunun dürüst karşılığı da şudur ve sorulursa söylenir:
+Programla gelen örneğin takip çekimi yapaydır; farkı da belirsizliğin ancak sınırındadır (9,9'a karşı 9,9 cm³). Değişim haritasını anlatmaya yetmez. `DEMO-353`'te ise fark üç bölgede de sınırın üstünde: tüm tümörde büyüyen 69,0 (sınır 33,6), çekirdekte 46,8 (15,1), kontrast tutanda 36,7 cm³ (26,9). Bunun dürüst karşılığı da şudur ve sorulursa söylenir:
 
 - **Hastayı biz seçtik**, çünkü harita onda açık görünüyor. Tipik sonuç değildir.
 - **Arada tedavi var.** Veri setinin makalesine göre takip çekimleri, ikinci kez ameliyat edilen hastalardan geliyor. Bu hastanın tedavi kaydına bakmadık.
@@ -64,25 +64,25 @@ Programla gelen örneğin takip çekimi yapaydır; farkı da belirsizliğin anca
 ## Olası sorular ve dürüst cevaplar
 
 **Ne kadar doğru?**
-BraTS2020'nin ayrılmış 55 test hastasında ortalama Dice: WT 0,921 (%95 güven aralığı 0,909-0,932), TC 0,873 (0,827-0,911), ET 0,746 (0,665-0,818). Dice iki çizimin örtüşmesidir; "yüzde 92 doğru teşhis" demek değildir. Test hastaları eğitimle aynı veri setindendir. Başka bir hastanenin (UCSF) 202 hastasında üç bölgenin ortalaması 0,847'den 0,690'a düştü: WT 0,899, TC 0,502, ET 0,670. En kötü huylu (derece 4) tümörlerde 0,921 / 0,901 / 0,864; düşük dereceli tümörlerde çekirdek ve kontrast tutan bölge zayıf. Bunun bir bölümü iki veri setinin çekirdeği farklı tanımlamasındandır. Türkiye'deki bir hastanede sonucun ne olacağını bilmiyoruz. Ayrıntı: [`MODEL_KARTI.md`](MODEL_KARTI.md).
+Eğitimde görmediği 145 test hastasında ortalama Dice: WT 0,910 (%95 güven aralığı 0,891-0,926), TC 0,785 (0,731-0,836), ET 0,835 (0,797-0,870). Dice iki çizimin örtüşmesidir; "yüzde 91 doğru teşhis" demek değildir. Test hastaları eğitimle aynı kaynaklardandır. Başka bir hastanenin (UCSF) 202 hastasında WT 0,912, TC 0,788, ET 0,815. Derece 4 tümörlerde 0,923 / 0,917 / 0,862; derece 2-3'te 0,901 / 0,654 / 0,767. Bu testlere iki kez baktık, yani sonuç bağımsız bir doğrulama değildir. Türkiye'deki bir hastanede sonucun ne olacağını bilmiyoruz. Ayrıntı: [`MODEL_KARTI.md`](MODEL_KARTI.md).
 
-**Kontrast tutan bölge (ET) neden daha zayıf?**
-ET 55 hastanın 9'unda 0,5'in altında, bunların 6'sında sıfır. Medyan 0,861, yani çoğu hastada iyi, birkaçında hiç tutmuyor. Altının üçünde uzman hiç kontrast tutan bölge çizmemiş, model birkaç voksel çizmiş. İkisinde bölge var, model hiç çizmemiş. Birinde yanlış yere çizmiş. ET çoğu zaman küçük olduğu için birkaç voksellik hata da puanı çok düşürür. 
+**En zayıf yeriniz neresi?**
+İki yer var. Çekirdek (TC) 145 hastanın 22'sinde 0,5'in altında, 16'sında sıfır. Bunun bir kısmı ölçümden gelir: eski 55 hastanın düşük dereceli olanlarında uzman, kontrast tutmayan tümörü çekirdek saymış; modelimiz yeni tanımla öğrendi ve saymıyor. İkincisi gerçek hata: UCSF'nin derece 2-3 hastalarında kontrast tutan bölge (ET) varsa Dice 0,538, ve 24 hastanın 4'ünde bölge tamamen kaçırıldı. ET bu tümörlerde çoğu zaman çok küçüktür.
 
 **Bu hastada tümör ilerlemiş mi?**
 Bunu biz söyleyemeyiz. Modelin işaretlediği hacim artmış. Arada tedavi var; ameliyat ve ışın sonrası değişiklikler de kontrast tutabilir. Ayrımı radyolog, hastanın öyküsüyle birlikte yapar.
 
 **Kenar belirsizliği nedir?**
-Tümör sınırı her yerde 1 mm oynasa hacim ne kadar değişir, onu yazıyoruz. Bunun altındaki fark, hiç değişmemiş bir tümörde de çıkabilir. Güven aralığı değildir. Model aynı başı ikinci kez çizdiğinde 17 denemenin 1'inde tüm tümör farkı bu sınırı aştı (eski modelde 4'ünde). Bu yüzden sınırın üstündeki farkta da "kontrol et" yazıyor. Ayrıntı: [`DEGISIM_HARITASI.md`](DEGISIM_HARITASI.md).
+Tümör sınırı her yerde 1 mm oynasa hacim ne kadar değişir, onu yazıyoruz. Bunun altındaki fark, hiç değişmemiş bir tümörde de çıkabilir. Güven aralığı değildir. Model aynı başı ikinci kez çizdiğinde 17 denemenin 2'sinde tüm tümör farkı bu sınırı aştı. Bu yüzden sınırın üstündeki farkta da "kontrol et" yazıyor. Ayrıntı: [`DEGISIM_HARITASI.md`](DEGISIM_HARITASI.md).
 
 **İki çekim yanlış üst üste gelirse?**
 Uyum 0,38'in altındaysa harita çıkarılmaz, nedeni yazılır. Denediğimiz 118 yanlış hasta çiftinin hepsi reddedildi. Yine de kabul edilen bir harita birkaç milimetre kaymış olabilir.
 
 **Bu hasta eğitim verisinde var mıydı?**
-Olabilir, ikisi için de bilmiyoruz. `DEMO-353` UPENN-GBM'den geliyor ve o koleksiyondan 173 vaka BraTS'ta kullanıldı. Programla gelen örnek, eski BraTS yarışmalarından derlenen Medical Segmentation Decathlon'dan. Bu yüzden ikisindeki çizimi de başarı kanıtı olarak göstermiyoruz. Kanıt, 55 test hastasıdır.
+Olabilir, ikisi için de bilmiyoruz. `DEMO-353` UPENN-GBM'den geliyor ve o koleksiyondan 173 vaka BraTS'ta kullanıldı. Programla gelen örnek, eski BraTS yarışmalarından derlenen Medical Segmentation Decathlon'dan. Bu yüzden ikisindeki çizimi de başarı kanıtı olarak göstermiyoruz. Kanıt, 145 test hastasıdır.
 
 **Hacim ölçümünüz kaç cm³ yanılıyor?**
-55 test hastasında mutlak hatanın medyanı tüm tümörde 4,9, çekirdekte 2,4, kontrast tutan kısımda 2,7 cm³. Bu ortadaki hastadır; bazı hastalarda hata çok daha büyüktür (kontrast tutan kısımda en çok 66 cm³).
+145 test hastasında mutlak hatanın medyanı tüm tümörde 4,2, çekirdekte 0,8, kontrast tutan kısımda 0,6 cm³. Bu ortadaki hastadır; bazı hastalarda hata çok daha büyüktür (tüm tümörde en çok 60, çekirdekte 105, kontrast tutan kısımda 64 cm³).
 
 **Program ne zaman yanıldığını biliyor mu?**
 Hayır, güven yüzdesi vermiyoruz. Aynalanmış görüntülerde çizimin değiştiği yerleri gösterebiliyoruz. Bu, modelin kararsız olduğu yeri gösterir; kararlı ama yanlış olduğu yeri göstermez.

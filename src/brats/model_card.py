@@ -173,6 +173,8 @@ def build_model_card(
         lines.append("- Veri seti: belirtilmedi (`--dataset` ile ekleyin). Hat BraTS klasör düzenini bekler.")
     if model_info.get("dataset_note"):
         lines.append(f"- Hasta sayısı hakkında: {model_info['dataset_note']}")
+    if model_info.get("label_note"):
+        lines.append(f"- Etiket tanımı: {model_info['label_note']}")
     lines += _split_lines(split)
     lines.append(f"- Tamamlanan epoch sayısı (`history.json`): {epochs_done}")
     epoch = summary.get("checkpoint_epoch")
@@ -194,6 +196,7 @@ def build_model_card(
         f"Model eğitim sırasında hiç görmediği **{summary['num_cases']} test hastasında** ölçüldü "
         "(`test_summary.json`).",
         "",
+        *([model_info["test_note"], ""] if model_info.get("test_note") else []),
         "Değerlendirme ayarları: "
         f"test-time augmentation (TTA) {'açık' if tta is True else 'kapalı' if tta is False else 'kayıtlı değil'}, "
         "küçük parça temizleme "
@@ -276,7 +279,9 @@ def build_model_card(
         if summary.get("supports_missing") else
         "4. **Dört sekansın dördü de gerekir.** Biri eksikse model çalışmaz.",
         "5. **Sağlıklı beyin görmemiştir.** \"Tümör var mı\" sorusu için eğitilmedi; \"tümör nerede\" sorusu için eğitildi.",
-        "6. **Tek veri setinde ölçüldü.** Başka hastanelerin cihazlarına ve hastalarına genellenmeyebilir; "
+        ("6. **Bu karttaki test hastaları eğitimle aynı kaynaklardandır.** " if model_info.get("several_sources")
+         else "6. **Tek veri setinde ölçüldü.** ")
+        + "Başka hastanelerin cihazlarına ve hastalarına genellenmeyebilir; "
         "başka merkezin sonuçları bu kartta değil, `docs/MODEL_EGITIMI.md` 12. bölümdedir.",
         "",
         "## Kaynak dosyalar",

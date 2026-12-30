@@ -1,0 +1,35 @@
+{
+  "open_test": true,
+  "order": [
+    "v3",
+    "v4.2"
+  ],
+  "conditions": {
+    "1_lower_grade_with_ET": {
+      "n": 12,
+      "missed": [
+        0,
+        0
+      ],
+      "ET": [
+        0.7358703171260127,
+        0.750416509058248
+      ],
+      "passed": true
+    },
+    "2_without_ET": {
+      "n": 11,
+      "invented": [
+        7,
+        3
+      ],
+      "passed": true
+    },
+    "3_common_on_shared": {
+      "n": 107,
+      "v4": 0.8897807573167807,
+      "v42": 0.8858081219493276,
+      "passed": true
+    }
+  }
+}

@@ -155,7 +155,7 @@ mri-decision-support-ai/
 | `enforce_nesting(regions)` | ET'yi TC'nin, TC'yi WT'nin içine zorlar |
 | `regions_to_brats_labels(regions)` | üç maske → tek etiket haritası (tersi) |
 
-BraTS maskesindeki sayılar: 0 arka plan, 1 nekrotik çekirdek, 2 ödem, 4 kontrast tutan tümör (yeni sürümlerde 3). Üç bölge bunların birleşimidir: **TC** = 1 + 4, **WT** = 1 + 2 + 4, **ET** = 4. Yani bölgeler iç içedir.
+BraTS maskesindeki sayılar: 0 arka plan, 1 nekrotik çekirdek, 2 ödem ve kontrast tutmayan tümör, 4 kontrast tutan tümör (yeni sürümlerde 3). Üç bölge bunların birleşimidir: **TC** = 1 + 4, **WT** = 1 + 2 + 4, **ET** = 4. Yani bölgeler iç içedir.
 
 > **Kavram: train / val / test ayrımı ve sızıntı (leakage).** *Train* hastalarından model öğrenir. *Val* hastalarıyla eğitim sırasında "en iyi epoch hangisi" seçilir. *Test* hastalarına yalnızca en sonda, bir kez bakılır. Bir hastanın verisi iki gruba birden düşerse model testte "daha önce gördüğü bir beyni" tanır ve skor olduğundan iyi çıkar. Buna **sızıntı** denir. Bu yüzden ayrım *hasta* bazındadır, kesit bazında değil.
 
@@ -331,7 +331,7 @@ Her epoch: eğitim hastalarından rastgele parçalar → `loss_fn(model(image), 
 | `save_on_grid_of(reference_path, lps_volume, out_path)` | LPS maskeyi referans çekimin düzenine çevirip kaydeder |
 | `predict_case(checkpoint, image_paths, out_path, tta, min_component_voxels, progress)` | `{"output": yol, "volumes_cm3": {...}}`; `progress` "prepare" ve "model" adımlarını bildirir |
 
-**Neden böyle?** Maske, girdi taramasının **kendi affine'iyle** kaydedilir; ITK-SNAP, 3D Slicer ya da NiiVue onu MR'ın tam üstüne oturtur. Sunucu varsayılan ayarları kullanır: TTA ve küçük parça temizleme kapalıdır, çünkü yayımlanan sonuç böyle ölçüldü.
+**Neden böyle?** Maske, girdi taramasının **kendi affine'iyle** kaydedilir; ITK-SNAP, 3D Slicer ya da NiiVue onu MR'ın tam üstüne oturtur. Sunucu varsayılan ayarları kullanır: TTA kapalıdır; küçük parça sınırı modelin kendi içindedir (v4.2'de 30 voksel), çünkü yayımlanan sonuç böyle ölçüldü.
 
 **Testler:** `tests/test_brats_pipeline.py`, `tests/test_brats_orientation.py`.
 
